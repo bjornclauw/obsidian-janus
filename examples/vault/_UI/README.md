@@ -272,8 +272,9 @@ These settings restrict write actions **via the ui-API**. They are not a securit
 
 - **Write folders** — empty means the whole vault, except hidden folders.
 - **Writable extensions** — default `md,txt,json,csv,tsv,yaml,yml`.
-- **Max. write size** — default 512 KB per write action.
+- **Max. write size** — 1–10240 KB per write action, default 512 KB. The settings tab shows the effective value.
 - **Confirm delete** — default on; the plugin asks itself, even if the widget does not.
+- **Reset to defaults** — restores every setting above.
 
 Deleting always moves to the trash (system trash, with Obsidian's `.trash` as fallback).
 

@@ -1,7 +1,7 @@
 .janus-widget {
   display: block;
 }
-.ui-picker {
+.janus-picker {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -10,37 +10,39 @@
   border-radius: 10px;
   background: var(--background-secondary);
 }
-.ui-picker-head {
+.janus-picker-head {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-.ui-picker-title {
+.janus-picker-title {
   font-size: .95rem;
   font-weight: 700;
 }
-.ui-picker-sub {
+.janus-picker-sub {
   color: var(--text-muted);
   font-size: .78rem;
 }
-.ui-picker-count {
+.janus-picker-count {
   color: var(--text-faint);
   font-size: .7rem;
 }
-.ui-picker-grid {
+.janus-picker-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: 8px;
   align-items: stretch;
 }
-.ui-picker-card {
+.janus-picker-card {
   display: flex;
   gap: 10px;
   align-items: flex-start;
   min-width: 0;
+  height: auto;
   min-height: 52px;
   text-align: left;
   font: inherit;
+  line-height: 1.25;
   color: var(--text-normal);
   background: var(--background-primary);
   border: 1px solid var(--background-modifier-border);
@@ -51,26 +53,19 @@
   overflow: visible;
   transition: border-color .12s ease, background .12s ease;
 }
-.ui-picker .ui-picker-card {
-  height: auto;
-  min-height: 52px;
-  line-height: 1.25;
-  white-space: normal;
-  overflow: visible;
-}
-.ui-picker-card:hover {
+.janus-picker-card:hover {
   border-color: var(--interactive-accent);
   background: var(--background-modifier-hover);
 }
-.ui-picker-card:focus-visible {
+.janus-picker-card:focus-visible {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 1px;
 }
-.ui-picker-card:disabled {
+.janus-picker-card:disabled {
   opacity: .5;
   cursor: default;
 }
-.ui-picker-icon {
+.janus-picker-icon {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -83,25 +78,25 @@
   font-size: 1rem;
   line-height: 1;
 }
-.ui-picker-icon.is-fallback {
+.janus-picker-icon.is-fallback {
   color: var(--text-muted);
   font-size: .78rem;
   font-weight: 700;
 }
-.ui-picker-body {
+.janus-picker-body {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
   padding-top: 1px;
 }
-.ui-picker-name {
+.janus-picker-name {
   font-size: .86rem;
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.ui-picker-desc {
+.janus-picker-desc {
   color: var(--text-muted);
   font-size: .72rem;
   line-height: 1.35;
@@ -109,7 +104,7 @@
   overflow-wrap: anywhere;
   overflow: visible;
 }
-.ui-picker-msg {
+.janus-picker-msg {
   color: var(--text-muted);
   font-size: .72rem;
   min-height: 1em;
@@ -122,3 +117,13 @@
   background: var(--background-secondary);
   font-size: var(--font-smaller);
 }
+
+.janus-setting-hint {
+  margin: 4px 0 8px;
+  font-size: var(--font-smaller);
+  color: var(--text-muted);
+}
+.janus-setting-hint.is-error {
+  color: var(--text-error);
+}
+

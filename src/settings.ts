@@ -1,4 +1,11 @@
 import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
+import { parseMaxWriteBytes } from "./api";
+import {
+  DEFAULT_SETTINGS,
+  errorMessage,
+  parseExtensionList,
+  parseFolderList
+} from "./core";
 import type { JanusSettings } from "./types";
 
 export interface SettingsHost extends Plugin {
@@ -6,8 +13,54 @@ export interface SettingsHost extends Plugin {
   saveSettings(): Promise<void>;
 }
 
+const MIN_WRITE_KB = 1;
+const MAX_WRITE_KB = 10240;
+const DEFAULT_WRITE_EXTENSIONS = parseExtensionList(DEFAULT_SETTINGS.writeExtensions).join(", ");
+const DEFAULT_READ_EXTENSIONS = parseExtensionList(DEFAULT_SETTINGS.readExtensions).join(", ");
+
+interface Hint {
+  text: string;
+  error?: boolean;
+}
+
+function hintLine(parent: HTMLElement): HTMLElement {
+  return parent.createDiv({ cls: "janus-setting-hint" });
+}
+
+function applyHint(element: HTMLElement, hint: Hint): void {
+  element.textContent = hint.text;
+  element.toggleClass("is-error", hint.error === true);
+}
+
+function folderHint(value: unknown): Hint {
+  try {
+    const folders = parseFolderList(value);
+    return {
+      text: folders.length
+        ? `Allowed: ${folders.join(", ")}`
+        : "All folders allowed; hidden folders stay blocked."
+    };
+  } catch (error) {
+    return { text: errorMessage(error), error: true };
+  }
+}
+
+function extensionHint(value: unknown, defaults: string): Hint {
+  try {
+    const extensions = parseExtensionList(value);
+    return {
+      text: extensions.length
+        ? `Allowed: ${extensions.join(", ")}`
+        : `Empty = defaults: ${defaults}`
+    };
+  } catch (error) {
+    return { text: errorMessage(error), error: true };
+  }
+}
+
 export class JanusSettingTab extends PluginSettingTab {
   private readonly host: SettingsHost;
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(app: App, host: SettingsHost) {
     super(app, host);
@@ -17,69 +70,67 @@ export class JanusSettingTab extends PluginSettingTab {
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
-    containerEl.createEl("h2", { text: "Janus" });
+
     containerEl.createEl("p", {
-      text: "Widgets run with full Obsidian privileges, like DataviewJS. Only use code you trust. The settings below restrict write actions made through the ui-API only."
+      text: "Widgets run with full Obsidian privileges, like DataviewJS. These settings restrict only actions made through the ui API."
     });
 
-    let saveTimer: ReturnType<typeof setTimeout> | undefined;
-    const scheduleSave = (): void => {
-      if (saveTimer !== undefined) clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => {
-        void this.host.saveSettings();
-      }, 400);
-    };
+    new Setting(containerEl).setName("Write access").setHeading();
 
     new Setting(containerEl)
       .setName("Write folders")
-      .setDesc("Comma- or newline-separated folders that widgets may write to via the ui-API. Empty = whole vault. Hidden folders (.obsidian, .trash, …) are always blocked.")
+      .setDesc("Folders widgets may create, change or move files in. Empty = the whole vault. Hidden folders (.obsidian, .trash, …) are always blocked.")
       .addTextArea(text => text
         .setPlaceholder("journal, _UI/data")
         .setValue(String(this.host.settings.writeFolders ?? ""))
         .onChange(value => {
           this.host.settings.writeFolders = value;
-          scheduleSave();
+          applyHint(folderHintEl, folderHint(value));
+          this.scheduleSave();
         }));
+    const folderHintEl = hintLine(containerEl);
+    applyHint(folderHintEl, folderHint(this.host.settings.writeFolders));
 
     new Setting(containerEl)
       .setName("Writable extensions")
-      .setDesc("Comma-separated list for write actions via the ui-API. Defaults to text and data formats; add js/css/html if you want widgets to generate them via the API.")
+      .setDesc("File types widgets may create or change through the ui API.")
       .addText(text => text
-        .setPlaceholder("md,txt,json,csv")
+        .setPlaceholder("md, txt, json, csv")
         .setValue(String(this.host.settings.writeExtensions ?? ""))
         .onChange(value => {
           this.host.settings.writeExtensions = value;
-          scheduleSave();
+          applyHint(writeHintEl, extensionHint(value, DEFAULT_WRITE_EXTENSIONS));
+          this.scheduleSave();
         }));
+    const writeHintEl = hintLine(containerEl);
+    applyHint(writeHintEl, extensionHint(this.host.settings.writeExtensions, DEFAULT_WRITE_EXTENSIONS));
 
     new Setting(containerEl)
-      .setName("Readable extensions")
-      .setDesc("Comma-separated list of file types that widgets may read via vault.read.")
-      .addText(text => text
-        .setValue(String(this.host.settings.readExtensions ?? ""))
-        .onChange(value => {
-          this.host.settings.readExtensions = value;
-          scheduleSave();
-        }));
-
-    new Setting(containerEl)
-      .setName("Max. write size (bytes)")
-      .setDesc("Per write action via the ui-API. Between 1 KB and 10 MB.")
+      .setName("Max. write size (KB)")
+      .setDesc(`Per write action through the ui API. ${MIN_WRITE_KB}–${MAX_WRITE_KB} KB; default ${DEFAULT_SETTINGS.maxWriteBytes / 1024} KB.`)
       .addText(text => {
         text.inputEl.type = "number";
-        text.setValue(String(this.host.settings.maxWriteBytes))
-          .onChange(value => {
-            const parsed = Number(value);
-            if (Number.isFinite(parsed)) {
-              this.host.settings.maxWriteBytes = parsed;
-              scheduleSave();
-            }
-          });
+        text.inputEl.min = String(MIN_WRITE_KB);
+        text.inputEl.max = String(MAX_WRITE_KB);
+        text.inputEl.step = "1";
+        text.setValue(String(Math.round(parseMaxWriteBytes(this.host.settings.maxWriteBytes) / 1024)));
+        text.onChange(value => {
+          const kb = Number(value);
+          if (!Number.isFinite(kb) || kb < MIN_WRITE_KB || kb > MAX_WRITE_KB) {
+            applyHint(sizeHintEl, { text: `Enter a size between ${MIN_WRITE_KB} and ${MAX_WRITE_KB} KB.`, error: true });
+            return;
+          }
+          this.host.settings.maxWriteBytes = parseMaxWriteBytes(kb * 1024);
+          applyHint(sizeHintEl, this.sizeHint());
+          this.scheduleSave();
+        });
       });
+    const sizeHintEl = hintLine(containerEl);
+    applyHint(sizeHintEl, this.sizeHint());
 
     new Setting(containerEl)
       .setName("Confirm delete")
-      .setDesc("Show a confirmation dialog before a widget moves a file to the trash.")
+      .setDesc("Ask before a widget moves a file to the trash.")
       .addToggle(toggle => toggle
         .setValue(!!this.host.settings.confirmDelete)
         .onChange(async value => {
@@ -87,9 +138,52 @@ export class JanusSettingTab extends PluginSettingTab {
           await this.host.saveSettings();
         }));
 
-    containerEl.createEl("h3", { text: "Not a sandbox" });
+    new Setting(containerEl).setName("Read access").setHeading();
+
+    new Setting(containerEl)
+      .setName("Readable extensions")
+      .setDesc("File types widgets may read through vault.read, readMany and readJSON. Listing notes and files keeps working.")
+      .addText(text => text
+        .setPlaceholder(DEFAULT_READ_EXTENSIONS)
+        .setValue(String(this.host.settings.readExtensions ?? ""))
+        .onChange(value => {
+          this.host.settings.readExtensions = value;
+          applyHint(readHintEl, extensionHint(value, DEFAULT_READ_EXTENSIONS));
+          this.scheduleSave();
+        }));
+    const readHintEl = hintLine(containerEl);
+    applyHint(readHintEl, extensionHint(this.host.settings.readExtensions, DEFAULT_READ_EXTENSIONS));
+
+    new Setting(containerEl).setName("Safety").setHeading();
+
     containerEl.createEl("p", {
-      text: "Widget code can directly access app, require, your vault and the network. Review widgets you did not write yourself before running them."
+      text: "Not a sandbox. Widget code can use app, require, the network and your filesystem directly; the settings above only guard the ui API. Only run widgets you wrote or fully reviewed."
     });
+    containerEl.createEl("p", {
+      text: "Widgets live in _UI/widgets/<id>/ and need index.html, style.css and script.js. See _UI/README.md for the API reference."
+    });
+
+    new Setting(containerEl)
+      .setName("Reset to defaults")
+      .setDesc("Restore all Janus settings above.")
+      .addButton(button => button
+        .setButtonText("Reset")
+        .setWarning()
+        .onClick(async () => {
+          this.host.settings = { ...DEFAULT_SETTINGS };
+          await this.host.saveSettings();
+          this.display();
+        }));
+  }
+
+  private sizeHint(): Hint {
+    return { text: `Effective: ${Math.round(parseMaxWriteBytes(this.host.settings.maxWriteBytes) / 1024)} KB` };
+  }
+
+  private scheduleSave(): void {
+    if (this.saveTimer !== undefined) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      void this.host.saveSettings();
+    }, 400);
   }
 }

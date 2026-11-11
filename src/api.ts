@@ -6,7 +6,6 @@ import {
   errorMessage,
   extensionOf,
   isFile,
-  isFolder,
   isInFolders,
   isRecord,
   localIsoDate,
@@ -82,6 +81,13 @@ export interface WritePolicy {
   confirmDelete: boolean;
 }
 
+export function parseMaxWriteBytes(value: unknown): number {
+  const max = Number(value);
+  return Number.isFinite(max)
+    ? Math.max(1024, Math.min(10485760, Math.round(max)))
+    : DEFAULT_SETTINGS.maxWriteBytes;
+}
+
 export function parsePolicy(settings: JanusSettings): WritePolicy {
   let writeFolders: string[] = [];
   let writeFoldersInvalid = false;
@@ -109,10 +115,7 @@ export function parsePolicy(settings: JanusSettings): WritePolicy {
   }
   if (!readExtensions.length) readExtensions = parseExtensionList(DEFAULT_SETTINGS.readExtensions);
 
-  const max = Number(settings.maxWriteBytes);
-  const maxWriteBytes = Number.isFinite(max)
-    ? Math.max(1024, Math.min(10485760, Math.round(max)))
-    : DEFAULT_SETTINGS.maxWriteBytes;
+  const maxWriteBytes = parseMaxWriteBytes(settings.maxWriteBytes);
 
   return {
     writeFolders,
@@ -373,7 +376,7 @@ export class JanusApi {
       if (fields) {
         frontmatter = {};
         for (const key of fields) {
-          if (key in full) frontmatter[key] = full[key];
+          if (Object.prototype.hasOwnProperty.call(full, key)) frontmatter[key] = full[key];
         }
       }
       matches.push({ file, date, frontmatter });
@@ -547,7 +550,7 @@ export class JanusApi {
   }
 
   private async moveFile(path: unknown, newPath: unknown): Promise<MoveResult> {
-    const from = safePath(path);
+    const from = this.assertWriteFolder(path);
     const to = this.assertWritePolicy(newPath);
     const file = this.requireFile(from);
     if (this.app.vault.getAbstractFileByPath(to)) throw new Error(`ALREADY_EXISTS: ${to}`);

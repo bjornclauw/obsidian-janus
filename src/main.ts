@@ -1,5 +1,5 @@
 import { MarkdownView, Plugin } from "obsidian";
-import { JanusApi, parsePolicy } from "./api";
+import { JanusApi, parseMaxWriteBytes, parsePolicy } from "./api";
 import type { StateEntry } from "./api";
 import {
   DEFAULT_SETTINGS,
@@ -45,8 +45,6 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
       name: "Janus: reload current note",
       callback: () => this.app.workspace.getActiveViewOfType(MarkdownView)?.previewMode?.rerender?.()
     });
-
-    console.log("Janus loaded");
   }
 
   onunload(): void {
@@ -82,5 +80,6 @@ export const _internals = {
   insertWidgetName,
   localIsoDate,
   DEFAULT_SETTINGS,
+  parseMaxWriteBytes,
   JanusApi
 };

@@ -202,6 +202,13 @@ test("assertWritePolicy denies everything when settings are invalid", () => {
   assert.throws(() => api.assertWritePolicy("journal/x.md"), /WRITE_POLICY_INVALID/);
 });
 
+test("parseMaxWriteBytes clamps to the supported range", () => {
+  assert.equal(H.parseMaxWriteBytes(100), 1024);
+  assert.equal(H.parseMaxWriteBytes(524288), 524288);
+  assert.equal(H.parseMaxWriteBytes(20 * 1024 * 1024), 10485760);
+  assert.equal(H.parseMaxWriteBytes("nope"), H.DEFAULT_SETTINGS.maxWriteBytes);
+});
+
 test("assertSize counts UTF-8 bytes", () => {
   const { api } = makeApi({ maxWriteBytes: 5 });
   assert.doesNotThrow(() => api.assertSize("abc"));

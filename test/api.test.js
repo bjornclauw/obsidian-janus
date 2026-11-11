@@ -85,6 +85,10 @@ class FakeVault extends Events {
   async cachedRead(file) {
     return file.content;
   }
+
+  async trash(file) {
+    this.files = this.files.filter(item => item !== file);
+  }
 }
 
 function makePlugin(policy = {}) {
@@ -107,9 +111,28 @@ function makePlugin(policy = {}) {
   };
   const metadataCache = new Events();
   metadataCache.getFileCache = file => ({ frontmatter: frontmatterByPath[file.path] || {} });
+  const fileManager = {
+    async processFrontMatter(file, callback) {
+      const frontmatter = frontmatterByPath[file.path] || (frontmatterByPath[file.path] = {});
+      await callback(frontmatter);
+    },
+    async renameFile(file, target) {
+      const index = vault.files.indexOf(file);
+      if (index === -1) throw new Error("NOT_FOUND");
+      vault.files.splice(index, 1);
+      file.path = target;
+      file.name = target.split("/").pop();
+      const dot = file.name.lastIndexOf(".");
+      file.extension = dot > 0 ? file.name.slice(dot + 1) : "";
+      file.basename = dot > 0 ? file.name.slice(0, dot) : file.name;
+      file.parent = { path: target.includes("/") ? target.slice(0, target.lastIndexOf("/")) : "" };
+      vault.files.push(file);
+    }
+  };
   const app = {
     vault,
-    metadataCache
+    metadataCache,
+    fileManager
   };
   const api = new JanusApi(app, {
     writeFolders: [],
@@ -244,6 +267,75 @@ test("widget events subscribe by name and unsubscribe", async () => {
   off();
   for (const ref of vault.refs) if (ref.name === "modify") ref.handler(file);
   assert.equal(seen.length, 1);
+});
+
+test("move enforces the write policy on the source", async () => {
+  const { api, vault } = makePlugin({ writeFolders: ["journal"] });
+  vault.files.push(new FakeFile("inbox/p.md", "x"));
+
+  await assert.rejects(api.moveFile("inbox/p.md", "journal/p.md"), /WRITE_FOLDER_DENIED/);
+  assert.equal(vault.files.some(file => file.path === "inbox/p.md"), true);
+
+  vault.files.push(new FakeFile("journal/q.md", "y"));
+  const moved = await api.moveFile("journal/q.md", "journal/sub/q.md");
+  assert.equal(moved.path, "journal/sub/q.md");
+  assert.equal(moved.oldPath, "journal/q.md");
+  assert.equal(vault.files.some(file => file.path === "journal/q.md"), false);
+  assert.equal(vault.files.some(file => file.path === "journal/sub/q.md"), true);
+});
+
+test("delete only trashes files inside the write folders", async () => {
+  const { api, vault } = makePlugin({ writeFolders: ["journal"] });
+  vault.files.push(new FakeFile("journal/a.md", "x"));
+  vault.files.push(new FakeFile("inbox/b.md", "y"));
+
+  assert.equal(await api.deleteFile("journal/a.md"), true);
+  assert.equal(vault.files.some(file => file.path === "journal/a.md"), false);
+  await assert.rejects(api.deleteFile("inbox/b.md"), /WRITE_FOLDER_DENIED/);
+  assert.equal(vault.files.some(file => file.path === "inbox/b.md"), true);
+});
+
+test("frontmatter get and update round-trip", async () => {
+  const { api, vault } = makePlugin();
+  vault.files.push(new FakeFile("journal/a.md", ""));
+
+  const before = api.frontmatterGet("journal/a.md");
+  assert.equal(before.start, "07:30");
+  assert.equal(before.position, undefined);
+
+  const updated = await api.frontmatterUpdate("journal/a.md", { start: "09:00", extra: null });
+  assert.equal(updated.start, "09:00");
+  assert.equal(Object.prototype.hasOwnProperty.call(updated, "extra"), false);
+});
+
+test("read extensions gate vault reads", async () => {
+  const { api, vault } = makePlugin({ readExtensions: ["md"] });
+  vault.files.push(new FakeFile("journal/a.md", "hello"));
+  vault.files.push(new FakeFile("_UI/data/x.json", "{}"));
+
+  assert.equal(await api.readText("journal/a.md"), "hello");
+  await assert.rejects(api.readText("_UI/data/x.json"), /READ_EXTENSION_DENIED/);
+  await assert.rejects(api.readJson("_UI/data/x.json"), /READ_EXTENSION_DENIED/);
+});
+
+test("listFiles, stat and exists describe vault entries", async () => {
+  const { api, vault } = makePlugin();
+  vault.files.push(new FakeFolder("journal"));
+  vault.files.push(new FakeFile("journal/a.md", "hello"));
+  vault.files.push(new FakeFile("journal/b.txt", "hi"));
+
+  const names = api.listFiles("journal", { recursive: false }).map(file => file.name).sort();
+  assert.deepEqual(names, ["a.md", "b.txt"]);
+
+  const file = api.statFile("journal/a.md");
+  assert.equal(file.type, "file");
+  assert.equal(file.extension, "md");
+  assert.equal(file.size, 5);
+  assert.equal(api.statFile("journal").type, "folder");
+  assert.equal(api.statFile("nope.md"), null);
+
+  assert.equal(api.existsFile("journal/a.md"), true);
+  assert.equal(api.existsFile("nope.md"), false);
 });
 
 test("listNotes can limit frontmatter fields", async () => {

@@ -234,13 +234,16 @@ export class WidgetRenderer {
   }
 
   private async renderWidgetPicker(el: HTMLElement, ctx: MarkdownPostProcessorContext): Promise<void> {
-    const picker = el.createDiv({ cls: "ui-picker" });
-    const head = picker.createDiv({ cls: "ui-picker-head" });
-    head.createDiv({ cls: "ui-picker-title", text: "Choose a widget" });
-    const sub = head.createDiv({ cls: "ui-picker-sub", text: "Select a template for this code block." });
-    const count = sub.createEl("span", { cls: "ui-picker-count" });
-    const grid = picker.createDiv({ cls: "ui-picker-grid" });
-    const message = picker.createDiv({ cls: "ui-picker-msg" });
+    const picker = el.createDiv({ cls: "janus-picker" });
+    const head = picker.createDiv({ cls: "janus-picker-head" });
+    head.createDiv({ cls: "janus-picker-title", text: "Choose a widget" });
+    const sub = head.createDiv({ cls: "janus-picker-sub", text: "Select a template for this code block." });
+    const count = sub.createEl("span", { cls: "janus-picker-count" });
+    const grid = picker.createDiv({ cls: "janus-picker-grid" });
+    const message = picker.createDiv({
+      cls: "janus-picker-msg",
+      attr: { role: "status", "aria-live": "polite" }
+    });
     message.textContent = "Loading…";
 
     try {
@@ -252,17 +255,17 @@ export class WidgetRenderer {
       }
       message.textContent = "";
       for (const widget of widgets) {
-        const button = grid.createEl("button", { cls: "ui-picker-card" });
+        const button = grid.createEl("button", { cls: "janus-picker-card" });
         button.type = "button";
         const iconText = widget.icon || widget.title.charAt(0).toUpperCase();
         button.createEl("span", {
-          cls: `ui-picker-icon${widget.icon ? "" : " is-fallback"}`,
+          cls: `janus-picker-icon${widget.icon ? "" : " is-fallback"}`,
           text: iconText
         });
-        const body = button.createDiv({ cls: "ui-picker-body" });
-        body.createDiv({ cls: "ui-picker-name", text: widget.title });
+        const body = button.createDiv({ cls: "janus-picker-body" });
+        body.createDiv({ cls: "janus-picker-name", text: widget.title });
         if (widget.description) {
-          body.createDiv({ cls: "ui-picker-desc", text: widget.description });
+          body.createDiv({ cls: "janus-picker-desc", text: widget.description });
         }
         button.addEventListener("click", () => {
           void this.chooseWidget(ctx, el, widget.id, button, message);
@@ -311,7 +314,7 @@ export class WidgetRenderer {
     button: HTMLButtonElement,
     message: HTMLElement
   ): Promise<void> {
-    const picker = button.closest(".ui-picker");
+    const picker = button.closest(".janus-picker");
     const setDisabled = (disabled: boolean): void => {
       picker?.querySelectorAll<HTMLButtonElement>("button").forEach(item => {
         item.disabled = disabled;

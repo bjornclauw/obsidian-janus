@@ -117,13 +117,16 @@ See `examples/vault/_UI/README.md` for all methods, options and error codes.
 
 ## Settings
 
-Under **Settings → Janus**:
+Under **Settings → Janus**, grouped by Write access, Read access and Safety:
 
 - **Write folders** — empty = whole vault, hidden folders always blocked.
 - **Writable extensions** — default text and data formats.
-- **Readable extensions** — default including `md`, `json`, `csv`, `js`, `html`.
-- **Max. write size** — default 512 KB.
+- **Max. write size** — 1–10240 KB per write action, default 512 KB.
 - **Confirm delete** — default on.
+- **Readable extensions** — default including `md`, `json`, `csv`, `js`, `html`.
+- **Reset to defaults** — restores every setting above.
+
+Each field shows the effective policy below it and reports invalid folders, extensions or sizes inline.
 
 These settings guard write actions **via the `ui`-API**. They are not a sandbox: widget code can bypass the API and use `app` directly.
 
