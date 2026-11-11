@@ -1,45 +1,45 @@
-# UI Bridge widgets
+# Janus widgets
 
-Deze map bevat de HTML/CSS/JavaScript-widgets die door de UI Bridge-plugin worden geladen.
+This folder contains the HTML/CSS/JavaScript widgets loaded by the Janus plugin.
 
-Widgets worden **direct** in de notitie gerenderd, in een Shadow DOM. Dat betekent:
+Widgets are rendered **directly** in the note, inside a Shadow DOM. That means:
 
-- geen iframe en geen `postMessage`;
-- geen buildstap, geen framework;
-- CSS en DOM zijn per widget afgeschermd;
-- widget-JavaScript draait met volledige Obsidian-rechten, net als DataviewJS.
+- no iframe and no `postMessage`;
+- no build step, no framework;
+- CSS and DOM are scoped per widget;
+- widget JavaScript runs with full Obsidian privileges, like DataviewJS.
 
-De `ui`-API is een gemakslaag voor vault-toegang. Het is **geen sandbox**: widgetcode kan ook rechtstreeks bij `app`, `require`, het netwerk en je bestandssysteem. Voer alleen widgets uit die je vertrouwt.
+The `ui` API is a convenience layer for vault access. It is **not a sandbox**: widget code can also directly access `app`, `require`, the network and your filesystem. Only run widgets you trust.
 
-## Demo-widgets
+## Demo widgets
 
-- `new-wpi` — maakt een werkinspectie-notitie in de weekmap met een oplopend nummer.
-- `weather` — haalt Open-Meteo-data via `fetch`, gebruikt optioneel geolocatie (browser of IP), bewaart een handmatig gekozen stad globaal in `localStorage` en cachet de weerdata.
+- `new-wpi` — creates a work inspection note in the weekly folder with an increasing number.
+- `weather` — fetches Open-Meteo data via `fetch`, optionally uses geolocation (browser or IP), stores a manually chosen city globally in `localStorage` and caches the weather data.
 
-`new-wpi` laat zien hoe je met de `ui`-API een volledige notitie aanmaakt. `weather` laat zien wat directe toegang mogelijk maakt: netwerkverzoeken, geolocatie en persistente browseropslag.
+`new-wpi` shows how to create a complete note with the `ui` API. `weather` shows what direct access makes possible: network requests, geolocation and persistent browser storage.
 
-## Bestandsstructuur
+## File structure
 
 ```text
 _UI/widgets/<widget-id>/
 ├── index.html      markup
 ├── style.css       styling
-└── script.js       logica
+└── script.js       logic
 ```
 
-`<widget-id>` moet beginnen met een letter of cijfer en mag daarna letters, cijfers, `_` en `-` bevatten (max. 48 tekens).
+`<widget-id>` must start with a letter or digit, followed by letters, digits, `_` and `-` (max. 48 characters).
 
-`index.html` is alleen markup. Placeholders zijn niet nodig. De plugin:
+`index.html` is markup only. No placeholders needed. The plugin:
 
-1. leest de drie bestanden;
-2. maakt een host-element met een Shadow DOM;
-3. injecteert `style.css` in de Shadow DOM;
-4. zet de inhoud van `<body>` in de Shadow DOM;
-5. voert `script.js` uit met `ui`, `root`, `host`, `document` en `window`.
+1. reads the three files;
+2. creates a host element with a Shadow DOM;
+3. injects `style.css` into the Shadow DOM;
+4. puts the `<body>` content into the Shadow DOM;
+5. runs `script.js` with `ui`, `root`, `host`, `document` and `window`.
 
-De `document`- en `window`-objecten die je script krijgt, zijn scoped proxies. `document.getElementById()` zoekt binnen de widget, en `document.body` is de widget-body. `root` is de ShadowRoot en `host` is het element in de notitie.
+The `document` and `window` objects your script receives are scoped proxies. `document.getElementById()` searches inside the widget, and `document.body` is the widget body. `root` is the ShadowRoot and `host` is the element in the note.
 
-## Gebruik in een notitie
+## Use in a note
 
 ````markdown
 ```ui
@@ -47,32 +47,32 @@ new-wpi
 ```
 ````
 
-Optionele configuratie staat als `key: value`-regels onder de widgetnaam:
+Optional configuration goes as `key: value` lines under the widget name:
 
 ````markdown
 ```ui
 new-wpi
-folder: Techniekers/Werkinspecties
+folder: Technicians/WorkInspections
 ```
 ````
 
-De waarden `true`/`false` worden booleans, getallen worden nummers, de rest blijft tekst. De configuratie is beschikbaar als `ui.context.config`. Een `height` is niet nodig; de widget groeit mee met de notitie.
+The values `true`/`false` become booleans, numbers become numbers, the rest stays text. The configuration is available as `ui.context.config`. A `height` is not needed; the widget grows with the note.
 
 ## Picker
 
-Een leeg `ui`-codeblock toont een picker met alle geldige widgets uit `_UI/widgets`. Klik op een kaart om de widgetnaam in het codeblock te zetten; de inspringing van de fence blijft behouden.
+An empty `ui` code block shows a picker with all valid widgets from `_UI/widgets`. Click a card to put the widget name into the code block; the indentation of the fence is preserved.
 
-De picker leest optionele info uit `index.html`:
+The picker reads optional info from `index.html`:
 
 ```html
-<title>Nieuwe werkinspectie</title>
-<meta name="description" content="Maakt een WPI-notitie in de weekmap met een oplopend nummer.">
+<title>New work inspection</title>
+<meta name="description" content="Creates a WPI note in the weekly folder with an increasing number.">
 <meta name="icon" content="＋">
 ```
 
-Zonder deze tags gebruikt de picker de mapnaam en de eerste letter van de titel. Er is bewust geen live preview; alleen titel, beschrijving en icoon.
+Without these tags the picker falls back to the folder name and the first letter of the title. There is deliberately no live preview; only title, description and icon.
 
-## Snelstart
+## Quick start
 
 ```html
 <!doctype html>
@@ -80,12 +80,12 @@ Zonder deze tags gebruikt de picker de mapnaam en de eerste letter van de titel.
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Mijn widget</title>
-  <meta name="description" content="Korte beschrijving voor de picker.">
+  <title>My widget</title>
+  <meta name="description" content="Short description for the picker.">
   <meta name="icon" content="🧩">
 </head>
 <body>
-  <main id="app">Laden…</main>
+  <main id="app">Loading…</main>
 </body>
 </html>
 ```
@@ -105,23 +105,23 @@ html, body {
 (async () => {
   const notes = await ui.vault.listNotes("journal");
   const app = document.getElementById("app");
-  app.textContent = `${notes.length} notities`;
+  app.textContent = `${notes.length} notes`;
 })();
 ```
 
-`root.querySelector("#app")` werkt ook en is de duidelijkste manier om binnen de widget te zoeken.
+`root.querySelector("#app")` also works and is the clearest way to search inside the widget.
 
-## Scriptparameters
+## Script parameters
 
 ```js
 ((ui, root, host, document, window) => {
-  // root   = ShadowRoot van deze widget
-  // host   = element in de notitie
+  // root   = ShadowRoot of this widget
+  // host   = element in the note
   // document/window = scoped proxies
 })(...);
 ```
 
-De plugin roept je script aan met die parameters. Je hoeft ze niet zelf te definiëren; gebruik ze gewoon in je IIFE:
+The plugin calls your script with those parameters. You do not need to define them yourself; just use them in your IIFE:
 
 ```js
 (() => {
@@ -132,41 +132,41 @@ De plugin roept je script aan met die parameters. Je hoeft ze niet zelf te defin
 
 ## `ui.context`
 
-| Veld | Betekenis |
+| Field | Meaning |
 | --- | --- |
-| `widget` | Naam van de widget (mapnaam). |
-| `sourcePath` | Pad van de notitie waarin de widget staat. |
-| `config` | Object met de `key: value`-regels uit het codeblock. |
+| `widget` | Name of the widget (folder name). |
+| `sourcePath` | Path of the note containing the widget. |
+| `config` | Object with the `key: value` lines from the code block. |
 
 ## `ui.vault`
 
-Alle paden zijn relatief ten opzichte van de vault en gebruiken `/`. Paden met `..`, verborgen mappen (`.obsidian`, `.trash`, …) en dubbele punten worden geweigerd.
+All paths are relative to the vault and use `/`. Paths with `..`, hidden folders (`.obsidian`, `.trash`, …) and colons are rejected.
 
-| Methode | Resultaat |
+| Method | Result |
 | --- | --- |
-| `listNotes(folder = "", options?)` | `[{ path, name, frontmatter, date? }]` voor Markdown-bestanden. |
+| `listNotes(folder = "", options?)` | `[{ path, name, frontmatter, date? }]` for Markdown files. |
 | `listFiles(folder = "", options?)` | `[{ path, name, extension, size, mtime }]`. |
-| `read(path)` | Tekstinhoud. Alleen extensies uit de leeslijst. |
-| `readMany(paths)` | `[{ path, content }]`, max. 200 paden. |
-| `readJSON(path)` | Geparseerde JSON. |
-| `stat(path)` | `{ exists, path, type, size?, mtime?, ctime?, extension? }`, of `null`. |
+| `read(path)` | Text content. Only extensions from the read list. |
+| `readMany(paths)` | `[{ path, content }]`, max. 200 paths. |
+| `readJSON(path)` | Parsed JSON. |
+| `stat(path)` | `{ exists, path, type, size?, mtime?, ctime?, extension? }`, or `null`. |
 | `exists(path)` | `true`/`false`. |
-| `create(path, content)` | `{ path, mtime, created: true }`; faalt als het bestand bestaat. |
-| `write(path, content, options?)` | `{ path, mtime, created }`; maakt aan of overschrijft. |
+| `create(path, content)` | `{ path, mtime, created: true }`; fails if the file exists. |
+| `write(path, content, options?)` | `{ path, mtime, created }`; creates or overwrites. |
 | `append(path, text)` | `{ path, mtime, created }`. |
 | `prepend(path, text)` | `{ path, mtime, created }`. |
-| `createFolder(path)` | `{ path }`; maakt tussenliggende mappen aan. |
-| `move(path, newPath)` | `{ path, oldPath }`; werkt interne links bij. |
-| `delete(path)` | `true`; verplaatst naar de prullenbak. |
-| `writeJSON(path, value, options?)` | Zoals `write`, met `JSON.stringify(value, null, 2)`. |
+| `createFolder(path)` | `{ path }`; creates intermediate folders. |
+| `move(path, newPath)` | `{ path, oldPath }`; updates internal links. |
+| `delete(path)` | `true`; moves to the trash. |
+| `writeJSON(path, value, options?)` | Like `write`, with `JSON.stringify(value, null, 2)`. |
 
-`options.recursive` is standaard `true`. Met `false` worden alleen directe kinderen van de map opgehaald.
+`options.recursive` defaults to `true`. With `false` only direct children of the folder are returned.
 
-`options.fields` beperkt de teruggegeven frontmatter tot die sleutels, bijvoorbeeld `{ fields: ["datum", "start", "stop"] }`.
+`options.fields` limits the returned frontmatter to those keys, for example `{ fields: ["date", "start", "stop"] }`.
 
-`options.from` en `options.to` (`YYYY-MM-DD`) filteren op `options.dateField` (standaard `datum`) of, als dat ontbreekt, op een `DD-MM-YYYY`-bestandsnaam.
+`options.from` and `options.to` (`YYYY-MM-DD`) filter on `options.dateField` (default `date`) or, if that is missing, on a `DD-MM-YYYY` file name.
 
-### Veilig overschrijven
+### Safe overwrite
 
 ```js
 const info = await ui.vault.stat("_UI/data/dashboard.json");
@@ -175,22 +175,22 @@ await ui.vault.write("_UI/data/dashboard.json", next, {
 });
 ```
 
-Klopt de `mtime` niet, dan faalt de schrijfactie met `CONFLICT`. Zonder `expectedMtime` overschrijft `write` zonder controle.
+If the `mtime` does not match, the write fails with `CONFLICT`. Without `expectedMtime`, `write` overwrites without checking.
 
 ## `ui.frontmatter`
 
 ```js
-const fm = await ui.frontmatter.get();                    // huidige notitie
+const fm = await ui.frontmatter.get();                    // current note
 const fm = await ui.frontmatter.get("journal/11-11-2026.md");
 
 await ui.frontmatter.update("journal/11-11-2026.md", {
   start: "07:30",
   stop: "16:00",
-  afwezig: null                                           // null verwijdert de property
+  absent: null                                            // null deletes the property
 });
 ```
 
-`update` gebruikt Obsidians `processFrontMatter`, dus YAML blijft intact.
+`update` uses Obsidian's `processFrontMatter`, so YAML stays intact.
 
 ## `ui.navigation`
 
@@ -199,12 +199,12 @@ await ui.navigation.open("journal/12-11-2026.md");
 await ui.navigation.open("journal/12-11-2026.md", { newPane: true });
 ```
 
-Alleen Markdown-notities.
+Markdown notes only.
 
 ## `ui.dates`
 
 ```js
-const today = await ui.dates.today(); // "2026-11-11", lokale tijd
+const today = await ui.dates.today(); // "2026-11-11", local time
 ```
 
 ## `ui.events`
@@ -214,10 +214,10 @@ const off = ui.events.on("modify", payload => {
   console.log(payload.path);
 });
 
-off(); // stoppen
+off(); // stop listening
 ```
 
-Beschikbare events:
+Available events:
 
 | Event | Payload |
 | --- | --- |
@@ -225,38 +225,38 @@ Beschikbare events:
 | `create` | `{ path }` |
 | `delete` | `{ path }` |
 | `rename` | `{ path, oldPath }` |
-| `metadata` | `{ path }` (frontmatter/cache kan gewijzigd zijn) |
+| `metadata` | `{ path }` (frontmatter/cache may have changed) |
 
-`on` geeft een functie terug om je af te melden. De plugin ruimt abonnementen op wanneer de widget opnieuw gerenderd wordt. Debounce je herlaadactie, want Obsidian kan meerdere events kort na elkaar sturen.
+`on` returns a function to unsubscribe. The plugin cleans up subscriptions when the widget is re-rendered. Debounce your refresh action, because Obsidian may send multiple events in quick succession.
 
 ## `ui.state`
 
-Kleine, tijdelijke opslag die een her-render van de notitie overleeft:
+Small, temporary storage that survives a re-render of the note:
 
 ```js
-const saved = await ui.state.get("collapsed"); // waarde of null
+const saved = await ui.state.get("collapsed"); // value or null
 await ui.state.set("collapsed", true);
 await ui.state.delete("collapsed");
 await ui.state.clear();
 ```
 
-- Leeft in het geheugen van de plugin, niet in de vault.
-- Max. 64 KB per waarde, 300 sleutels totaal.
-- Scope: dezelfde notitie + dezelfde codeblockinhoud.
-- Verdwijnt bij het herladen van de plugin.
-- Gebruik dit voor UI-state (open/dicht, geselecteerde tab), niet voor persistente data. Schrijf die naar een notitie of `_UI/data/*.json`.
+- Lives in the plugin's memory, not in the vault.
+- Max. 64 KB per value, 300 keys in total.
+- Scope: the same note + the same code block content.
+- Disappears when the plugin is reloaded.
+- Use it for UI state (open/closed, selected tab), not for persistent data. Write that to a note or `_UI/data/*.json`.
 
 ## `ui.ui`
 
 ```js
-await ui.ui.notify("Opgeslagen");
-const ok = await ui.ui.confirm("Notitie naar de prullenbak?");
-ui.ui.resize(320); // compatibiliteit; heeft geen effect meer
+await ui.ui.notify("Saved");
+const ok = await ui.ui.confirm("Move this note to the trash?");
+ui.ui.resize(320); // compatibility; no longer has any effect
 ```
 
-- `notify(message)` toont een Obsidian-melding.
-- `confirm(message)` toont een modale bevestiging en geeft `true`/`false`.
-- `resize(height)` is een no-op; de widget groeit automatisch.
+- `notify(message)` shows an Obsidian notice.
+- `confirm(message)` shows a modal confirmation and returns `true`/`false`.
+- `resize(height)` is a no-op; the widget grows automatically.
 
 ## `ui.onUnload`
 
@@ -264,51 +264,51 @@ ui.ui.resize(320); // compatibiliteit; heeft geen effect meer
 ui.onUnload(() => clearInterval(timer));
 ```
 
-Registreert een callback die draait wanneer de widget uit de notitie verdwijnt of opnieuw gerenderd wordt. Gebruik dit voor timers, fetch-aborts en globale listeners. De functie geeft een afmeld-functie terug.
+Registers a callback that runs when the widget disappears from the note or is re-rendered. Use it for timers, fetch aborts and global listeners. The function returns an unsubscribe function.
 
-## Schrijfbeleid (plugin-instellingen)
+## Write policy (plugin settings)
 
-Deze instellingen beperken schrijfacties **via de ui-API**. Ze zijn geen beveiligingsgrens: widgetcode kan de API omzeilen en rechtstreeks `app` gebruiken.
+These settings restrict write actions **via the ui-API**. They are not a security boundary: widget code can bypass the API and use `app` directly.
 
-- **Schrijfmappen** — leeg betekent de hele vault, met uitzondering van verborgen mappen.
-- **Schrijfbare extensies** — standaard `md,txt,json,csv,tsv,yaml,yml`.
-- **Max. schrijfgrootte** — standaard 512 KB per schrijfactie.
-- **Bevestig verwijderen** — standaard aan; de plugin vraagt het zelf, ook als de widget dat niet doet.
+- **Write folders** — empty means the whole vault, except hidden folders.
+- **Writable extensions** — default `md,txt,json,csv,tsv,yaml,yml`.
+- **Max. write size** — default 512 KB per write action.
+- **Confirm delete** — default on; the plugin asks itself, even if the widget does not.
 
-Verwijderen gaat altijd naar de prullenbak (systeemprullenbak, met Obsidians `.trash` als fallback).
+Deleting always moves to the trash (system trash, with Obsidian's `.trash` as fallback).
 
-## Foutcodes
+## Error codes
 
-Foutmeldingen beginnen met een code, bijvoorbeeld `PATH_INVALID: ...`.
+Error messages start with a code, for example `PATH_INVALID: ...`.
 
 `PATH_INVALID`, `PATH_ESCAPE`, `PATH_HIDDEN`, `PATH_CONFLICT`, `PATH_IS_FOLDER`, `NOT_FOUND`, `ALREADY_EXISTS`, `ARGS_INVALID`, `OPTIONS_INVALID`, `EXTENSION_INVALID`, `READ_EXTENSION_DENIED`, `WRITE_EXTENSION_DENIED`, `WRITE_FOLDER_DENIED`, `WRITE_POLICY_INVALID`, `WRITE_TOO_LARGE`, `CONFLICT`, `CANCELLED`, `UNKNOWN_METHOD`, `EVENT_INVALID`, `EVENT_HANDLER_INVALID`, `STATE_KEY_INVALID`, `STATE_VALUE_INVALID`, `STATE_VALUE_TOO_LARGE`, `JSON_INVALID`, `WIDGET_FILE_MISSING`.
 
-## Recepten
+## Recipes
 
-### Dashboard over je journal
+### Dashboard over your journal
 
 ```js
 const notes = await ui.vault.listNotes("journal", {
   from: "2026-11-09",
   to: "2026-11-15",
-  fields: ["datum", "start", "stop"]
+  fields: ["date", "start", "stop"]
 });
 // [{ path, name, date, frontmatter }]
 ```
 
-De plugin filtert op datum en leest alleen de notities binnen de reeks. Gebruik `readMany` alleen als je echt de volledige inhoud van meerdere notities nodig hebt.
+The plugin filters by date and reads only the notes within the range. Use `readMany` only if you really need the full content of several notes.
 
-### Snelle invoer naar een inbox
+### Quick capture into an inbox
 
 ```js
 async function capture(text) {
   const day = await ui.dates.today();
   await ui.vault.append("inbox.md", `- ${day} ${text}\n`);
-  await ui.ui.notify("Toegevoegd aan inbox");
+  await ui.ui.notify("Added to inbox");
 }
 ```
 
-### Live verversen
+### Live refresh
 
 ```js
 let timer;
@@ -324,22 +324,22 @@ for (const name of ["modify", "create", "delete", "rename"]) {
 }
 ```
 
-## Styling en DOM
+## Styling and DOM
 
-- Gebruik Obsidian-variabelen: `--background-primary`, `--background-secondary`, `--background-modifier-border`, `--text-normal`, `--text-muted`, `--text-accent`, `--interactive-accent`, `--text-on-accent`, `--color-green`, `--color-red`, `--color-orange`, `--font-text`.
-- De widget-CSS staat in een Shadow DOM. `html, body` en `:host` werken; `:root` niet.
-- `position: fixed` is relatief aan het Obsidian-venster, niet aan de widget. Vermijd het.
-- IDs zijn per widget afgeschermd; je kunt gewoon `#app` gebruiken.
-- De widget erft de notitiebreedte. Gebruik een grid dat ook op smalle schermen werkt.
+- Use Obsidian variables: `--background-primary`, `--background-secondary`, `--background-modifier-border`, `--text-normal`, `--text-muted`, `--text-accent`, `--interactive-accent`, `--text-on-accent`, `--color-green`, `--color-red`, `--color-orange`, `--font-text`.
+- The widget CSS lives in a Shadow DOM. `html, body` and `:host` work; `:root` does not.
+- `position: fixed` is relative to the Obsidian window, not the widget. Avoid it.
+- IDs are scoped per widget; you can simply use `#app`.
+- The widget inherits the note width. Use a grid that also works on narrow screens.
 
-## Belangrijk: schrijven naar de eigen notitie
+## Important: writing to the containing note
 
-Schrijft een widget naar de notitie waarin hij staat, dan laat Obsidian de notitie opnieuw renderen. De widget wordt opnieuw opgebouwd en `script.js` wordt opnieuw uitgevoerd. Bewaar UI-state daarom in `ui.state` of maak de widget stateless. Vermijd lussen: schrijf niet bij elke `modify`-gebeurtenis opnieuw.
+If a widget writes to the note it lives in, Obsidian re-renders the note. The widget is rebuilt and `script.js` runs again. Keep UI state in `ui.state` or make the widget stateless. Avoid loops: do not write again on every `modify` event.
 
-## Beveiliging
+## Security
 
-- Widgets draaien met volledige Obsidian/Electron-rechten, net als DataviewJS.
-- Ze kunnen rechtstreeks bij `app`, `require`, je vault, het netwerk en je bestandssysteem.
-- De Shadow DOM isoleert CSS en DOM, niet JavaScript.
-- `ui`-paden, extensies en groottelimieten zijn vangrails voor de `ui`-API, geen sandbox.
-- Voer alleen widgets uit die je zelf hebt geschreven of volledig hebt gecontroleerd.
+- Widgets run with full Obsidian/Electron privileges, like DataviewJS.
+- They can directly access `app`, `require`, your vault, the network and your filesystem.
+- The Shadow DOM isolates CSS and DOM, not JavaScript.
+- `ui` paths, extensions and size limits are guardrails for the `ui` API, not a sandbox.
+- Only run widgets you wrote yourself or fully reviewed.

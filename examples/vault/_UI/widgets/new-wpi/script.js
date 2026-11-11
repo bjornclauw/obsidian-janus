@@ -1,7 +1,7 @@
 (() => {
   const $ = id => root.querySelector("#" + id);
   const pad = n => String(n).padStart(2, "0");
-  const DEFAULT_FOLDER = "Techniekers/Werkinspecties";
+  const DEFAULT_FOLDER = "Technicians/WorkInspections";
 
   const config = ui.context.config || {};
   const baseFolder = resolveFolder(config.folder);
@@ -35,7 +35,7 @@
     const year = isoYear(now);
     const week = pad(isoWeek(now));
     return {
-      datum: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+      date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
       dateLabel: `${pad(now.getDate())}-${pad(now.getMonth() + 1)}-${now.getFullYear()}`,
       time: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
       folderPath: `${baseFolder}/${year}/W${week}`
@@ -75,48 +75,48 @@
     return highest;
   }
 
-  function buildContent(datumFm, tijdstip) {
+  function buildContent(dateFm, timeFm) {
     return `---
-type: werkinspectie
-datum: ${datumFm}
-tijdstip: ${tijdstip}
-locatie:
-  - Vul locatie in
-functielocatie:
-betrokkenen:
+type: work-inspection
+date: ${dateFm}
+time: ${timeFm}
+location:
+  - Fill in location
+function_location:
+attendees:
   - 
 tags:
-  - positief
-  - fout
-  - waarschuwing
+  - positive
+  - error
+  - warning
 processed: false
-datum_processed:
+date_processed:
 ---
 
-# Werkplek inspectie:
+# Work site inspection:
 
 ## Info:
-| **Locatie:** | \`=this.locatie\`                         |
+| **Location:** | \`=this.location\`                        |
 | ------------ | --------------------------------------- |
-| **Floc:**    | \`=this.functielocatie\`                  |
-| Datum:       | \`=dateformat(this.datum, "dd-MM-yyyy")\` |
-| Tijdstip:    | \`=this.tijdstip\`                        |
+| **Floc:**    | \`=this.function_location\`               |
+| Date:        | \`=dateformat(this.date, "dd-MM-yyyy")\` |
+| Time:        | \`=this.time\`                            |
 \`\`\`dataview
-TABLE betrokkenen, tags
+TABLE attendees, tags
 FROM ""
 WHERE file.name = this.file.name
 
 \`\`\`
-## Foto's:
+## Photos:
 
 ---
 <div class="page-break" style="page-break-before: always;"></div>
 
-## Observaties:
+## Observations:
 - 
-## Acties:
+## Actions:
 - 
-## Opmerkingen:
+## Remarks:
 -
 `;
   }
@@ -125,7 +125,7 @@ WHERE file.name = this.file.name
     if (busy) return;
     busy = true;
     setBusy(true);
-    setStatus("Bezig…");
+    setStatus("Working…");
 
     const target = renderTarget();
 
@@ -133,19 +133,19 @@ WHERE file.name = this.file.name
       try {
         await ui.vault.createFolder(target.folderPath);
       } catch (error) {
-        throw new Error(`Map aanmaken mislukt: ${error.message}`);
+        throw new Error(`Failed to create folder: ${error.message}`);
       }
 
       let files;
       try {
         files = await ui.vault.listFiles(target.folderPath, { recursive: false });
       } catch (error) {
-        throw new Error(`Map lezen mislukt: ${error.message}`);
+        throw new Error(`Failed to read folder: ${error.message}`);
       }
 
       const prefix = `WPI - ${target.dateLabel} - `;
       let number = highestNumber(Array.isArray(files) ? files : [], prefix) + 1;
-      const content = buildContent(target.datum, target.time);
+      const content = buildContent(target.date, target.time);
       let title = "";
       let path = "";
       let created = false;
@@ -159,17 +159,17 @@ WHERE file.name = this.file.name
           break;
         } catch (error) {
           if (String(error.message).startsWith("ALREADY_EXISTS") && attempt < 4) continue;
-          throw new Error(`Notitie aanmaken mislukt: ${error.message}`);
+          throw new Error(`Failed to create note: ${error.message}`);
         }
       }
 
-      if (!created) throw new Error("Geen vrij nummer gevonden.");
-      setStatus(`Aangemaakt: ${title}`, "success");
+      if (!created) throw new Error("No free number found.");
+      setStatus(`Created: ${title}`, "success");
 
       try {
         await ui.navigation.open(path, { newPane: false });
       } catch (error) {
-        setStatus(`Aangemaakt, maar openen mislukt: ${error.message}`, "error");
+        setStatus(`Created, but failed to open: ${error.message}`, "error");
       }
     } catch (error) {
       setStatus(error.message, "error");

@@ -1,6 +1,6 @@
-# UI Bridge — widget authoring guide for local LLMs
+# Janus — widget authoring guide for local LLMs
 
-You are writing a self-contained widget for Obsidian. The widget is plain HTML, CSS and JavaScript loaded by the UI Bridge plugin. It is rendered directly in the note inside a Shadow DOM and has full Obsidian privileges, like DataviewJS.
+You are writing a self-contained widget for Obsidian. The widget is plain HTML, CSS and JavaScript loaded by the Janus plugin. It is rendered directly in the note inside a Shadow DOM and has full Obsidian privileges, like DataviewJS.
 
 Use normal web APIs. Do not use DataviewJS.
 
@@ -50,17 +50,17 @@ Scripts run after the markup is mounted. `document.readyState` is `"complete"`, 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Mijn dashboard</title>
-  <meta name="description" content="Korte beschrijving voor de picker.">
+  <title>My dashboard</title>
+  <meta name="description" content="Short description for the picker.">
   <meta name="icon" content="🧩">
 </head>
 <body>
   <main id="app">
     <header class="head">
       <h2 id="title">Dashboard</h2>
-      <button id="refresh" type="button">Vernieuwen</button>
+      <button id="refresh" type="button">Refresh</button>
     </header>
-    <div id="content">Laden…</div>
+    <div id="content">Loading…</div>
     <div id="message" role="status"></div>
   </main>
 </body>
@@ -112,12 +112,12 @@ button:hover { border-color: var(--interactive-accent); color: var(--text-accent
 
       const card = document.createElement("div");
       card.className = "card";
-      card.textContent = `${notes.length} notities in journal`;
+      card.textContent = `${notes.length} notes in journal`;
       content.append(card);
 
       setMessage("");
     } catch (error) {
-      setMessage(`Fout: ${error.message}`);
+      setMessage(`Error: ${error.message}`);
     }
   }
 
@@ -137,7 +137,7 @@ ui.context.config        // object from "key: value" lines
 // Read
 await ui.vault.listNotes("journal", { recursive: true })
 // [{ path, name, frontmatter }]
-await ui.vault.listNotes("journal", { fields: ["datum", "start", "stop"] })
+await ui.vault.listNotes("journal", { fields: ["date", "start", "stop"] })
 await ui.vault.listNotes("journal", {
   from: "2026-11-09",
   to: "2026-11-15"
@@ -206,7 +206,7 @@ Prefer `ui` for vault work. Use `fetch` only when the dashboard needs live exter
 
 ```js
 const notes = await ui.vault.listNotes("journal");
-const wanted = notes.filter(note => note.frontmatter.datum);
+const wanted = notes.filter(note => note.frontmatter.date);
 const contents = await ui.vault.readMany(wanted.map(note => note.path));
 ```
 
@@ -218,7 +218,7 @@ Prefer `listNotes` + `readMany` over a loop of `read` calls.
 const notes = await ui.vault.listNotes("journal", {
   from: "2026-11-09",
   to: "2026-11-15",
-  fields: ["datum", "start", "stop"]
+  fields: ["date", "start", "stop"]
 });
 // [{ path, name, date, frontmatter }]
 ```

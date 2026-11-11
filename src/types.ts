@@ -6,7 +6,7 @@ export interface WidgetConfig {
   [key: string]: WidgetConfigValue;
 }
 
-export interface UiBridgeSettings {
+export interface JanusSettings {
   writeFolders: string;
   writeExtensions: string;
   readExtensions: string;

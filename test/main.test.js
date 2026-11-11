@@ -15,7 +15,7 @@ Module._load = function patchedLoad(request, parent, isMain) {
 const pluginModule = require("../main.js");
 Module._load = originalLoad;
 
-const UiBridgePlugin = pluginModule.default;
+const JanusPlugin = pluginModule.default;
 const H = pluginModule._internals;
 
 test("parseConfig reads the widget name and typed options", () => {
@@ -24,7 +24,7 @@ test("parseConfig reads the widget name and typed options", () => {
     "height: 340",
     "recursive: false",
     "min: -2.5",
-    "title: hallo wereld",
+    "title: hello world",
     "empty: "
   ].join("\n"));
 
@@ -33,7 +33,7 @@ test("parseConfig reads the widget name and typed options", () => {
     height: 340,
     recursive: false,
     min: -2.5,
-    title: "hallo wereld",
+    title: "hello world",
     empty: ""
   });
 });
@@ -174,7 +174,7 @@ test("insertWidgetName preserves CRLF", () => {
 });
 
 test("assertWritePolicy enforces folder and extension limits", () => {
-  const plugin = new UiBridgePlugin({}, {});
+  const plugin = new JanusPlugin({}, {});
   plugin.writeFolders = ["journal"];
   plugin.writeFoldersInvalid = false;
   plugin.writeExtensions = ["md", "json"];
@@ -187,7 +187,7 @@ test("assertWritePolicy enforces folder and extension limits", () => {
 });
 
 test("assertWritePolicy denies everything when settings are invalid", () => {
-  const plugin = new UiBridgePlugin({}, {});
+  const plugin = new JanusPlugin({}, {});
   plugin.writeFolders = [];
   plugin.writeFoldersInvalid = true;
   plugin.writeExtensions = ["md"];
@@ -195,7 +195,7 @@ test("assertWritePolicy denies everything when settings are invalid", () => {
 });
 
 test("assertSize counts UTF-8 bytes", () => {
-  const plugin = new UiBridgePlugin({}, {});
+  const plugin = new JanusPlugin({}, {});
   plugin.maxWriteBytes = 5;
   assert.doesNotThrow(() => plugin.assertSize("abc"));
   assert.doesNotThrow(() => plugin.assertSize("éé"));
@@ -203,7 +203,7 @@ test("assertSize counts UTF-8 bytes", () => {
 });
 
 test("state is scoped per widget instance and supports delete/clear", () => {
-  const plugin = new UiBridgePlugin({}, {});
+  const plugin = new JanusPlugin({}, {});
   plugin.stateStore = new Map();
   const first = { instanceKey: "note::one" };
   const second = { instanceKey: "note::two" };

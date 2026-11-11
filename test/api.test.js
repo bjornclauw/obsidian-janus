@@ -15,7 +15,7 @@ Module._load = function patchedLoad(request, parent, isMain) {
 const pluginModule = require("../main.js");
 Module._load = originalLoad;
 
-const UiBridgePlugin = pluginModule.default;
+const JanusPlugin = pluginModule.default;
 
 let clock = 1000;
 
@@ -58,7 +58,7 @@ class FakeVault {
   }
 
   async create(target, content) {
-    if (this.getAbstractFileByPath(target)) throw new Error("bestaat al");
+    if (this.getAbstractFileByPath(target)) throw new Error("already exists");
     const file = new FakeFile(target, content);
     this.files.push(file);
     return file;
@@ -88,17 +88,17 @@ function makePlugin() {
   const vault = new FakeVault();
   const frontmatterByPath = {
     "journal/a.md": {
-      datum: "2026-11-11",
+      date: "2026-11-11",
       start: "07:30",
       stop: "16:00",
-      afwezig: "feestdag",
+      absent: "holiday",
       extra: "ignored"
     },
     "journal/b.md": {
-      datum: "2026-11-20",
+      date: "2026-11-20",
       start: "08:00",
       stop: "17:00",
-      afwezig: "",
+      absent: "",
       extra: "ignored"
     }
   };
@@ -108,7 +108,7 @@ function makePlugin() {
       getFileCache: file => ({ frontmatter: frontmatterByPath[file.path] || {} })
     }
   };
-  const plugin = new UiBridgePlugin(app, {});
+  const plugin = new JanusPlugin(app, {});
   plugin.writeFolders = [];
   plugin.writeFoldersInvalid = false;
   plugin.writeExtensions = ["md", "json"];
@@ -209,9 +209,9 @@ test("listNotes can limit frontmatter fields", async () => {
   const { plugin, vault, context } = makePlugin();
   vault.files.push(new FakeFile("journal/a.md", ""));
   const notes = await plugin.executeApi(
-    "vault.listNotes", ["journal", { fields: ["datum", "start"] }], context
+    "vault.listNotes", ["journal", { fields: ["date", "start"] }], context
   );
-  assert.deepEqual(notes[0].frontmatter, { datum: "2026-11-11", start: "07:30" });
+  assert.deepEqual(notes[0].frontmatter, { date: "2026-11-11", start: "07:30" });
 });
 
 test("listNotes can filter a date range", async () => {
@@ -224,7 +224,7 @@ test("listNotes can filter a date range", async () => {
     ["journal", {
       from: "2026-11-09",
       to: "2026-11-15",
-      fields: ["datum", "start"]
+      fields: ["date", "start"]
     }],
     context
   );
@@ -233,7 +233,7 @@ test("listNotes can filter a date range", async () => {
   assert.deepEqual(notes[0], {
     path: "journal/a.md",
     name: "a",
-    frontmatter: { datum: "2026-11-11", start: "07:30" },
+    frontmatter: { date: "2026-11-11", start: "07:30" },
     date: "2026-11-11"
   });
 });

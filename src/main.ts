@@ -5,7 +5,7 @@ import type {
   TFile,
   TFolder
 } from "obsidian";
-import { UiBridgeConfirmModal } from "./confirm";
+import { JanusConfirmModal } from "./confirm";
 import {
   DEFAULT_SETTINGS,
   ID_RE,
@@ -28,7 +28,7 @@ import {
   toPlainFrontmatter,
   utf8Bytes
 } from "./core";
-import { UiBridgeSettingTab } from "./settings";
+import { JanusSettingTab } from "./settings";
 import type { SettingsHost } from "./settings";
 import type {
   ApiContext,
@@ -40,7 +40,7 @@ import type {
   PlainFrontmatter,
   ReadManyItem,
   StatResult,
-  UiBridgeSettings,
+  JanusSettings,
   WidgetConfig,
   WriteResult
 } from "./types";
@@ -74,8 +74,8 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export default class UiBridgePlugin extends Plugin implements SettingsHost {
-  settings: UiBridgeSettings = { ...DEFAULT_SETTINGS };
+export default class JanusPlugin extends Plugin implements SettingsHost {
+  settings: JanusSettings = { ...DEFAULT_SETTINGS };
 
   private writeFolders: string[] = [];
   private writeExtensions: string[] = [];
@@ -87,19 +87,19 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
   async onload(): Promise<void> {
     await this.loadSettings();
     this.stateStore = new Map();
-    this.addSettingTab(new UiBridgeSettingTab(this.app, this));
+    this.addSettingTab(new JanusSettingTab(this.app, this));
 
     this.registerMarkdownCodeBlockProcessor("ui", (source, el, ctx) => {
       void this.renderWidget(source, el, ctx);
     });
 
     this.addCommand({
-      id: "ui-bridge-reload-current-note",
-      name: "UI Bridge: herlaad huidige notitie",
+      id: "janus-reload-current-note",
+      name: "Janus: reload current note",
       callback: () => this.app.workspace.getActiveViewOfType(MarkdownView)?.previewMode?.rerender?.()
     });
 
-    console.log("UI Bridge loaded");
+    console.log("Janus loaded");
   }
 
   onunload(): void {
@@ -107,7 +107,7 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
   }
 
   async loadSettings(): Promise<void> {
-    const data = (await this.loadData()) as Partial<UiBridgeSettings> | null;
+    const data = (await this.loadData()) as Partial<JanusSettings> | null;
     this.settings = Object.assign({}, DEFAULT_SETTINGS, data ?? {});
     this.writeFoldersInvalid = false;
     try {
@@ -115,7 +115,7 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
     } catch (error) {
       this.writeFolders = [];
       this.writeFoldersInvalid = true;
-      console.warn("UI Bridge: ongeldige schrijfmappen-instelling:", errorMessage(error));
+      console.warn("Janus: invalid write folders setting:", errorMessage(error));
     }
     try {
       this.writeExtensions = parseExtensionList(this.settings.writeExtensions);
@@ -148,7 +148,7 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
 
     const { widget, config } = parseConfig(source);
     if (!ID_RE.test(widget)) {
-      el.createEl("div", { text: "UI Bridge: ongeldige widgetnaam.", cls: "ui-bridge-error" });
+      el.createEl("div", { text: "Janus: invalid widget name.", cls: "janus-error" });
       return;
     }
 
@@ -164,7 +164,7 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
       template.querySelectorAll("script").forEach(script => script.remove());
       const bodyContent = template.body ? template.body.innerHTML : "";
 
-      const host = el.createDiv({ cls: "ui-bridge-widget" });
+      const host = el.createDiv({ cls: "janus-widget" });
       const shadow = host.attachShadow({ mode: "open" });
 
       const styleEl = document.createElement("style");
@@ -195,7 +195,7 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
           try {
             callback();
           } catch (error) {
-            console.error("UI Bridge unload handler error:", error);
+            console.error("Janus unload handler error:", error);
           }
         }
         unloadCallbacks.clear();
@@ -212,35 +212,35 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
         runner(api, shadow, host, scopedDocument, scopedWindow);
       } catch (error) {
         host.createEl("div", {
-          text: `UI Bridge – ${widget}: ${errorMessage(error)}`,
-          cls: "ui-bridge-error"
+          text: `Janus – ${widget}: ${errorMessage(error)}`,
+          cls: "janus-error"
         });
-        console.error("UI Bridge widget error:", widget, error);
+        console.error("Janus widget error:", widget, error);
       }
     } catch (error) {
       el.createEl("div", {
-        text: `UI Bridge – ${widget}: ${errorMessage(error)}`,
-        cls: "ui-bridge-error"
+        text: `Janus – ${widget}: ${errorMessage(error)}`,
+        cls: "janus-error"
       });
-      console.error("UI Bridge widget error:", widget, error);
+      console.error("Janus widget error:", widget, error);
     }
   }
 
   private async renderWidgetPicker(el: HTMLElement, ctx: MarkdownPostProcessorContext): Promise<void> {
     const picker = el.createDiv({ cls: "ui-picker" });
     const head = picker.createDiv({ cls: "ui-picker-head" });
-    head.createDiv({ cls: "ui-picker-title", text: "Kies een widget" });
-    const sub = head.createDiv({ cls: "ui-picker-sub", text: "Selecteer een template voor dit codeblock." });
+    head.createDiv({ cls: "ui-picker-title", text: "Choose a widget" });
+    const sub = head.createDiv({ cls: "ui-picker-sub", text: "Select a template for this code block." });
     const count = sub.createEl("span", { cls: "ui-picker-count" });
     const grid = picker.createDiv({ cls: "ui-picker-grid" });
     const message = picker.createDiv({ cls: "ui-picker-msg" });
-    message.textContent = "Laden…";
+    message.textContent = "Loading…";
 
     try {
       const widgets = await this.listWidgets();
-      count.textContent = ` · ${widgets.length} beschikbaar`;
+      count.textContent = ` · ${widgets.length} available`;
       if (!widgets.length) {
-        message.textContent = "Geen widgets gevonden in _UI/widgets.";
+        message.textContent = "No widgets found in _UI/widgets.";
         return;
       }
       message.textContent = "";
@@ -262,7 +262,7 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
         });
       }
     } catch (error) {
-      message.textContent = `Widgets laden mislukt: ${errorMessage(error)}`;
+      message.textContent = `Failed to load widgets: ${errorMessage(error)}`;
     }
   }
 
@@ -311,18 +311,18 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
       });
     };
     setDisabled(true);
-    message.textContent = "Toevoegen…";
+    message.textContent = "Adding…";
 
     const info = ctx.getSectionInfo(el);
     if (!info) {
-      message.textContent = "Kon de codeblock niet vinden; typ de widgetnaam handmatig.";
+      message.textContent = "Could not find the code block; type the widget name manually.";
       setDisabled(false);
       return;
     }
 
     const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
     if (!file || !isFile(file) || file.extension !== "md") {
-      message.textContent = "Kon de notitie niet vinden; typ de widgetnaam handmatig.";
+      message.textContent = "Could not find the note; type the widget name manually.";
       setDisabled(false);
       return;
     }
@@ -333,11 +333,11 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
         if (next === null) throw new Error("BLOCK_NOT_FOUND");
         return next;
       });
-      message.textContent = "Widget toegevoegd.";
+      message.textContent = "Widget added.";
     } catch (error) {
       message.textContent = errorMessage(error) === "BLOCK_NOT_FOUND"
-        ? "Kon de codeblock niet aanpassen; typ de widgetnaam handmatig."
-        : `Toevoegen mislukt: ${errorMessage(error)}`;
+        ? "Could not update the code block; type the widget name manually."
+        : `Failed to add: ${errorMessage(error)}`;
       setDisabled(false);
     }
   }
@@ -355,12 +355,12 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
     const events = {
       on: (name: string, handler: (payload: Record<string, unknown>) => void): (() => void) => {
         if (!isEventName(name)) throw new Error(`EVENT_INVALID: ${name}`);
-        if (typeof handler !== "function") throw new Error("EVENT_HANDLER_INVALID: handler moet een functie zijn.");
+        if (typeof handler !== "function") throw new Error("EVENT_HANDLER_INVALID: handler must be a function.");
         const registration = this.attachVaultEvent(name, payload => {
           try {
             handler(payload);
           } catch (error) {
-            console.error("UI Bridge event handler error:", error);
+            console.error("Janus event handler error:", error);
           }
         });
         activeEvents.add(registration);
@@ -377,7 +377,7 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
         config: Object.freeze({ ...config })
       }),
       onUnload: (callback: () => void): (() => void) => {
-        if (typeof callback !== "function") throw new Error("EVENT_HANDLER_INVALID: callback moet een functie zijn.");
+        if (typeof callback !== "function") throw new Error("EVENT_HANDLER_INVALID: callback must be a function.");
         unloadCallbacks.add(callback);
         return () => {
           unloadCallbacks.delete(callback);
@@ -636,15 +636,15 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
         const path = this.assertWritableMarkdown(args[0] || context.sourcePath);
         const patch = args[1];
         if (!isRecord(patch)) {
-          throw new Error("ARGS_INVALID: frontmatter-update verwacht een object.");
+          throw new Error("ARGS_INVALID: frontmatter update expects an object.");
         }
         const keys = Object.keys(patch);
-        if (keys.length > 30) throw new Error("ARGS_INVALID: te veel frontmatter-velden in één update.");
+        if (keys.length > 30) throw new Error("ARGS_INVALID: too many frontmatter fields in one update.");
         const file = this.requireMarkdownFile(path);
         for (const key of keys) {
-          if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key)) throw new Error(`ARGS_INVALID: ongeldige propertynaam: ${key}`);
+          if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key)) throw new Error(`ARGS_INVALID: invalid property name: ${key}`);
           if (key === "__proto__" || key === "constructor" || key === "prototype") {
-            throw new Error(`ARGS_INVALID: gereserveerde propertynaam: ${key}`);
+            throw new Error(`ARGS_INVALID: reserved property name: ${key}`);
           }
         }
         await this.app.fileManager.processFrontMatter(file, frontmatter => {
@@ -690,31 +690,31 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
   }
 
   private expectString(value: unknown, name: string): string {
-    if (typeof value !== "string") throw new Error(`ARGS_INVALID: ${name} moet tekst zijn.`);
+    if (typeof value !== "string") throw new Error(`ARGS_INVALID: ${name} must be text.`);
     return value;
   }
 
   private assertSize(content: string): void {
     const bytes = utf8Bytes(content);
     if (bytes > this.maxWriteBytes) {
-      throw new Error(`WRITE_TOO_LARGE: ${bytes} bytes is meer dan ${this.maxWriteBytes}.`);
+      throw new Error(`WRITE_TOO_LARGE: ${bytes} bytes exceeds ${this.maxWriteBytes}.`);
     }
   }
 
   private assertWritePolicy(path: unknown, requireMarkdown = false): string {
     const normalized = safePath(path);
     if (this.writeFoldersInvalid) {
-      throw new Error("WRITE_POLICY_INVALID: de schrijfmappen-instelling is ongeldig; corrigeer ze in de plugin-instellingen.");
+      throw new Error("WRITE_POLICY_INVALID: the write folders setting is invalid; fix it in the plugin settings.");
     }
     const extension = extensionOf(normalized);
     if (requireMarkdown && extension !== "md") {
-      throw new Error(`WRITE_EXTENSION_DENIED: deze actie vereist een .md-bestand (${normalized}).`);
+      throw new Error(`WRITE_EXTENSION_DENIED: this action requires a .md file (${normalized}).`);
     }
     if (!this.writeExtensions.includes(extension)) {
-      throw new Error(`WRITE_EXTENSION_DENIED: .${extension || "(geen)"} is niet toegestaan. Toegestaan: ${this.writeExtensions.join(", ")}.`);
+      throw new Error(`WRITE_EXTENSION_DENIED: .${extension || "(none)"} is not allowed. Allowed: ${this.writeExtensions.join(", ")}.`);
     }
     if (!isInFolders(normalized, this.writeFolders)) {
-      throw new Error(`WRITE_FOLDER_DENIED: ${normalized} valt buiten de schrijfmappen.`);
+      throw new Error(`WRITE_FOLDER_DENIED: ${normalized} is outside the write folders.`);
     }
     return normalized;
   }
@@ -722,10 +722,10 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
   private assertWriteFolder(path: unknown): string {
     const normalized = safePath(path);
     if (this.writeFoldersInvalid) {
-      throw new Error("WRITE_POLICY_INVALID: de schrijfmappen-instelling is ongeldig; corrigeer ze in de plugin-instellingen.");
+      throw new Error("WRITE_POLICY_INVALID: the write folders setting is invalid; fix it in the plugin settings.");
     }
     if (!isInFolders(normalized, this.writeFolders)) {
-      throw new Error(`WRITE_FOLDER_DENIED: ${normalized} valt buiten de schrijfmappen.`);
+      throw new Error(`WRITE_FOLDER_DENIED: ${normalized} is outside the write folders.`);
     }
     return normalized;
   }
@@ -738,7 +738,7 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
     const normalized = safePath(path);
     const extension = extensionOf(normalized);
     if (!this.readExtensions.includes(extension)) {
-      throw new Error(`READ_EXTENSION_DENIED: .${extension || "(geen)"} is niet toegestaan. Toegestaan: ${this.readExtensions.join(", ")}.`);
+      throw new Error(`READ_EXTENSION_DENIED: .${extension || "(none)"} is not allowed. Allowed: ${this.readExtensions.join(", ")}.`);
     }
     return normalized;
   }
@@ -752,7 +752,7 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
   private requireMarkdownFile(path: string): TFile {
     const file = this.requireFile(path);
     if (file.extension !== "md") {
-      throw new Error(`NOT_FOUND: markdown-notitie niet gevonden: ${path}`);
+      throw new Error(`NOT_FOUND: markdown note not found: ${path}`);
     }
     return file;
   }
@@ -777,12 +777,12 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
           && field !== "prototype")
         .slice(0, 20)
       : null;
-    const dateField = typeof opts.dateField === "string" && opts.dateField ? opts.dateField : "datum";
+    const dateField = typeof opts.dateField === "string" && opts.dateField ? opts.dateField : "date";
     const from = opts.from === undefined ? null : parseDateValue(opts.from);
     const to = opts.to === undefined ? null : parseDateValue(opts.to);
-    if (opts.from !== undefined && !from) throw new Error("OPTIONS_INVALID: from moet een datum zijn (YYYY-MM-DD).");
-    if (opts.to !== undefined && !to) throw new Error("OPTIONS_INVALID: to moet een datum zijn (YYYY-MM-DD).");
-    if (from && to && from > to) throw new Error("OPTIONS_INVALID: from ligt na to.");
+    if (opts.from !== undefined && !from) throw new Error("OPTIONS_INVALID: from must be a date (YYYY-MM-DD).");
+    if (opts.to !== undefined && !to) throw new Error("OPTIONS_INVALID: to must be a date (YYYY-MM-DD).");
+    if (from && to && from > to) throw new Error("OPTIONS_INVALID: from is after to.");
     const useFileName = opts.useFileName !== false;
 
     const inFolder = this.folderFilter(root, recursive);
@@ -838,8 +838,8 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
   }
 
   private async readMany(paths: unknown): Promise<ReadManyItem[]> {
-    if (!Array.isArray(paths)) throw new Error("ARGS_INVALID: paths moet een lijst zijn.");
-    if (paths.length > 200) throw new Error("ARGS_INVALID: maximaal 200 paden per keer.");
+    if (!Array.isArray(paths)) throw new Error("ARGS_INVALID: paths must be a list.");
+    if (paths.length > 200) throw new Error("ARGS_INVALID: at most 200 paths per call.");
     return Promise.all(paths.map(async path => {
       const normalized = this.assertReadable(path);
       const file = this.requireFile(normalized);
@@ -887,7 +887,7 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
       current = current ? `${current}/${part}` : part;
       const existing = this.app.vault.getAbstractFileByPath(current);
       if (existing) {
-        if (isFile(existing)) throw new Error(`PATH_CONFLICT: ${current} is een bestand.`);
+        if (isFile(existing)) throw new Error(`PATH_CONFLICT: ${current} is a file.`);
         continue;
       }
       await this.app.vault.createFolder(current);
@@ -924,13 +924,13 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
     if (existing) {
       await this.app.vault.process(existing, () => {
         if (expected !== null && existing.stat.mtime !== expected) {
-          throw new Error(`CONFLICT: ${normalized} is gewijzigd (verwacht ${expected}, nu ${existing.stat.mtime}).`);
+          throw new Error(`CONFLICT: ${normalized} has changed (expected ${expected}, now ${existing.stat.mtime}).`);
         }
         return content;
       });
       return { path: normalized, mtime: existing.stat.mtime, created: false };
     }
-    if (expected !== null) throw new Error(`CONFLICT: ${normalized} bestaat niet meer.`);
+    if (expected !== null) throw new Error(`CONFLICT: ${normalized} no longer exists.`);
     await this.ensureParentFolder(normalized);
     const file = await this.app.vault.create(normalized, content);
     return { path: file.path, mtime: file.stat.mtime, created: true };
@@ -963,9 +963,9 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
     try {
       json = JSON.stringify(value, null, 2);
     } catch (error) {
-      throw new Error(`ARGS_INVALID: waarde is niet als JSON op te slaan: ${errorMessage(error)}`);
+      throw new Error(`ARGS_INVALID: value cannot be stored as JSON: ${errorMessage(error)}`);
     }
-    if (json === undefined) throw new Error("ARGS_INVALID: waarde is niet als JSON op te slaan.");
+    if (json === undefined) throw new Error("ARGS_INVALID: value cannot be stored as JSON.");
     return this.writeFile(path, json + "\n", options);
   }
 
@@ -989,8 +989,8 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
     const normalized = this.assertWriteFolder(path);
     const file = this.requireFile(normalized);
     if (this.settings.confirmDelete) {
-      const ok = await this.confirm(`Naar de prullenbak verplaatsen?\n\n${normalized}`);
-      if (!ok) throw new Error("CANCELLED: verwijderen geannuleerd.");
+      const ok = await this.confirm(`Move to trash?\n\n${normalized}`);
+      if (!ok) throw new Error("CANCELLED: delete cancelled.");
     }
     try {
       await this.app.vault.trash(file, true);
@@ -1002,13 +1002,13 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
 
   private confirm(message: string): Promise<boolean> {
     return new Promise(resolve => {
-      new UiBridgeConfirmModal(this.app, message, resolve).open();
+      new JanusConfirmModal(this.app, message, resolve).open();
     });
   }
 
   private stateKey(context: ApiContext, key: unknown): string {
     if (typeof key !== "string" || !key.trim() || key.length > 64) {
-      throw new Error("STATE_KEY_INVALID: key moet 1-64 tekens tekst zijn.");
+      throw new Error("STATE_KEY_INVALID: key must be 1-64 characters of text.");
     }
     return `${context.instanceKey}::${key}`;
   }
@@ -1026,8 +1026,8 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
     } catch (error) {
       throw new Error(`STATE_VALUE_INVALID: ${errorMessage(error)}`);
     }
-    if (json === undefined) throw new Error("STATE_VALUE_INVALID: waarde is niet serialiseerbaar.");
-    if (utf8Bytes(json) > 65536) throw new Error("STATE_VALUE_TOO_LARGE: maximaal 64 KB per waarde.");
+    if (json === undefined) throw new Error("STATE_VALUE_INVALID: value is not serializable.");
+    if (utf8Bytes(json) > 65536) throw new Error("STATE_VALUE_TOO_LARGE: at most 64 KB per value.");
     this.stateStore.delete(fullKey);
     this.stateStore.set(fullKey, { value });
     while (this.stateStore.size > 300) {

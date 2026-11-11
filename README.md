@@ -1,68 +1,68 @@
-# Obsidian UI Bridge
+# Obsidian Janus
 
-Een Obsidian-plugin die widgets uit je vault laadt via `ui`-codeblocks. Elke widget is gewone HTML, CSS en JavaScript, direct gerenderd in de notitie binnen een Shadow DOM. Geen iframe, geen `postMessage`, geen buildstap.
+An Obsidian plugin that loads widgets from your vault via `ui` code blocks. Each widget is plain HTML, CSS and JavaScript, rendered directly in the note inside a Shadow DOM. No iframe, no `postMessage`, no build step.
 
-Gemaakt om lokale modellen custom dashboards en UI's te laten bouwen zonder DataviewJS.
+Built to let local models build custom dashboards and UIs without DataviewJS.
 
-> **Belangrijk:** widgets draaien met volledige Obsidian/Electron-rechten, net als DataviewJS. De Shadow DOM isoleert CSS en DOM, niet JavaScript. Voer alleen widgets uit die je vertrouwt.
+> **Important:** widgets run with full Obsidian/Electron privileges, like DataviewJS. The Shadow DOM isolates CSS and DOM, not JavaScript. Only run widgets you trust.
 
-## Structuur
+## Structure
 
 ```text
 .
-├── src/                    TypeScript-bron
-├── main.js                 build-output (gitignored, via npm run build)
+├── src/                    TypeScript source
+├── main.js                 build output (gitignored, via npm run build)
 ├── manifest.json
 ├── styles.css
 ├── versions.json
-├── test/                   Node-tests
-└── examples/vault/         demo-vault met _UI/widgets
+├── test/                   Node tests
+└── examples/vault/         demo vault with _UI/widgets
     └── _UI/
-        ├── README.md       volledige API-referentie
-        ├── LLM-GUIDE.md    instructies voor een lokaal model
+        ├── README.md       full API reference
+        ├── LLM-GUIDE.md    instructions for a local model
         └── widgets/
             ├── new-wpi/
             └── weather/
 ```
 
-## Wat de plugin kan
+## What the plugin can do
 
-- Widgets direct in de notitie renderen, met CSS/DOM-scoping via Shadow DOM.
-- Een leeg `ui`-codeblock toont een picker met de beschikbare widgets; klikken vult de widgetnaam in.
-- Lezen: notities en bestanden lijsten, tekst/JSON lezen, frontmatter uitlezen en datumreeksen filteren.
-- Schrijven: bestanden aanmaken, overschrijven, append/prepend, mappen maken, verplaatsen en naar de prullenbak verwijderen.
-- Veilig overschrijven met `expectedMtime` (optimistic concurrency).
-- Live events (`modify`, `create`, `delete`, `rename`, `metadata`) en tijdelijke UI-state die een her-render overleeft.
-- Geen buildstap of framework voor widgets: drie bestanden zijn genoeg.
+- Render widgets directly in the note, with CSS/DOM scoping via Shadow DOM.
+- An empty `ui` code block shows a picker with the available widgets; clicking fills in the widget name.
+- Read: list notes and files, read text/JSON, read frontmatter and filter date ranges.
+- Write: create files, overwrite, append/prepend, create folders, move and delete to the trash.
+- Safe overwrite with `expectedMtime` (optimistic concurrency).
+- Live events (`modify`, `create`, `delete`, `rename`, `metadata`) and temporary UI state that survives a re-render.
+- No build step or framework for widgets: three files are enough.
 
-## Installatie
+## Installation
 
-### Handmatig
+### Manual
 
-1. Bouw de plugin (of download `main.js` uit een release):
+1. Build the plugin (or download `main.js` from a release):
 
    ```powershell
    npm install
    npm run build
    ```
 
-2. Kopieer `main.js`, `manifest.json` en `styles.css` naar `YourVault/.obsidian/plugins/ui-bridge/`.
-3. Kopieer `examples/vault/_UI` naar de hoofdmap van je vault.
-4. Ga in Obsidian naar **Settings → Community plugins**.
-5. Schakel Restricted mode uit als dat nog aan staat.
-6. Herlaad de plugins of herstart Obsidian.
-7. Activeer **UI Bridge**.
+2. Copy `main.js`, `manifest.json` and `styles.css` to `YourVault/.obsidian/plugins/janus/`.
+3. Copy `examples/vault/_UI` to the root of your vault.
+4. In Obsidian, go to **Settings → Community plugins**.
+5. Turn restricted mode off if it is still on.
+6. Reload the plugins or restart Obsidian.
+7. Enable **Janus**.
 
-### Ontwikkelen
+### Developing
 
-- `npm run dev` — esbuild in watch mode, schrijft `main.js`.
-- `npm run build` — typecheck + productiebuild.
-- `npm run typecheck` — alleen TypeScript controleren.
-- `npm test` — build en daarna de Node-tests.
+- `npm run dev` — esbuild in watch mode, writes `main.js`.
+- `npm run build` — typecheck + production build.
+- `npm run typecheck` — TypeScript checking only.
+- `npm test` — build, then the Node tests.
 
-Tijdens ontwikkeling kun je deze repo als pluginmap gebruiken: clone of symlink hem naar `YourVault/.obsidian/plugins/ui-bridge/`.
+During development you can use this repo as the plugin folder: clone or symlink it to `YourVault/.obsidian/plugins/janus/`.
 
-## Gebruik
+## Usage
 
 ````markdown
 ```ui
@@ -70,21 +70,21 @@ new-wpi
 ```
 ````
 
-Optionele configuratie:
+Optional configuration:
 
 ````markdown
 ```ui
 new-wpi
-folder: Techniekers/Werkinspecties
+folder: Technicians/WorkInspections
 ```
 ````
 
-Een leeg `ui`-codeblock toont een picker met de widgets uit `_UI/widgets`. De picker leest `<title>`, `<meta name="description">` en `<meta name="icon">` uit `index.html`; zonder die tags valt hij terug op de mapnaam en de eerste letter van de titel. Klik op een kaart om de widgetnaam in het codeblock te zetten. Er is bewust geen live preview.
+An empty `ui` code block shows a picker with the widgets from `_UI/widgets`. The picker reads `<title>`, `<meta name="description">` and `<meta name="icon">` from `index.html`; without those tags it falls back to the folder name and the first letter of the title. Click a card to put the widget name into the code block. There is deliberately no live preview.
 
-De demo's:
+The demos:
 
-- `new-wpi` — maakt een werkinspectie-notitie in de weekmap met een oplopend nummer.
-- `weather` — live weer via Open-Meteo (`fetch`), optioneel met geolocatie en cache in `localStorage`.
+- `new-wpi` — creates a work inspection note in the weekly folder with an increasing number.
+- `weather` — live weather via Open-Meteo (`fetch`), optionally with geolocation and cache in `localStorage`.
 
 ````markdown
 ```ui
@@ -95,9 +95,9 @@ city: Gent
 ```
 ````
 
-`weather` accepts `latitude`, `longitude`, `city`, `units` (`metric` of `imperial`) en `refreshMinutes` (5–120). Je kunt ook een stad typen in het zoekveld; die keuze wordt globaal in `localStorage` bewaard en door nieuwe weather-widgets gebruikt. De 📍-knop probeert browsergeolocatie en valt daarna terug op IP-locatie via `ipwho.is`; de × wist de opgeslagen locatie en valt terug op het codeblock.
+`weather` accepts `latitude`, `longitude`, `city`, `units` (`metric` or `imperial`) and `refreshMinutes` (5–120). You can also type a city in the search field; that choice is stored globally in `localStorage` and used by new weather widgets. The 📍 button tries browser geolocation and then falls back to IP location via `ipwho.is`; the × clears the saved location and falls back to the code block.
 
-## API in het kort
+## API in brief
 
 ```js
 await ui.vault.listNotes("journal", {
@@ -106,43 +106,43 @@ await ui.vault.listNotes("journal", {
 });
 await ui.vault.read("journal/11-11-2026.md");
 await ui.vault.write("_UI/data/state.json", "{}");
-await ui.vault.append("inbox.md", "- nieuwe regel\n");
+await ui.vault.append("inbox.md", "- new line\n");
 await ui.frontmatter.update(undefined, { start: "07:30" });
-await ui.vault.delete("journal/oud.md");
+await ui.vault.delete("journal/old.md");
 ui.events.on("modify", payload => console.log(payload.path));
 await ui.state.set("collapsed", true);
 ```
 
-Zie `examples/vault/_UI/README.md` voor alle methodes, opties en foutcodes.
+See `examples/vault/_UI/README.md` for all methods, options and error codes.
 
-## Instellingen
+## Settings
 
-Onder **Settings → UI Bridge**:
+Under **Settings → Janus**:
 
-- **Schrijfmappen** — leeg = hele vault, verborgen mappen altijd geblokkeerd.
-- **Schrijfbare extensies** — standaard tekst- en dataformaten.
-- **Leesbare extensies** — standaard inclusief `md`, `json`, `csv`, `js`, `html`.
-- **Max. schrijfgrootte** — standaard 512 KB.
-- **Bevestig verwijderen** — standaard aan.
+- **Write folders** — empty = whole vault, hidden folders always blocked.
+- **Writable extensions** — default text and data formats.
+- **Readable extensions** — default including `md`, `json`, `csv`, `js`, `html`.
+- **Max. write size** — default 512 KB.
+- **Confirm delete** — default on.
 
-Deze instellingen bewaken schrijfacties **via de `ui`-API**. Ze zijn geen sandbox: widgetcode kan de API omzeilen en rechtstreeks `app` gebruiken.
+These settings guard write actions **via the `ui`-API**. They are not a sandbox: widget code can bypass the API and use `app` directly.
 
-## Eigen widgets
+## Your own widgets
 
-Maak `_UI/widgets/<id>/` met `index.html`, `style.css` en `script.js`. De HTML is alleen markup; de plugin injecteert de CSS in een Shadow DOM en voert `script.js` uit met `ui`, `root`, `host`, `document` en `window`. Voeg optioneel `<title>`, `<meta name="description">` en `<meta name="icon">` toe voor de picker. Geef een lokaal model `examples/vault/_UI/LLM-GUIDE.md` als context en vraag om die drie bestanden.
+Create `_UI/widgets/<id>/` with `index.html`, `style.css` and `script.js`. The HTML is markup only; the plugin injects the CSS into a Shadow DOM and runs `script.js` with `ui`, `root`, `host`, `document` and `window`. Optionally add `<title>`, `<meta name="description">` and `<meta name="icon">` for the picker. Give a local model `examples/vault/_UI/LLM-GUIDE.md` as context and ask for those three files.
 
-## Publiceren
+## Publishing
 
-- `manifest.json` staat in de repo-root; `main.js` is het build-artifact.
-- `versions.json` koppelt elke pluginversie aan de minimale Obsidian-versie.
-- Maak een GitHub-release met tag gelijk aan de versie (zonder `v`) en voeg `manifest.json`, `main.js` en `styles.css` als assets toe.
-- Dien daarna een PR in bij `obsidianmd/obsidian-releases`.
+- `manifest.json` is in the repo root; `main.js` is the build artifact.
+- `versions.json` maps each plugin version to the minimum Obsidian version.
+- Create a GitHub release with a tag equal to the version (without `v`) and add `manifest.json`, `main.js` and `styles.css` as assets.
+- Then submit a PR to `obsidianmd/obsidian-releases`.
 
-## Beveiliging en beperkingen
+## Security and limitations
 
-- Widgets draaien met volledige Obsidian/Electron-rechten, net als DataviewJS. Ze kunnen bij `app`, `require`, je vault, het netwerk en je bestandssysteem.
-- De Shadow DOM isoleert CSS en DOM, niet JavaScript. Het is geen beveiligingsgrens.
-- De `ui`-API valideert paden, extensies en groottes, maar een widget kan die omzeilen met `app`.
-- Verwijderen gaat naar de prullenbak, nooit permanent.
-- Schrijven naar de notitie waarin de widget staat, veroorzaakt een her-render; de widget wordt opnieuw opgebouwd. Gebruik `ui.state` voor UI-state en notities of `_UI/data/*.json` voor persistente data.
-- Voer alleen widgets uit die je zelf hebt geschreven of volledig hebt gecontroleerd.
+- Widgets run with full Obsidian/Electron privileges, like DataviewJS. They can access `app`, `require`, your vault, the network and your filesystem.
+- The Shadow DOM isolates CSS and DOM, not JavaScript. It is not a security boundary.
+- The `ui` API validates paths, extensions and sizes, but a widget can bypass it with `app`.
+- Deleting goes to the trash, never permanent.
+- Writing to the note the widget lives in causes a re-render; the widget is rebuilt. Use `ui.state` for UI state and notes or `_UI/data/*.json` for persistent data.
+- Only run widgets you wrote yourself or fully reviewed.

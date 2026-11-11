@@ -7,7 +7,7 @@
   const configLatitude = toNumber(config.latitude, 51.05);
   const configLongitude = toNumber(config.longitude, 3.72);
   const configCity = String(config.city || "Gent");
-  const LOCATION_KEY = "ui-bridge:weather:location";
+  const LOCATION_KEY = "janus:weather:location";
 
   const savedLocation = readSavedLocation();
   let latitude = savedLocation ? savedLocation.latitude : configLatitude;
@@ -65,7 +65,7 @@
   }
 
   function cacheKey() {
-    return `ui-bridge:weather:${latitude.toFixed(3)}:${longitude.toFixed(3)}:${metric ? "c" : "f"}`;
+    return `janus:weather:${latitude.toFixed(3)}:${longitude.toFixed(3)}:${metric ? "c" : "f"}`;
   }
 
   function readCache() {
@@ -100,22 +100,22 @@
   }
 
   function describe(code) {
-    if (code === 0) return { icon: "☀️", label: "Helder" };
-    if (code === 1) return { icon: "🌤️", label: "Overwegend helder" };
-    if (code === 2) return { icon: "⛅", label: "Gedeeltelijk bewolkt" };
-    if (code === 3) return { icon: "☁️", label: "Bewolkt" };
-    if (code === 45 || code === 48) return { icon: "🌫️", label: "Mist" };
-    if (code >= 51 && code <= 57) return { icon: "🌦️", label: "Motregen" };
-    if (code >= 61 && code <= 67) return { icon: "🌧️", label: "Regen" };
-    if (code >= 71 && code <= 77) return { icon: "🌨️", label: "Sneeuw" };
-    if (code >= 80 && code <= 82) return { icon: "🌦️", label: "Buien" };
-    if (code >= 85 && code <= 86) return { icon: "🌨️", label: "Sneeuwbuien" };
-    if (code >= 95) return { icon: "⛈️", label: "Onweer" };
-    return { icon: "🌡️", label: "Onbekend" };
+    if (code === 0) return { icon: "☀️", label: "Clear" };
+    if (code === 1) return { icon: "🌤️", label: "Mostly clear" };
+    if (code === 2) return { icon: "⛅", label: "Partly cloudy" };
+    if (code === 3) return { icon: "☁️", label: "Cloudy" };
+    if (code === 45 || code === 48) return { icon: "🌫️", label: "Fog" };
+    if (code >= 51 && code <= 57) return { icon: "🌦️", label: "Drizzle" };
+    if (code >= 61 && code <= 67) return { icon: "🌧️", label: "Rain" };
+    if (code >= 71 && code <= 77) return { icon: "🌨️", label: "Snow" };
+    if (code >= 80 && code <= 82) return { icon: "🌦️", label: "Showers" };
+    if (code >= 85 && code <= 86) return { icon: "🌨️", label: "Snow showers" };
+    if (code >= 95) return { icon: "⛈️", label: "Thunderstorm" };
+    return { icon: "🌡️", label: "Unknown" };
   }
 
   function formatTime(timestamp) {
-    return new Date(timestamp).toLocaleTimeString("nl-BE", {
+    return new Date(timestamp).toLocaleTimeString("en-GB", {
       hour: "2-digit",
       minute: "2-digit"
     });
@@ -123,7 +123,7 @@
 
   function render(data, at, fromCache) {
     const current = data && data.current;
-    if (!current) throw new Error("Onvolledige weerdata.");
+    if (!current) throw new Error("Incomplete weather data.");
 
     const currentUnits = data.current_units || {};
     const tempUnit = currentUnits.temperature_2m || (metric ? "°C" : "°F");
@@ -137,7 +137,7 @@
     $("feels").textContent = `${Math.round(current.apparent_temperature)}${tempUnit}`;
     $("wind").textContent = `${Math.round(current.wind_speed_10m)} ${windUnit}`;
     $("humidity").textContent = `${Math.round(current.relative_humidity_2m)}%`;
-    $("updated").textContent = `${fromCache ? "Laatst bijgewerkt" : "Bijgewerkt"} ${formatTime(at)}`;
+    $("updated").textContent = `${fromCache ? "Last updated" : "Updated"} ${formatTime(at)}`;
 
     const daily = data.daily;
     const todayMax = daily?.temperature_2m_max?.[0];
@@ -168,11 +168,11 @@
 
       const name = document.createElement("span");
       name.className = "wx-day-name";
-      name.textContent = isToday ? "vandaag" : dayDate.toLocaleDateString("nl-BE", { weekday: "short" });
+      name.textContent = isToday ? "today" : dayDate.toLocaleDateString("en-GB", { weekday: "short" });
 
       const date = document.createElement("span");
       date.className = "wx-day-date";
-      date.textContent = dayDate.toLocaleDateString("nl-BE", { day: "2-digit", month: "2-digit" });
+      date.textContent = dayDate.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" });
 
       const icon = document.createElement("span");
       icon.className = "wx-day-icon";
@@ -210,9 +210,9 @@
     loading = true;
     $("refresh").disabled = true;
     if (!cached) {
-      $("nowDesc").textContent = "Laden…";
+      $("nowDesc").textContent = "Loading…";
       $("nowRange").textContent = "";
-      setMessage("Weer laden…");
+      setMessage("Loading weather…");
     }
 
     controller?.abort();
@@ -228,13 +228,13 @@
       setMessage("");
     } catch (error) {
       if (error.name === "AbortError") {
-        setMessage("Weer-verzoek duurde te lang.");
+        setMessage("Weather request timed out.");
       } else {
-        setMessage(`Weer niet beschikbaar: ${error.message}`);
+        setMessage(`Weather unavailable: ${error.message}`);
       }
       if (!cached) {
         $("nowTemp").textContent = "–°";
-        $("nowDesc").textContent = "Geen gegevens";
+        $("nowDesc").textContent = "No data";
         $("nowRange").textContent = "";
         $("feels").textContent = "–";
         $("wind").textContent = "–";
@@ -251,7 +251,7 @@
   function browserPosition() {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) {
-        reject(new Error("Geolocatie is niet beschikbaar."));
+        reject(new Error("Geolocation is not available."));
         return;
       }
       navigator.geolocation.getCurrentPosition(resolve, reject, {
@@ -265,7 +265,7 @@
   async function searchPlace(query) {
     const value = String(query || "").split(",")[0].trim();
     if (!value) {
-      setMessage("Typ een stad.");
+      setMessage("Type a city.");
       return;
     }
 
@@ -274,23 +274,23 @@
     const timeout = setTimeout(() => placeController?.abort(), 10000);
     const button = $("placeSearch");
     if (button) button.disabled = true;
-    setMessage("Plaats zoeken…");
+    setMessage("Searching place…");
 
     try {
-      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(value)}&count=1&language=nl&format=json`;
+      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(value)}&count=1&language=en&format=json`;
       const response = await fetch(url, { signal: placeController.signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
       const result = data && Array.isArray(data.results) ? data.results[0] : null;
-      if (!result) throw new Error("Geen plaats gevonden.");
+      if (!result) throw new Error("No place found.");
       const label = [result.name, result.admin1, result.country].filter(Boolean).join(", ");
       applyLocation(result.latitude, result.longitude, label, result.name);
       $("placeDetails")?.removeAttribute("open");
       setMessage("");
       await load(true);
     } catch (error) {
-      if (error.name === "AbortError") setMessage("Plaats zoeken duurde te lang.");
-      else setMessage(`Plaats zoeken mislukt: ${error.message}`);
+      if (error.name === "AbortError") setMessage("Place search timed out.");
+      else setMessage(`Place search failed: ${error.message}`);
     } finally {
       clearTimeout(timeout);
       if (button) button.disabled = false;
@@ -307,21 +307,21 @@
     place = configCity;
     $("city").textContent = place;
     $("placeQuery").value = "";
-    setMessage("Opgeslagen locatie gewist.");
+    setMessage("Saved location cleared.");
     void load(true);
   }
 
   async function locate() {
-    setMessage("Locatie ophalen…");
+    setMessage("Getting location…");
 
     try {
       const position = await browserPosition();
-      applyLocation(position.coords.latitude, position.coords.longitude, "Mijn locatie", "");
+      applyLocation(position.coords.latitude, position.coords.longitude, "My location", "");
       setMessage("");
       void load(true);
       return;
     } catch (error) {
-      console.warn("UI Bridge weather: browsergeolocatie mislukt, probeer IP-locatie.", error);
+      console.warn("Janus weather: browser geolocation failed, falling back to IP location.", error);
     }
 
     const ipController = new AbortController();
@@ -331,14 +331,14 @@
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
       if (!data || data.success === false || !Number.isFinite(data.latitude) || !Number.isFinite(data.longitude)) {
-        throw new Error(data?.message || "Geen locatie gevonden");
+        throw new Error(data?.message || "No location found");
       }
-      const label = [data.city, data.region, data.country].filter(Boolean).join(", ") || "Mijn locatie";
+      const label = [data.city, data.region, data.country].filter(Boolean).join(", ") || "My location";
       applyLocation(data.latitude, data.longitude, label, "");
-      setMessage(`Locatie via IP: ${label} (bij benadering)`);
+      setMessage(`Location via IP: ${label} (approximate)`);
       void load(true);
     } catch (error) {
-      setMessage(`Locatie mislukt. Zet latitude/longitude in het codeblock. (${error.message})`);
+      setMessage(`Location failed. Set latitude/longitude in the code block. (${error.message})`);
     } finally {
       clearTimeout(timeout);
     }

@@ -1,6 +1,6 @@
 # Demo UI
 
-## Nieuwe werkinspectie
+## New work inspection
 
 ```ui
 new-wpi

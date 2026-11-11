@@ -1,7 +1,7 @@
 import type {
   EventName,
   PlainFrontmatter,
-  UiBridgeSettings,
+  JanusSettings,
   WidgetConfig
 } from "./types";
 
@@ -10,7 +10,7 @@ export const ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
 
 export const EVENT_NAMES: EventName[] = ["modify", "create", "delete", "rename", "metadata"];
 
-export const DEFAULT_SETTINGS: UiBridgeSettings = {
+export const DEFAULT_SETTINGS: JanusSettings = {
   writeFolders: "",
   writeExtensions: "md,txt,json,csv,tsv,yaml,yml",
   readExtensions: "md,txt,json,csv,tsv,yaml,yml,css,js,html",
@@ -44,16 +44,16 @@ export function parseConfig(source: string): { widget: string; config: WidgetCon
 }
 
 export function safePath(path: unknown): string {
-  if (typeof path !== "string") throw new Error("PATH_INVALID: pad moet tekst zijn.");
+  if (typeof path !== "string") throw new Error("PATH_INVALID: path must be text.");
   const trimmed = path.trim();
-  if (!trimmed || trimmed.includes("\0")) throw new Error("PATH_INVALID: leeg of ongeldig pad.");
+  if (!trimmed || trimmed.includes("\0")) throw new Error("PATH_INVALID: empty or invalid path.");
   const normalized = trimmed.replace(/\\/g, "/").replace(/^\/+/, "");
   const parts = normalized.split("/").filter(Boolean);
-  if (!parts.length) throw new Error("PATH_INVALID: leeg pad.");
+  if (!parts.length) throw new Error("PATH_INVALID: empty path.");
   for (const part of parts) {
-    if (part === "." || part === "..") throw new Error("PATH_ESCAPE: paden buiten de vault zijn niet toegestaan.");
-    if (part.startsWith(".")) throw new Error(`PATH_HIDDEN: verborgen mappen zijn niet toegestaan (${part}).`);
-    if (part.includes(":")) throw new Error(`PATH_INVALID: ongeldig teken in pad (${part}).`);
+    if (part === "." || part === "..") throw new Error("PATH_ESCAPE: paths outside the vault are not allowed.");
+    if (part.startsWith(".")) throw new Error(`PATH_HIDDEN: hidden folders are not allowed (${part}).`);
+    if (part.includes(":")) throw new Error(`PATH_INVALID: invalid character in path (${part}).`);
   }
   return parts.join("/");
 }
@@ -102,7 +102,7 @@ export function readExpectedMtime(options: unknown): number | null {
   if (!isRecord(options)) return null;
   if (options.expectedMtime === undefined || options.expectedMtime === null) return null;
   const value = Number(options.expectedMtime);
-  if (!Number.isFinite(value)) throw new Error("OPTIONS_INVALID: expectedMtime moet een getal zijn.");
+  if (!Number.isFinite(value)) throw new Error("OPTIONS_INVALID: expectedMtime must be a number.");
   return value;
 }
 

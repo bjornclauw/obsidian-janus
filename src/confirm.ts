@@ -1,6 +1,6 @@
 import { App, Modal, Setting } from "obsidian";
 
-export class UiBridgeConfirmModal extends Modal {
+export class JanusConfirmModal extends Modal {
   private readonly message: string;
   private readonly resolver: (value: boolean) => void;
   private settled = false;
@@ -17,10 +17,10 @@ export class UiBridgeConfirmModal extends Modal {
     contentEl.createEl("p", { text: this.message });
     new Setting(contentEl)
       .addButton(button => button
-        .setButtonText("Annuleren")
+        .setButtonText("Cancel")
         .onClick(() => this.finish(false)))
       .addButton(button => button
-        .setButtonText("Bevestigen")
+        .setButtonText("Confirm")
         .setWarning()
         .onClick(() => this.finish(true)));
   }
