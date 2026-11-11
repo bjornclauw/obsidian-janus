@@ -1,6 +1,7 @@
-# obsidian-bridge (plugin: Janus)
+# obsidian-plugin: Janus
 
-Obsidian-plugin (TypeScript) that loads HTML/CSS/JavaScript widgets from the vault via `ui` code blocks and renders them in notes inside a Shadow DOM. Manifest id/name: `janus` / "Janus". Repo may still be named `obsidian-bridge`.
+Obsidian plugin (TypeScript) that loads HTML/CSS/JavaScript widgets from the vault via `ui` code blocks and renders them in notes inside a Shadow DOM. Manifest id/name: `janus` / "Janus". 
+
 
 ## Project files
 
