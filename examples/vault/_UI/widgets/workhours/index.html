@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Werkuren</title>
+  <meta name="description" content="Uren en afwezigheid registreren in frontmatter.">
+  <meta name="icon" content="⏱️">
+</head>
+<body>
+  <main class="wu-card" id="app">
+    <div class="wu-banner" id="banner" role="button" tabindex="0">
+      <span class="ico" id="bannerIcon">⏱️</span>
+      <span id="bannerText">Werkuren laden…</span>
+      <span class="toggle" id="toggle"></span>
+    </div>
+    <div class="wu-row" id="timeRow">
+      <label class="field"><span class="label">▶ Start</span><span class="controls"><input id="start" type="time"><button id="startNow" type="button">nu</button><button id="clearStart" type="button">×</button></span></label>
+      <label class="field"><span class="label">■ Stop</span><span class="controls"><input id="stop" type="time"><button id="stopNow" type="button">nu</button><button id="clearStop" type="button">×</button></span></label>
+    </div>
+    <div class="field" id="leaveField">
+      <span class="label">Afwezig — geen uren nodig</span>
+      <div class="chips" id="leaveChips"></div>
+    </div>
+    <div class="message" id="message" role="status"></div>
+  </main>
+</body>
+</html>

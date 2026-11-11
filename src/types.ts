@@ -1,0 +1,80 @@
+import type { EventRef, Events } from "obsidian";
+
+export type WidgetConfigValue = string | number | boolean;
+
+export interface WidgetConfig {
+  [key: string]: WidgetConfigValue;
+}
+
+export interface UiBridgeSettings {
+  writeFolders: string;
+  writeExtensions: string;
+  readExtensions: string;
+  maxWriteBytes: number;
+  confirmDelete: boolean;
+}
+
+export type EventName = "modify" | "create" | "delete" | "rename" | "metadata";
+
+export interface PlainFrontmatter {
+  [key: string]: unknown;
+}
+
+export interface NoteInfo {
+  path: string;
+  name: string;
+  frontmatter: PlainFrontmatter;
+  date?: string;
+}
+
+export interface FileInfo {
+  path: string;
+  name: string;
+  extension: string;
+  size: number;
+  mtime: number;
+}
+
+export interface FileStatResult {
+  exists: true;
+  path: string;
+  type: "file";
+  extension: string;
+  size: number;
+  mtime: number;
+  ctime: number;
+}
+
+export interface FolderStatResult {
+  exists: true;
+  path: string;
+  type: "folder";
+}
+
+export type StatResult = FileStatResult | FolderStatResult | null;
+
+export interface WriteResult {
+  path: string;
+  mtime: number;
+  created: boolean;
+}
+
+export interface MoveResult {
+  path: string;
+  oldPath: string;
+}
+
+export interface ReadManyItem {
+  path: string;
+  content: string;
+}
+
+export interface EventRegistration {
+  emitter: Events;
+  ref: EventRef;
+}
+
+export interface ApiContext {
+  sourcePath: string;
+  instanceKey: string;
+}

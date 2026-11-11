@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Weather</title>
+  <meta name="description" content="Live weer en 5-daagse voorspelling via Open-Meteo.">
+  <meta name="icon" content="⛅">
+</head>
+<body>
+  <main class="wx" id="app">
+    <header class="wx-head">
+      <div class="wx-heading">
+        <h2 class="wx-title" id="city">Weer</h2>
+        <div class="wx-updated" id="updated">Laden…</div>
+      </div>
+      <div class="wx-actions">
+        <button id="locate" type="button" title="Mijn locatie (browser of IP)" aria-label="Mijn locatie">📍</button>
+        <button id="refresh" type="button" title="Vernieuwen" aria-label="Vernieuwen">↻</button>
+      </div>
+    </header>
+    <form class="wx-place-form" id="placeForm">
+      <input id="placeQuery" type="search" placeholder="Zoek een stad…" aria-label="Zoek een stad" autocomplete="off" spellcheck="false">
+      <button id="placeSearch" type="submit">Zoek</button>
+      <button id="clearPlace" type="button" title="Opgeslagen locatie wissen" aria-label="Opgeslagen locatie wissen">×</button>
+    </form>
+    <section class="wx-now">
+      <div class="wx-now-main">
+        <span class="wx-icon" id="nowIcon">⛅</span>
+        <span class="wx-temp" id="nowTemp">–°</span>
+        <span class="wx-desc" id="nowDesc">Laden…</span>
+      </div>
+      <dl class="wx-meta">
+        <div><dt>Gevoel</dt><dd id="feels">–</dd></div>
+        <div><dt>Wind</dt><dd id="wind">–</dd></div>
+        <div><dt>Vocht</dt><dd id="humidity">–</dd></div>
+      </dl>
+    </section>
+    <section class="wx-days" id="days"></section>
+    <div class="wx-msg" id="message" role="status"></div>
+  </main>
+</body>
+</html>

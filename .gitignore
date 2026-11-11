@@ -1,0 +1,9 @@
+node_modules/
+main.js
+main.js.map
+*.map
+data.json
+.DS_Store
+.vscode/
+.idea/
+examples/vault/.obsidian/

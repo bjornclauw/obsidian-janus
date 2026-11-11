@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Command Center</title>
+  <meta name="description" content="Zoek notities en voer Obsidian-commando's uit.">
+  <meta name="icon" content="⌘">
+</head>
+<body>
+  <main class="cc" id="app">
+    <header class="cc-head">
+      <div class="cc-heading">
+        <h2 class="cc-title">Command Center</h2>
+        <div class="cc-meta" id="meta">Laden…</div>
+      </div>
+      <button id="palette" class="cc-palette" type="button" title="Command palette">⌘ Commando's</button>
+    </header>
+    <input id="q" class="cc-search" type="search" placeholder="Zoek notities of commando's…" aria-label="Zoek notities of commando's" autocomplete="off" spellcheck="false">
+    <div class="cc-quick" id="quick"></div>
+    <div class="cc-results" id="results"></div>
+    <div class="cc-msg" id="message" role="status"></div>
+  </main>
+</body>
+</html>

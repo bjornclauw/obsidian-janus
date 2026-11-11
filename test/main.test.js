@@ -1,0 +1,222 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Module = require("node:module");
+const path = require("node:path");
+
+const stubFile = path.join(__dirname, "obsidian-stub.js");
+const originalLoad = Module._load;
+Module._load = function patchedLoad(request, parent, isMain) {
+  if (request === "obsidian") return require(stubFile);
+  return originalLoad.call(this, request, parent, isMain);
+};
+
+const pluginModule = require("../main.js");
+Module._load = originalLoad;
+
+const UiBridgePlugin = pluginModule.default;
+const H = pluginModule._internals;
+
+test("parseConfig reads the widget name and typed options", () => {
+  const result = H.parseConfig([
+    "  weekview  ",
+    "height: 340",
+    "recursive: false",
+    "min: -2.5",
+    "title: hallo wereld",
+    "empty: "
+  ].join("\n"));
+
+  assert.equal(result.widget, "weekview");
+  assert.deepEqual(result.config, {
+    height: 340,
+    recursive: false,
+    min: -2.5,
+    title: "hallo wereld",
+    empty: ""
+  });
+});
+
+test("safePath normalizes safe paths", () => {
+  assert.equal(H.safePath("/journal/11-11-2026.md"), "journal/11-11-2026.md");
+  assert.equal(H.safePath("journal\\2026\\x.md"), "journal/2026/x.md");
+  assert.equal(H.safePath("  journal/x.md  "), "journal/x.md");
+  assert.equal(H.safePath("a//b"), "a/b");
+  assert.equal(H.safePath("_UI/data/state.json"), "_UI/data/state.json");
+});
+
+test("safePath rejects escapes and hidden folders", () => {
+  assert.throws(() => H.safePath(""), /PATH_INVALID/);
+  assert.throws(() => H.safePath("   "), /PATH_INVALID/);
+  assert.throws(() => H.safePath("../x"), /PATH_ESCAPE/);
+  assert.throws(() => H.safePath("journal/../x"), /PATH_ESCAPE/);
+  assert.throws(() => H.safePath(".obsidian/app.json"), /PATH_HIDDEN/);
+  assert.throws(() => H.safePath("journal/.hidden/x.md"), /PATH_HIDDEN/);
+  assert.throws(() => H.safePath("C:/vault/x.md"), /PATH_INVALID/);
+  assert.throws(() => H.safePath("a\0b"), /PATH_INVALID/);
+  assert.throws(() => H.safePath(null), /PATH_INVALID/);
+  assert.throws(() => H.safePath(42), /PATH_INVALID/);
+});
+
+test("extensionOf handles normal and dot files", () => {
+  assert.equal(H.extensionOf("a/b.md"), "md");
+  assert.equal(H.extensionOf("a/b.TXT"), "txt");
+  assert.equal(H.extensionOf("a/b.tar.gz"), "gz");
+  assert.equal(H.extensionOf("a/b"), "");
+  assert.equal(H.extensionOf(".env"), "");
+});
+
+test("parseExtensionList normalizes, dedupes and validates", () => {
+  assert.deepEqual(H.parseExtensionList("md, .JSON; txt\ncsv,md"), ["md", "json", "txt", "csv"]);
+  assert.deepEqual(H.parseExtensionList(""), []);
+  assert.throws(() => H.parseExtensionList("md!"), /EXTENSION_INVALID/);
+});
+
+test("parseFolderList normalizes, dedupes and rejects escapes", () => {
+  assert.deepEqual(H.parseFolderList("journal, _UI/data\ninbox, journal"), ["journal", "_UI/data", "inbox"]);
+  assert.deepEqual(H.parseFolderList(""), []);
+  assert.throws(() => H.parseFolderList("../x"), /PATH_ESCAPE/);
+  assert.throws(() => H.parseFolderList(".obsidian"), /PATH_HIDDEN/);
+});
+
+test("isInFolders respects empty lists and folder boundaries", () => {
+  assert.equal(H.isInFolders("journal/x.md", []), true);
+  assert.equal(H.isInFolders("journal/x.md", null), true);
+  assert.equal(H.isInFolders("journal/x.md", ["journal"]), true);
+  assert.equal(H.isInFolders("journal/2026/x.md", ["journal/2026"]), true);
+  assert.equal(H.isInFolders("journal/x.md", ["journal/2026"]), false);
+  assert.equal(H.isInFolders("journalx/x.md", ["journal"]), false);
+  assert.equal(H.isInFolders("inbox/x.md", ["journal"]), false);
+});
+
+test("readExpectedMtime validates and normalizes options", () => {
+  assert.equal(H.readExpectedMtime(undefined), null);
+  assert.equal(H.readExpectedMtime({}), null);
+  assert.equal(H.readExpectedMtime({ expectedMtime: null }), null);
+  assert.equal(H.readExpectedMtime({ expectedMtime: 0 }), 0);
+  assert.equal(H.readExpectedMtime({ expectedMtime: "123" }), 123);
+  assert.throws(() => H.readExpectedMtime({ expectedMtime: "abc" }), /OPTIONS_INVALID/);
+  assert.equal(H.readExpectedMtime("nonsense"), null);
+});
+
+test("hashString is stable and differentiates input", () => {
+  assert.equal(H.hashString("weekview"), H.hashString("weekview"));
+  assert.notEqual(H.hashString("weekview"), H.hashString("workhours"));
+  assert.equal(typeof H.hashString("x"), "string");
+});
+
+test("toPlainFrontmatter serializes dates and skips position", () => {
+  const cache = {
+    frontmatter: {
+      position: { start: 0 },
+      title: "x",
+      when: new Date("2026-11-11T00:00:00.000Z"),
+      nested: { a: 1 },
+      tags: ["a", "b"]
+    }
+  };
+  const result = H.toPlainFrontmatter(cache);
+  assert.equal(result.position, undefined);
+  assert.equal(result.title, "x");
+  assert.equal(result.when, "2026-11-11T00:00:00.000Z");
+  assert.equal(result.nested, "[object Object]");
+  assert.deepEqual(result.tags, ["a", "b"]);
+});
+
+test("localIsoDate uses local date parts", () => {
+  assert.equal(H.localIsoDate(new Date(2026, 10, 11, 23, 59)), "2026-11-11");
+  assert.equal(H.localIsoDate(new Date(2026, 0, 2, 0, 1)), "2026-01-02");
+});
+
+test("parseDateValue and parseFileNameDate normalize dates", () => {
+  assert.equal(H.parseDateValue("2026-11-11"), "2026-11-11");
+  assert.equal(H.parseDateValue("11-11-2026"), "2026-11-11");
+  assert.equal(H.parseDateValue("2026-11-11T10:00:00Z"), "2026-11-11");
+  assert.equal(H.parseDateValue("nope"), null);
+  assert.equal(H.parseDateValue(new Date(2026, 10, 11, 12)), "2026-11-11");
+  assert.equal(H.parseFileNameDate("11-11-2026.md"), "2026-11-11");
+  assert.equal(H.parseFileNameDate("note.md"), null);
+});
+
+test("humanizeWidgetId produces a readable title", () => {
+  assert.equal(H.humanizeWidgetId("command-center"), "Command Center");
+  assert.equal(H.humanizeWidgetId("work_hours"), "Work Hours");
+  assert.equal(H.humanizeWidgetId("weekview"), "Weekview");
+});
+
+test("insertWidgetName fills an empty ui block", () => {
+  const content = "# Note\n\n```ui\n```\n";
+  assert.equal(
+    H.insertWidgetName(content, 3, "weekview"),
+    "# Note\n\n```ui\nweekview\n```\n"
+  );
+});
+
+test("insertWidgetName preserves the indentation of the fence", () => {
+  const content = "- item\n\n  ```ui\n  ```\n";
+  assert.equal(
+    H.insertWidgetName(content, 3, "weather"),
+    "- item\n\n  ```ui\n  weather\n  ```\n"
+  );
+});
+
+test("insertWidgetName refuses non-empty or missing blocks", () => {
+  assert.equal(H.insertWidgetName("```ui\nheight: 1\n```\n", 0, "x"), null);
+  assert.equal(H.insertWidgetName("# Note\n", 0, "x"), null);
+});
+
+test("insertWidgetName preserves CRLF", () => {
+  assert.equal(
+    H.insertWidgetName("```ui\r\n```\r\n", 0, "x"),
+    "```ui\r\nx\r\n```\r\n"
+  );
+});
+
+test("assertWritePolicy enforces folder and extension limits", () => {
+  const plugin = new UiBridgePlugin({}, {});
+  plugin.writeFolders = ["journal"];
+  plugin.writeFoldersInvalid = false;
+  plugin.writeExtensions = ["md", "json"];
+
+  assert.equal(plugin.assertWritePolicy("journal/x.md"), "journal/x.md");
+  assert.throws(() => plugin.assertWritePolicy("inbox/x.md"), /WRITE_FOLDER_DENIED/);
+  assert.throws(() => plugin.assertWritePolicy("journal/x.js"), /WRITE_EXTENSION_DENIED/);
+  assert.throws(() => plugin.assertWritePolicy("journal/x.json", true), /WRITE_EXTENSION_DENIED/);
+  assert.equal(plugin.assertWritePolicy("journal/x.json"), "journal/x.json");
+});
+
+test("assertWritePolicy denies everything when settings are invalid", () => {
+  const plugin = new UiBridgePlugin({}, {});
+  plugin.writeFolders = [];
+  plugin.writeFoldersInvalid = true;
+  plugin.writeExtensions = ["md"];
+  assert.throws(() => plugin.assertWritePolicy("journal/x.md"), /WRITE_POLICY_INVALID/);
+});
+
+test("assertSize counts UTF-8 bytes", () => {
+  const plugin = new UiBridgePlugin({}, {});
+  plugin.maxWriteBytes = 5;
+  assert.doesNotThrow(() => plugin.assertSize("abc"));
+  assert.doesNotThrow(() => plugin.assertSize("éé"));
+  assert.throws(() => plugin.assertSize("ééé"), /WRITE_TOO_LARGE/);
+});
+
+test("state is scoped per widget instance and supports delete/clear", () => {
+  const plugin = new UiBridgePlugin({}, {});
+  plugin.stateStore = new Map();
+  const first = { instanceKey: "note::one" };
+  const second = { instanceKey: "note::two" };
+
+  assert.equal(plugin.stateGet("collapsed", first), null);
+  assert.equal(plugin.stateSet("collapsed", { open: true }, first), true);
+  assert.deepEqual(plugin.stateGet("collapsed", first), { open: true });
+  assert.equal(plugin.stateGet("collapsed", second), null);
+  assert.equal(plugin.stateDelete("collapsed", first), true);
+  assert.equal(plugin.stateGet("collapsed", first), null);
+
+  plugin.stateSet("a", 1, first);
+  plugin.stateSet("b", 2, second);
+  assert.equal(plugin.stateClear(first), 1);
+  assert.equal(plugin.stateGet("b", second), 2);
+});
