@@ -21,7 +21,7 @@ Built to let local models build custom dashboards and UIs without DataviewJS.
         ├── README.md       full API reference
         ├── LLM-GUIDE.md    instructions for a local model
         └── widgets/
-            ├── new-wpi/
+            ├── new-note/
             └── weather/
 ```
 
@@ -66,7 +66,7 @@ During development you can use this repo as the plugin folder: clone or symlink 
 
 ````markdown
 ```ui
-new-wpi
+new-note
 ```
 ````
 
@@ -74,8 +74,8 @@ Optional configuration:
 
 ````markdown
 ```ui
-new-wpi
-folder: Technicians/WorkInspections
+new-note
+folder: Notes/Projects
 ```
 ````
 
@@ -83,7 +83,7 @@ An empty `ui` code block shows a picker with the widgets from `_UI/widgets`. The
 
 The demos:
 
-- `new-wpi` — creates a work inspection note in the weekly folder with an increasing number.
+- `new-note` — creates a note in the target folder with a date and an increasing number.
 - `weather` — live weather via Open-Meteo (`fetch`), optionally with geolocation and cache in `localStorage`.
 
 ````markdown

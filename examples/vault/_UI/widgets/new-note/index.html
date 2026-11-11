@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>New note</title>
+  <meta name="description" content="Creates a note in the target folder with a date and an increasing number.">
+  <meta name="icon" content="＋">
+</head>
+<body>
+  <main class="nn" id="nn-app" aria-labelledby="nn-title">
+    <header class="nn-head">
+      <p class="nn-kicker">Quick capture</p>
+      <h2 class="nn-title" id="nn-title">New note</h2>
+    </header>
+    <p class="nn-intro">Creates a note in the target folder with the next number.</p>
+    <p class="nn-target">
+      <span class="nn-target-label">Target folder</span>
+      <span class="nn-target-path" id="nn-folder">–</span>
+    </p>
+    <div class="nn-actions">
+      <button class="nn-button" id="nn-create" type="button">Create</button>
+      <span class="nn-status" id="nn-status" role="status" aria-live="polite"></span>
+    </div>
+  </main>
+</body>
+</html>

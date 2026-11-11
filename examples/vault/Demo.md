@@ -1,9 +1,9 @@
 # Demo UI
 
-## New work inspection
+## New note
 
 ```ui
-new-wpi
+new-note
 ```
 
 ## Weather

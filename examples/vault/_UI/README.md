@@ -13,10 +13,10 @@ The `ui` API is a convenience layer for vault access. It is **not a sandbox**: w
 
 ## Demo widgets
 
-- `new-wpi` — creates a work inspection note in the weekly folder with an increasing number.
+- `new-note` — creates a note in the target folder with a date and an increasing number.
 - `weather` — fetches Open-Meteo data via `fetch`, optionally uses geolocation (browser or IP), stores a manually chosen city globally in `localStorage` and caches the weather data.
 
-`new-wpi` shows how to create a complete note with the `ui` API. `weather` shows what direct access makes possible: network requests, geolocation and persistent browser storage.
+`new-note` shows how to create a complete note with the `ui` API. `weather` shows what direct access makes possible: network requests, geolocation and persistent browser storage.
 
 ## File structure
 
@@ -43,7 +43,7 @@ The `document` and `window` objects your script receives are scoped proxies. `do
 
 ````markdown
 ```ui
-new-wpi
+new-note
 ```
 ````
 
@@ -51,8 +51,8 @@ Optional configuration goes as `key: value` lines under the widget name:
 
 ````markdown
 ```ui
-new-wpi
-folder: Technicians/WorkInspections
+new-note
+folder: Notes/Projects
 ```
 ````
 
@@ -66,7 +66,7 @@ The picker reads optional info from `index.html`:
 
 ```html
 <title>New work inspection</title>
-<meta name="description" content="Creates a WPI note in the weekly folder with an increasing number.">
+<meta name="description" content="Creates a note in the target folder with an increasing number.">
 <meta name="icon" content="＋">
 ```
 

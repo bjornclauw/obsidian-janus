@@ -1,7 +1,7 @@
 (() => {
   const $ = id => root.querySelector("#" + id);
   const pad = n => String(n).padStart(2, "0");
-  const DEFAULT_FOLDER = "Technicians/WorkInspections";
+  const DEFAULT_FOLDER = "Notes";
 
   const config = ui.context.config || {};
   const baseFolder = resolveFolder(config.folder);
@@ -17,48 +17,34 @@
     return cleaned || DEFAULT_FOLDER;
   }
 
-  function isoWeek(date) {
-    const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
-  }
-
-  function isoYear(date) {
-    const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-    return d.getUTCFullYear();
-  }
-
   function currentTarget() {
     const now = new Date();
-    const year = isoYear(now);
-    const week = pad(isoWeek(now));
+    const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
     return {
-      date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
-      dateLabel: `${pad(now.getDate())}-${pad(now.getMonth() + 1)}-${now.getFullYear()}`,
-      time: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
-      folderPath: `${baseFolder}/${year}/W${week}`
+      date,
+      time,
+      folderPath: baseFolder
     };
   }
 
   function renderTarget(target = currentTarget()) {
-    const node = $("nw-folder");
+    const node = $("nn-folder");
     node.textContent = target.folderPath;
     node.title = target.folderPath;
     return target;
   }
 
   function setStatus(text, tone = "") {
-    const node = $("nw-status");
+    const node = $("nn-status");
     node.textContent = text || "";
     node.classList.toggle("is-success", tone === "success");
     node.classList.toggle("is-error", tone === "error");
   }
 
   function setBusy(active) {
-    $("nw-app").setAttribute("aria-busy", active ? "true" : "false");
-    $("nw-create").disabled = active;
+    $("nn-app").setAttribute("aria-busy", active ? "true" : "false");
+    $("nn-create").disabled = active;
   }
 
   function highestNumber(files, prefix) {
@@ -77,51 +63,23 @@
 
   function buildContent(dateFm, timeFm) {
     return `---
-type: work-inspection
+type: note
 date: ${dateFm}
 time: ${timeFm}
-location:
-  - Fill in location
-function_location:
-attendees:
-  - 
 tags:
-  - positive
-  - error
-  - warning
-processed: false
-date_processed:
+  - note
 ---
 
-# Work site inspection:
+# Note ${dateFm}
 
-## Info:
-| **Location:** | \`=this.location\`                        |
-| ------------ | --------------------------------------- |
-| **Floc:**    | \`=this.function_location\`               |
-| Date:        | \`=dateformat(this.date, "dd-MM-yyyy")\` |
-| Time:        | \`=this.time\`                            |
-\`\`\`dataview
-TABLE attendees, tags
-FROM ""
-WHERE file.name = this.file.name
-
-\`\`\`
-## Photos:
-
----
-<div class="page-break" style="page-break-before: always;"></div>
-
-## Observations:
+## Summary:
 - 
-## Actions:
+## Details:
 - 
-## Remarks:
--
 `;
   }
 
-  async function createWpi() {
+  async function createNote() {
     if (busy) return;
     busy = true;
     setBusy(true);
@@ -143,7 +101,7 @@ WHERE file.name = this.file.name
         throw new Error(`Failed to read folder: ${error.message}`);
       }
 
-      const prefix = `WPI - ${target.dateLabel} - `;
+      const prefix = `Note - ${target.date} - `;
       let number = highestNumber(Array.isArray(files) ? files : [], prefix) + 1;
       const content = buildContent(target.date, target.time);
       let title = "";
@@ -179,6 +137,6 @@ WHERE file.name = this.file.name
     }
   }
 
-  $("nw-create").addEventListener("click", () => { void createWpi(); });
+  $("nn-create").addEventListener("click", () => { void createNote(); });
   renderTarget();
 })();

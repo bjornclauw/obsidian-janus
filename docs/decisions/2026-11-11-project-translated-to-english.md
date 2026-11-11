@@ -15,6 +15,8 @@ Bjorn chose on 2026-11-11 to make the whole project English: docs, UI strings, c
 
 With it, the `listNotes` default `dateField` changed from `datum` to `date`, and the `new-wpi` widget generates English notes (`type: work-inspection`, `date`, `time`, `location`, `function_location`, `attendees`, tags `positive`/`error`/`warning`) into `Technicians/WorkInspections` by default.
 
+**Update 2026-11-11:** the `new-wpi` widget was later removed from the repo (it described Bjorn's work processes) and replaced by the neutral `new-note` demo widget; `new-wpi` now lives only in Bjorn's private vault.
+
 ## Consequences
 
 - Notes that use the older Dutch frontmatter keys (`datum`, …) no longer match date filtering by default; they must pass `dateField: "datum"` explicitly in the `listNotes` options.
