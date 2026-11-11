@@ -5,7 +5,6 @@ import {
   DEFAULT_SETTINGS,
   errorMessage,
   extensionOf,
-  isEventName,
   isFile,
   isFolder,
   isInFolders,
@@ -22,7 +21,6 @@ import {
 } from "./core";
 import type {
   ApiContext,
-  EventName,
   EventRegistration,
   FileInfo,
   JanusSettings,
@@ -37,6 +35,42 @@ import type {
 
 export interface StateEntry {
   value: unknown;
+}
+
+type EventPayload = Record<string, unknown>;
+
+type EventSource = (app: App, handler: (payload: EventPayload) => void) => EventRegistration;
+
+const EVENT_SOURCES = {
+  modify: (app: App, handler: (payload: EventPayload) => void): EventRegistration => {
+    const emitter = app.vault;
+    return { emitter, ref: emitter.on("modify", (file: TAbstractFile) => handler({ path: file.path })) };
+  },
+  create: (app: App, handler: (payload: EventPayload) => void): EventRegistration => {
+    const emitter = app.vault;
+    return { emitter, ref: emitter.on("create", (file: TAbstractFile) => handler({ path: file.path })) };
+  },
+  delete: (app: App, handler: (payload: EventPayload) => void): EventRegistration => {
+    const emitter = app.vault;
+    return { emitter, ref: emitter.on("delete", (file: TAbstractFile) => handler({ path: file.path })) };
+  },
+  rename: (app: App, handler: (payload: EventPayload) => void): EventRegistration => {
+    const emitter = app.vault;
+    return {
+      emitter,
+      ref: emitter.on("rename", (file: TAbstractFile, oldPath: string) => handler({ path: file.path, oldPath }))
+    };
+  },
+  metadata: (app: App, handler: (payload: EventPayload) => void): EventRegistration => {
+    const emitter = app.metadataCache;
+    return { emitter, ref: emitter.on("changed", (file: TFile) => handler({ path: file.path })) };
+  }
+} satisfies Record<string, EventSource>;
+
+export type EventName = keyof typeof EVENT_SOURCES;
+
+function isEventName(value: unknown): value is EventName {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(EVENT_SOURCES, value);
 }
 
 export interface WritePolicy {
@@ -181,33 +215,7 @@ export class JanusApi {
     name: EventName,
     handler: (payload: Record<string, unknown>) => void
   ): EventRegistration {
-    switch (name) {
-      case "modify": {
-        const emitter = this.app.vault;
-        return { emitter, ref: emitter.on("modify", (file: TAbstractFile) => handler({ path: file.path })) };
-      }
-      case "create": {
-        const emitter = this.app.vault;
-        return { emitter, ref: emitter.on("create", (file: TAbstractFile) => handler({ path: file.path })) };
-      }
-      case "delete": {
-        const emitter = this.app.vault;
-        return { emitter, ref: emitter.on("delete", (file: TAbstractFile) => handler({ path: file.path })) };
-      }
-      case "rename": {
-        const emitter = this.app.vault;
-        return {
-          emitter,
-          ref: emitter.on("rename", (file: TAbstractFile, oldPath: string) => handler({ path: file.path, oldPath }))
-        };
-      }
-      case "metadata": {
-        const emitter = this.app.metadataCache;
-        return { emitter, ref: emitter.on("changed", (file: TFile) => handler({ path: file.path })) };
-      }
-      default:
-        throw new Error(`EVENT_INVALID: ${String(name)}`);
-    }
+    return EVENT_SOURCES[name](this.app, handler);
   }
 
   private frontmatterGet(path: unknown): PlainFrontmatter {

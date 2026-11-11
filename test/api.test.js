@@ -17,6 +17,7 @@ Module._load = originalLoad;
 
 const H = pluginModule._internals;
 const JanusApi = pluginModule._internals.JanusApi;
+const { Events } = require("./obsidian-stub.js");
 
 let clock = 1000;
 
@@ -41,8 +42,9 @@ class FakeFolder {
   }
 }
 
-class FakeVault {
+class FakeVault extends Events {
   constructor() {
+    super();
     this.files = [];
   }
 
@@ -103,11 +105,11 @@ function makePlugin(policy = {}) {
       extra: "ignored"
     }
   };
+  const metadataCache = new Events();
+  metadataCache.getFileCache = file => ({ frontmatter: frontmatterByPath[file.path] || {} });
   const app = {
     vault,
-    metadataCache: {
-      getFileCache: file => ({ frontmatter: frontmatterByPath[file.path] || {} })
-    }
+    metadataCache
   };
   const api = new JanusApi(app, {
     writeFolders: [],
@@ -221,6 +223,27 @@ test("the widget api object exposes the typed calls widgets use", async () => {
   assert.equal(await widgetApi.vault.read("journal/a.md"), "hello");
   assert.equal(await widgetApi.ui.notify("hello"), true);
   assert.equal(await widgetApi.dates.today(), H.localIsoDate());
+});
+
+test("widget events subscribe by name and unsubscribe", async () => {
+  const { api, vault, context } = makePlugin();
+  const widgetApi = api.createWidgetApi("weekview", {}, context, new Set(), new Set());
+
+  for (const name of ["modify", "create", "delete", "rename", "metadata"]) {
+    assert.equal(typeof widgetApi.events.on(name, () => {}), "function", `events.on(${name})`);
+  }
+  assert.throws(() => widgetApi.events.on("nope", () => {}), /EVENT_INVALID/);
+
+  const seen = [];
+  const off = widgetApi.events.on("modify", payload => seen.push(payload));
+  const file = new FakeFile("journal/a.md", "");
+  for (const ref of vault.refs) if (ref.name === "modify") ref.handler(file);
+  assert.deepEqual(seen, [{ path: "journal/a.md" }]);
+
+  assert.equal(typeof off, "function");
+  off();
+  for (const ref of vault.refs) if (ref.name === "modify") ref.handler(file);
+  assert.equal(seen.length, 1);
 });
 
 test("listNotes can limit frontmatter fields", async () => {

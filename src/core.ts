@@ -1,6 +1,5 @@
 import type { TAbstractFile, TFile, TFolder } from "obsidian";
 import type {
-  EventName,
   PlainFrontmatter,
   JanusSettings,
   WidgetConfig
@@ -8,8 +7,6 @@ import type {
 
 export const WIDGET_ROOT = "_UI/widgets";
 export const ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
-
-export const EVENT_NAMES: EventName[] = ["modify", "create", "delete", "rename", "metadata"];
 
 export function isFile(file: TAbstractFile): file is TFile {
   return "extension" in file;
@@ -30,10 +27,6 @@ export const DEFAULT_SETTINGS: JanusSettings = {
   maxWriteBytes: 524288,
   confirmDelete: true
 };
-
-export function isEventName(value: unknown): value is EventName {
-  return typeof value === "string" && EVENT_NAMES.includes(value as EventName);
-}
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

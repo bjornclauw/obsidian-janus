@@ -14,8 +14,6 @@ export interface JanusSettings {
   confirmDelete: boolean;
 }
 
-export type EventName = "modify" | "create" | "delete" | "rename" | "metadata";
-
 export interface PlainFrontmatter {
   [key: string]: unknown;
 }
