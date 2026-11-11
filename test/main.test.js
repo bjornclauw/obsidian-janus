@@ -15,8 +15,22 @@ Module._load = function patchedLoad(request, parent, isMain) {
 const pluginModule = require("../main.js");
 Module._load = originalLoad;
 
-const JanusPlugin = pluginModule.default;
 const H = pluginModule._internals;
+const JanusApi = pluginModule._internals.JanusApi;
+
+function makeApi(policy = {}) {
+  const stateStore = new Map();
+  const api = new JanusApi({}, {
+    writeFolders: [],
+    writeExtensions: ["md"],
+    readExtensions: ["md"],
+    maxWriteBytes: 1024,
+    writeFoldersInvalid: false,
+    confirmDelete: false,
+    ...policy
+  }, stateStore);
+  return { api, stateStore };
+}
 
 test("parseConfig reads the widget name and typed options", () => {
   const result = H.parseConfig([
@@ -174,49 +188,41 @@ test("insertWidgetName preserves CRLF", () => {
 });
 
 test("assertWritePolicy enforces folder and extension limits", () => {
-  const plugin = new JanusPlugin({}, {});
-  plugin.writeFolders = ["journal"];
-  plugin.writeFoldersInvalid = false;
-  plugin.writeExtensions = ["md", "json"];
+  const { api } = makeApi({ writeFolders: ["journal"], writeExtensions: ["md", "json"] });
 
-  assert.equal(plugin.assertWritePolicy("journal/x.md"), "journal/x.md");
-  assert.throws(() => plugin.assertWritePolicy("inbox/x.md"), /WRITE_FOLDER_DENIED/);
-  assert.throws(() => plugin.assertWritePolicy("journal/x.js"), /WRITE_EXTENSION_DENIED/);
-  assert.throws(() => plugin.assertWritePolicy("journal/x.json", true), /WRITE_EXTENSION_DENIED/);
-  assert.equal(plugin.assertWritePolicy("journal/x.json"), "journal/x.json");
+  assert.equal(api.assertWritePolicy("journal/x.md"), "journal/x.md");
+  assert.throws(() => api.assertWritePolicy("inbox/x.md"), /WRITE_FOLDER_DENIED/);
+  assert.throws(() => api.assertWritePolicy("journal/x.js"), /WRITE_EXTENSION_DENIED/);
+  assert.throws(() => api.assertWritePolicy("journal/x.json", true), /WRITE_EXTENSION_DENIED/);
+  assert.equal(api.assertWritePolicy("journal/x.json"), "journal/x.json");
 });
 
 test("assertWritePolicy denies everything when settings are invalid", () => {
-  const plugin = new JanusPlugin({}, {});
-  plugin.writeFolders = [];
-  plugin.writeFoldersInvalid = true;
-  plugin.writeExtensions = ["md"];
-  assert.throws(() => plugin.assertWritePolicy("journal/x.md"), /WRITE_POLICY_INVALID/);
+  const { api } = makeApi({ writeFolders: [], writeFoldersInvalid: true });
+  assert.throws(() => api.assertWritePolicy("journal/x.md"), /WRITE_POLICY_INVALID/);
 });
 
 test("assertSize counts UTF-8 bytes", () => {
-  const plugin = new JanusPlugin({}, {});
-  plugin.maxWriteBytes = 5;
-  assert.doesNotThrow(() => plugin.assertSize("abc"));
-  assert.doesNotThrow(() => plugin.assertSize("éé"));
-  assert.throws(() => plugin.assertSize("ééé"), /WRITE_TOO_LARGE/);
+  const { api } = makeApi({ maxWriteBytes: 5 });
+  assert.doesNotThrow(() => api.assertSize("abc"));
+  assert.doesNotThrow(() => api.assertSize("éé"));
+  assert.throws(() => api.assertSize("ééé"), /WRITE_TOO_LARGE/);
 });
 
 test("state is scoped per widget instance and supports delete/clear", () => {
-  const plugin = new JanusPlugin({}, {});
-  plugin.stateStore = new Map();
+  const { api } = makeApi();
   const first = { instanceKey: "note::one" };
   const second = { instanceKey: "note::two" };
 
-  assert.equal(plugin.stateGet("collapsed", first), null);
-  assert.equal(plugin.stateSet("collapsed", { open: true }, first), true);
-  assert.deepEqual(plugin.stateGet("collapsed", first), { open: true });
-  assert.equal(plugin.stateGet("collapsed", second), null);
-  assert.equal(plugin.stateDelete("collapsed", first), true);
-  assert.equal(plugin.stateGet("collapsed", first), null);
+  assert.equal(api.stateGet("collapsed", first), null);
+  assert.equal(api.stateSet("collapsed", { open: true }, first), true);
+  assert.deepEqual(api.stateGet("collapsed", first), { open: true });
+  assert.equal(api.stateGet("collapsed", second), null);
+  assert.equal(api.stateDelete("collapsed", first), true);
+  assert.equal(api.stateGet("collapsed", first), null);
 
-  plugin.stateSet("a", 1, first);
-  plugin.stateSet("b", 2, second);
-  assert.equal(plugin.stateClear(first), 1);
-  assert.equal(plugin.stateGet("b", second), 2);
+  api.stateSet("a", 1, first);
+  api.stateSet("b", 2, second);
+  assert.equal(api.stateClear(first), 1);
+  assert.equal(api.stateGet("b", second), 2);
 });

@@ -1,3 +1,4 @@
+import type { TAbstractFile, TFile, TFolder } from "obsidian";
 import type {
   EventName,
   PlainFrontmatter,
@@ -9,6 +10,18 @@ export const WIDGET_ROOT = "_UI/widgets";
 export const ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
 
 export const EVENT_NAMES: EventName[] = ["modify", "create", "delete", "rename", "metadata"];
+
+export function isFile(file: TAbstractFile): file is TFile {
+  return "extension" in file;
+}
+
+export function isFolder(file: TAbstractFile): file is TFolder {
+  return "children" in file;
+}
+
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 export const DEFAULT_SETTINGS: JanusSettings = {
   writeFolders: "",

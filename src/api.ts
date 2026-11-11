@@ -1,0 +1,619 @@
+import { Notice } from "obsidian";
+import type { App, TAbstractFile, TFile } from "obsidian";
+import { JanusConfirmModal } from "./confirm";
+import {
+  DEFAULT_SETTINGS,
+  errorMessage,
+  extensionOf,
+  isEventName,
+  isFile,
+  isFolder,
+  isInFolders,
+  isRecord,
+  localIsoDate,
+  parseDateValue,
+  parseExtensionList,
+  parseFileNameDate,
+  parseFolderList,
+  readExpectedMtime,
+  safePath,
+  toPlainFrontmatter,
+  utf8Bytes
+} from "./core";
+import type {
+  ApiContext,
+  EventName,
+  EventRegistration,
+  FileInfo,
+  JanusSettings,
+  MoveResult,
+  NoteInfo,
+  PlainFrontmatter,
+  ReadManyItem,
+  StatResult,
+  WidgetConfig,
+  WriteResult
+} from "./types";
+
+export interface StateEntry {
+  value: unknown;
+}
+
+export interface WritePolicy {
+  writeFolders: string[];
+  writeExtensions: string[];
+  readExtensions: string[];
+  maxWriteBytes: number;
+  writeFoldersInvalid: boolean;
+  confirmDelete: boolean;
+}
+
+export function parsePolicy(settings: JanusSettings): WritePolicy {
+  let writeFolders: string[] = [];
+  let writeFoldersInvalid = false;
+  try {
+    writeFolders = parseFolderList(settings.writeFolders);
+  } catch (error) {
+    writeFolders = [];
+    writeFoldersInvalid = true;
+    console.warn("Janus: invalid write folders setting:", errorMessage(error));
+  }
+
+  let writeExtensions: string[];
+  try {
+    writeExtensions = parseExtensionList(settings.writeExtensions);
+  } catch {
+    writeExtensions = parseExtensionList(DEFAULT_SETTINGS.writeExtensions);
+  }
+  if (!writeExtensions.length) writeExtensions = parseExtensionList(DEFAULT_SETTINGS.writeExtensions);
+
+  let readExtensions: string[];
+  try {
+    readExtensions = parseExtensionList(settings.readExtensions);
+  } catch {
+    readExtensions = parseExtensionList(DEFAULT_SETTINGS.readExtensions);
+  }
+  if (!readExtensions.length) readExtensions = parseExtensionList(DEFAULT_SETTINGS.readExtensions);
+
+  const max = Number(settings.maxWriteBytes);
+  const maxWriteBytes = Number.isFinite(max)
+    ? Math.max(1024, Math.min(10485760, Math.round(max)))
+    : DEFAULT_SETTINGS.maxWriteBytes;
+
+  return {
+    writeFolders,
+    writeExtensions,
+    readExtensions,
+    maxWriteBytes,
+    writeFoldersInvalid,
+    confirmDelete: !!settings.confirmDelete
+  };
+}
+
+export class JanusApi {
+  constructor(
+    private readonly app: App,
+    private readonly policy: WritePolicy,
+    private readonly stateStore: Map<string, StateEntry>
+  ) {}
+
+  createWidgetApi(
+    widget: string,
+    config: WidgetConfig,
+    context: ApiContext,
+    activeEvents: Set<EventRegistration>,
+    unloadCallbacks: Set<() => void>
+  ): Record<string, unknown> {
+    const events = {
+      on: (name: string, handler: (payload: Record<string, unknown>) => void): (() => void) => {
+        if (!isEventName(name)) throw new Error(`EVENT_INVALID: ${name}`);
+        if (typeof handler !== "function") throw new Error("EVENT_HANDLER_INVALID: handler must be a function.");
+        const registration = this.attachVaultEvent(name, payload => {
+          try {
+            handler(payload);
+          } catch (error) {
+            console.error("Janus event handler error:", error);
+          }
+        });
+        activeEvents.add(registration);
+        return () => {
+          if (activeEvents.delete(registration)) registration.emitter.offref(registration.ref);
+        };
+      }
+    };
+
+    return {
+      context: Object.freeze({
+        widget,
+        sourcePath: context.sourcePath,
+        config: Object.freeze({ ...config })
+      }),
+      onUnload: (callback: () => void): (() => void) => {
+        if (typeof callback !== "function") throw new Error("EVENT_HANDLER_INVALID: callback must be a function.");
+        unloadCallbacks.add(callback);
+        return () => {
+          unloadCallbacks.delete(callback);
+        };
+      },
+      vault: {
+        listNotes: (folder?: unknown, options?: unknown) => this.listNotes(folder ?? "", options ?? {}),
+        listFiles: (folder?: unknown, options?: unknown) => this.listFiles(folder ?? "", options ?? {}),
+        read: (path: unknown) => this.readText(path),
+        readMany: (paths: unknown) => this.readMany(paths),
+        readJSON: (path: unknown) => this.readJson(path),
+        stat: (path: unknown) => this.statFile(path),
+        exists: (path: unknown) => this.existsFile(path),
+        create: (path: unknown, content: unknown) => this.createFile(path, content == null ? "" : String(content)),
+        write: (path: unknown, content: unknown, options?: unknown) => this.writeFile(path, content == null ? "" : String(content), options ?? {}),
+        append: (path: unknown, text: unknown) => this.editFile(path, text == null ? "" : String(text), false),
+        prepend: (path: unknown, text: unknown) => this.editFile(path, text == null ? "" : String(text), true),
+        createFolder: (path: unknown) => this.createFolder(path),
+        move: (path: unknown, newPath: unknown) => this.moveFile(path, newPath),
+        delete: (path: unknown) => this.deleteFile(path),
+        writeJSON: (path: unknown, value: unknown, options?: unknown) => this.writeJson(path, value, options ?? {})
+      },
+      frontmatter: {
+        get: (path?: unknown) => this.frontmatterGet(path || context.sourcePath),
+        update: (path: unknown, patch: unknown) => this.frontmatterUpdate(path || context.sourcePath, patch)
+      },
+      navigation: {
+        open: (path: unknown, options?: unknown) => this.openPath(path, options ?? {})
+      },
+      dates: {
+        today: () => localIsoDate()
+      },
+      events,
+      state: {
+        get: (key: unknown) => this.stateGet(key, context),
+        set: (key: unknown, value: unknown) => this.stateSet(key, value, context),
+        delete: (key: unknown) => this.stateDelete(key, context),
+        clear: () => this.stateClear(context)
+      },
+      ui: {
+        notify: (message: unknown) => this.notify(String(message)),
+        confirm: (message: unknown) => this.confirm(String(message).slice(0, 500)),
+        resize: (_height?: unknown): void => {}
+      }
+    };
+  }
+
+  private attachVaultEvent(
+    name: EventName,
+    handler: (payload: Record<string, unknown>) => void
+  ): EventRegistration {
+    switch (name) {
+      case "modify": {
+        const emitter = this.app.vault;
+        return { emitter, ref: emitter.on("modify", (file: TAbstractFile) => handler({ path: file.path })) };
+      }
+      case "create": {
+        const emitter = this.app.vault;
+        return { emitter, ref: emitter.on("create", (file: TAbstractFile) => handler({ path: file.path })) };
+      }
+      case "delete": {
+        const emitter = this.app.vault;
+        return { emitter, ref: emitter.on("delete", (file: TAbstractFile) => handler({ path: file.path })) };
+      }
+      case "rename": {
+        const emitter = this.app.vault;
+        return {
+          emitter,
+          ref: emitter.on("rename", (file: TAbstractFile, oldPath: string) => handler({ path: file.path, oldPath }))
+        };
+      }
+      case "metadata": {
+        const emitter = this.app.metadataCache;
+        return { emitter, ref: emitter.on("changed", (file: TFile) => handler({ path: file.path })) };
+      }
+      default:
+        throw new Error(`EVENT_INVALID: ${String(name)}`);
+    }
+  }
+
+  private frontmatterGet(path: unknown): PlainFrontmatter {
+    const normalized = safePath(path);
+    const file = this.requireMarkdownFile(normalized);
+    return toPlainFrontmatter(this.app.metadataCache.getFileCache(file));
+  }
+
+  private async frontmatterUpdate(path: unknown, patch: unknown): Promise<PlainFrontmatter> {
+    const normalized = this.assertWritableMarkdown(path);
+    if (!isRecord(patch)) {
+      throw new Error("ARGS_INVALID: frontmatter update expects an object.");
+    }
+    const keys = Object.keys(patch);
+    if (keys.length > 30) throw new Error("ARGS_INVALID: too many frontmatter fields in one update.");
+    const file = this.requireMarkdownFile(normalized);
+    for (const key of keys) {
+      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key)) throw new Error(`ARGS_INVALID: invalid property name: ${key}`);
+      if (key === "__proto__" || key === "constructor" || key === "prototype") {
+        throw new Error(`ARGS_INVALID: reserved property name: ${key}`);
+      }
+    }
+    await this.app.fileManager.processFrontMatter(file, frontmatter => {
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === null) delete frontmatter[key];
+        else frontmatter[key] = value;
+      }
+    });
+    return toPlainFrontmatter(this.app.metadataCache.getFileCache(file));
+  }
+
+  private async openPath(path: unknown, options: unknown): Promise<boolean> {
+    const normalized = safePath(path);
+    const file = this.requireMarkdownFile(normalized);
+    const opts = isRecord(options) ? options : {};
+    const leaf = this.app.workspace.getLeaf(opts.newPane ? "split" : false);
+    await leaf.openFile(file);
+    return true;
+  }
+
+  private notify(message: string): boolean {
+    new Notice(message.slice(0, 1000));
+    return true;
+  }
+
+  private assertSize(content: string): void {
+    const bytes = utf8Bytes(content);
+    if (bytes > this.policy.maxWriteBytes) {
+      throw new Error(`WRITE_TOO_LARGE: ${bytes} bytes exceeds ${this.policy.maxWriteBytes}.`);
+    }
+  }
+
+  private assertWritePolicyConfigured(): void {
+    if (this.policy.writeFoldersInvalid) {
+      throw new Error("WRITE_POLICY_INVALID: the write folders setting is invalid; fix it in the plugin settings.");
+    }
+  }
+
+  private assertInWriteFolders(normalized: string): void {
+    if (!isInFolders(normalized, this.policy.writeFolders)) {
+      throw new Error(`WRITE_FOLDER_DENIED: ${normalized} is outside the write folders.`);
+    }
+  }
+
+  private assertWritePolicy(path: unknown, requireMarkdown = false): string {
+    const normalized = safePath(path);
+    this.assertWritePolicyConfigured();
+    const extension = extensionOf(normalized);
+    if (requireMarkdown && extension !== "md") {
+      throw new Error(`WRITE_EXTENSION_DENIED: this action requires a .md file (${normalized}).`);
+    }
+    if (!this.policy.writeExtensions.includes(extension)) {
+      throw new Error(`WRITE_EXTENSION_DENIED: .${extension || "(none)"} is not allowed. Allowed: ${this.policy.writeExtensions.join(", ")}.`);
+    }
+    this.assertInWriteFolders(normalized);
+    return normalized;
+  }
+
+  private assertWriteFolder(path: unknown): string {
+    const normalized = safePath(path);
+    this.assertWritePolicyConfigured();
+    this.assertInWriteFolders(normalized);
+    return normalized;
+  }
+
+  private assertWritableMarkdown(path: unknown): string {
+    return this.assertWritePolicy(path, true);
+  }
+
+  private assertReadable(path: unknown): string {
+    const normalized = safePath(path);
+    const extension = extensionOf(normalized);
+    if (!this.policy.readExtensions.includes(extension)) {
+      throw new Error(`READ_EXTENSION_DENIED: .${extension || "(none)"} is not allowed. Allowed: ${this.policy.readExtensions.join(", ")}.`);
+    }
+    return normalized;
+  }
+
+  private requireFile(path: string): TFile {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!file || !isFile(file)) throw new Error(`NOT_FOUND: ${path}`);
+    return file;
+  }
+
+  private requireMarkdownFile(path: string): TFile {
+    const file = this.requireFile(path);
+    if (file.extension !== "md") {
+      throw new Error(`NOT_FOUND: markdown note not found: ${path}`);
+    }
+    return file;
+  }
+
+  private folderFilter(root: string, recursive: boolean): (file: TFile) => boolean {
+    return (file: TFile): boolean => {
+      if (!root) return recursive ? true : file.parent?.path === "";
+      return recursive ? file.path.startsWith(root + "/") : file.parent?.path === root;
+    };
+  }
+
+  private async listNotes(folder: unknown, options: unknown): Promise<NoteInfo[]> {
+    const root = folder ? safePath(folder) : "";
+    const opts: Record<string, unknown> = isRecord(options) ? options : {};
+    const recursive = opts.recursive !== false;
+    const fields = Array.isArray(opts.fields)
+      ? opts.fields
+        .filter((field): field is string =>
+          typeof field === "string"
+          && field !== "__proto__"
+          && field !== "constructor"
+          && field !== "prototype")
+        .slice(0, 20)
+      : null;
+    const dateField = typeof opts.dateField === "string" && opts.dateField ? opts.dateField : "date";
+    const from = opts.from === undefined ? null : parseDateValue(opts.from);
+    const to = opts.to === undefined ? null : parseDateValue(opts.to);
+    if (opts.from !== undefined && !from) throw new Error("OPTIONS_INVALID: from must be a date (YYYY-MM-DD).");
+    if (opts.to !== undefined && !to) throw new Error("OPTIONS_INVALID: to must be a date (YYYY-MM-DD).");
+    if (from && to && from > to) throw new Error("OPTIONS_INVALID: from is after to.");
+    const useFileName = opts.useFileName !== false;
+
+    const inFolder = this.folderFilter(root, recursive);
+    const matches: Array<{ file: TFile; date: string | null; frontmatter: PlainFrontmatter }> = [];
+    for (const file of this.app.vault.getMarkdownFiles()) {
+      if (!inFolder(file)) continue;
+      const cache = this.app.metadataCache.getFileCache(file);
+      let date: string | null = null;
+      if (from || to) {
+        date = parseDateValue(cache?.frontmatter?.[dateField]);
+        if (!date && useFileName) date = parseFileNameDate(file.basename);
+        if (from && (!date || date < from)) continue;
+        if (to && (!date || date > to)) continue;
+      }
+      const full = toPlainFrontmatter(cache);
+      let frontmatter = full;
+      if (fields) {
+        frontmatter = {};
+        for (const key of fields) {
+          if (key in full) frontmatter[key] = full[key];
+        }
+      }
+      matches.push({ file, date, frontmatter });
+    }
+
+    return matches.map(({ file, date, frontmatter }) => ({
+      path: file.path,
+      name: file.basename,
+      frontmatter,
+      ...(date ? { date } : {})
+    }));
+  }
+
+  private listFiles(folder: unknown, options: unknown): FileInfo[] {
+    const root = folder ? safePath(folder) : "";
+    const opts: Record<string, unknown> = isRecord(options) ? options : {};
+    const recursive = opts.recursive !== false;
+    return this.app.vault.getFiles()
+      .filter(this.folderFilter(root, recursive))
+      .map(file => ({
+        path: file.path,
+        name: file.name,
+        extension: file.extension,
+        size: file.stat.size,
+        mtime: file.stat.mtime
+      }));
+  }
+
+  private async readText(path: unknown): Promise<string> {
+    const normalized = this.assertReadable(path);
+    const file = this.requireFile(normalized);
+    return this.app.vault.cachedRead(file);
+  }
+
+  private async readMany(paths: unknown): Promise<ReadManyItem[]> {
+    if (!Array.isArray(paths)) throw new Error("ARGS_INVALID: paths must be a list.");
+    if (paths.length > 200) throw new Error("ARGS_INVALID: at most 200 paths per call.");
+    return Promise.all(paths.map(async path => {
+      const normalized = this.assertReadable(path);
+      const file = this.requireFile(normalized);
+      return { path: file.path, content: await this.app.vault.cachedRead(file) };
+    }));
+  }
+
+  private async readJson(path: unknown): Promise<unknown> {
+    const normalized = this.assertReadable(path);
+    const content = await this.app.vault.cachedRead(this.requireFile(normalized));
+    try {
+      return JSON.parse(content) as unknown;
+    } catch (error) {
+      throw new Error(`JSON_INVALID: ${normalized}: ${errorMessage(error)}`);
+    }
+  }
+
+  private statFile(path: unknown): StatResult {
+    const normalized = safePath(path);
+    const file = this.app.vault.getAbstractFileByPath(normalized);
+    if (!file) return null;
+    if (isFile(file)) {
+      return {
+        exists: true,
+        path: file.path,
+        type: "file",
+        extension: file.extension,
+        size: file.stat.size,
+        mtime: file.stat.mtime,
+        ctime: file.stat.ctime
+      };
+    }
+    return { exists: true, path: file.path, type: "folder" };
+  }
+
+  private existsFile(path: unknown): boolean {
+    return !!this.app.vault.getAbstractFileByPath(safePath(path));
+  }
+
+  private async ensureFolder(folder: string): Promise<void> {
+    if (!folder) return;
+    const parts = folder.split("/");
+    let current = "";
+    for (const part of parts) {
+      current = current ? `${current}/${part}` : part;
+      const existing = this.app.vault.getAbstractFileByPath(current);
+      if (existing) {
+        if (isFile(existing)) throw new Error(`PATH_CONFLICT: ${current} is a file.`);
+        continue;
+      }
+      await this.app.vault.createFolder(current);
+    }
+  }
+
+  private async ensureParentFolder(path: string): Promise<void> {
+    const parts = path.split("/");
+    parts.pop();
+    await this.ensureFolder(parts.join("/"));
+  }
+
+  private async createFile(path: unknown, content: string): Promise<WriteResult> {
+    const normalized = this.assertWritePolicy(path);
+    this.assertSize(content);
+    if (this.app.vault.getAbstractFileByPath(normalized)) {
+      throw new Error(`ALREADY_EXISTS: ${normalized}`);
+    }
+    await this.ensureParentFolder(normalized);
+    const file = await this.app.vault.create(normalized, content);
+    return { path: file.path, mtime: file.stat.mtime, created: true };
+  }
+
+  private async writeFile(
+    path: unknown,
+    content: string,
+    options: unknown
+  ): Promise<WriteResult> {
+    const normalized = this.assertWritePolicy(path);
+    this.assertSize(content);
+    const expected = readExpectedMtime(options);
+    const existing = this.app.vault.getAbstractFileByPath(normalized);
+    if (existing && !isFile(existing)) throw new Error(`PATH_IS_FOLDER: ${normalized}`);
+    if (existing) {
+      await this.app.vault.process(existing, () => {
+        if (expected !== null && existing.stat.mtime !== expected) {
+          throw new Error(`CONFLICT: ${normalized} has changed (expected ${expected}, now ${existing.stat.mtime}).`);
+        }
+        return content;
+      });
+      return { path: normalized, mtime: existing.stat.mtime, created: false };
+    }
+    if (expected !== null) throw new Error(`CONFLICT: ${normalized} no longer exists.`);
+    await this.ensureParentFolder(normalized);
+    const file = await this.app.vault.create(normalized, content);
+    return { path: file.path, mtime: file.stat.mtime, created: true };
+  }
+
+  private async editFile(
+    path: unknown,
+    text: string,
+    prepend: boolean
+  ): Promise<WriteResult> {
+    const normalized = this.assertWritePolicy(path);
+    this.assertSize(text);
+    const existing = this.app.vault.getAbstractFileByPath(normalized);
+    if (existing && !isFile(existing)) throw new Error(`PATH_IS_FOLDER: ${normalized}`);
+    if (!existing) {
+      await this.ensureParentFolder(normalized);
+      const file = await this.app.vault.create(normalized, text);
+      return { path: file.path, mtime: file.stat.mtime, created: true };
+    }
+    await this.app.vault.process(existing, data => prepend ? text + data : data + text);
+    return { path: normalized, mtime: existing.stat.mtime, created: false };
+  }
+
+  private async writeJson(
+    path: unknown,
+    value: unknown,
+    options: unknown
+  ): Promise<WriteResult> {
+    let json: string | undefined;
+    try {
+      json = JSON.stringify(value, null, 2);
+    } catch (error) {
+      throw new Error(`ARGS_INVALID: value cannot be stored as JSON: ${errorMessage(error)}`);
+    }
+    if (json === undefined) throw new Error("ARGS_INVALID: value cannot be stored as JSON.");
+    return this.writeFile(path, json + "\n", options);
+  }
+
+  private async createFolder(path: unknown): Promise<{ path: string }> {
+    const normalized = this.assertWriteFolder(path);
+    await this.ensureFolder(normalized);
+    return { path: normalized };
+  }
+
+  private async moveFile(path: unknown, newPath: unknown): Promise<MoveResult> {
+    const from = safePath(path);
+    const to = this.assertWritePolicy(newPath);
+    const file = this.requireFile(from);
+    if (this.app.vault.getAbstractFileByPath(to)) throw new Error(`ALREADY_EXISTS: ${to}`);
+    await this.ensureParentFolder(to);
+    await this.app.fileManager.renameFile(file, to);
+    return { path: to, oldPath: from };
+  }
+
+  private async deleteFile(path: unknown): Promise<boolean> {
+    const normalized = this.assertWriteFolder(path);
+    const file = this.requireFile(normalized);
+    if (this.policy.confirmDelete) {
+      const ok = await this.confirm(`Move to trash?\n\n${normalized}`);
+      if (!ok) throw new Error("CANCELLED: delete cancelled.");
+    }
+    try {
+      await this.app.vault.trash(file, true);
+    } catch {
+      await this.app.vault.trash(file, false);
+    }
+    return true;
+  }
+
+  private confirm(message: string): Promise<boolean> {
+    return new Promise(resolve => {
+      new JanusConfirmModal(this.app, message, resolve).open();
+    });
+  }
+
+  private stateKey(context: ApiContext, key: unknown): string {
+    if (typeof key !== "string" || !key.trim() || key.length > 64) {
+      throw new Error("STATE_KEY_INVALID: key must be 1-64 characters of text.");
+    }
+    return `${context.instanceKey}::${key}`;
+  }
+
+  private stateGet(key: unknown, context: ApiContext): unknown {
+    const entry = this.stateStore.get(this.stateKey(context, key));
+    return entry ? entry.value : null;
+  }
+
+  private stateSet(key: unknown, value: unknown, context: ApiContext): boolean {
+    const fullKey = this.stateKey(context, key);
+    let json: string | undefined;
+    try {
+      json = JSON.stringify(value);
+    } catch (error) {
+      throw new Error(`STATE_VALUE_INVALID: ${errorMessage(error)}`);
+    }
+    if (json === undefined) throw new Error("STATE_VALUE_INVALID: value is not serializable.");
+    if (utf8Bytes(json) > 65536) throw new Error("STATE_VALUE_TOO_LARGE: at most 64 KB per value.");
+    this.stateStore.delete(fullKey);
+    this.stateStore.set(fullKey, { value });
+    while (this.stateStore.size > 300) {
+      const oldest = this.stateStore.keys().next().value;
+      if (oldest === undefined) break;
+      this.stateStore.delete(oldest);
+    }
+    return true;
+  }
+
+  private stateDelete(key: unknown, context: ApiContext): boolean {
+    return this.stateStore.delete(this.stateKey(context, key));
+  }
+
+  private stateClear(context: ApiContext): number {
+    const prefix = `${context.instanceKey}::`;
+    let count = 0;
+    for (const key of Array.from(this.stateStore.keys())) {
+      if (key.startsWith(prefix)) {
+        this.stateStore.delete(key);
+        count++;
+      }
+    }
+    return count;
+  }
+}

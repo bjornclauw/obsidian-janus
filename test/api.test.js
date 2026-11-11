@@ -15,7 +15,8 @@ Module._load = function patchedLoad(request, parent, isMain) {
 const pluginModule = require("../main.js");
 Module._load = originalLoad;
 
-const JanusPlugin = pluginModule.default;
+const H = pluginModule._internals;
+const JanusApi = pluginModule._internals.JanusApi;
 
 let clock = 1000;
 
@@ -84,7 +85,7 @@ class FakeVault {
   }
 }
 
-function makePlugin() {
+function makePlugin(policy = {}) {
   const vault = new FakeVault();
   const frontmatterByPath = {
     "journal/a.md": {
@@ -108,125 +109,139 @@ function makePlugin() {
       getFileCache: file => ({ frontmatter: frontmatterByPath[file.path] || {} })
     }
   };
-  const plugin = new JanusPlugin(app, {});
-  plugin.writeFolders = [];
-  plugin.writeFoldersInvalid = false;
-  plugin.writeExtensions = ["md", "json"];
-  plugin.readExtensions = ["md", "json"];
-  plugin.maxWriteBytes = 1024;
-  plugin.settings = { confirmDelete: false };
-  plugin.stateStore = new Map();
+  const api = new JanusApi(app, {
+    writeFolders: [],
+    writeExtensions: ["md", "json"],
+    readExtensions: ["md", "json"],
+    maxWriteBytes: 1024,
+    writeFoldersInvalid: false,
+    confirmDelete: false,
+    ...policy
+  }, new Map());
   const context = {
     sourcePath: "note.md",
     instanceKey: "note.md::abc"
   };
-  return { plugin, vault, context };
+  return { api, vault, context };
 }
 
 test("vault create/read/append/prepend/write round-trip", async () => {
-  const { plugin, context } = makePlugin();
+  const { api } = makePlugin();
 
-  const created = await plugin.executeApi("vault.create", ["journal/a.md", "hello"], context);
+  const created = await api.createFile("journal/a.md", "hello");
   assert.equal(created.path, "journal/a.md");
   assert.equal(created.created, true);
 
-  const folder = await plugin.executeApi("vault.stat", ["journal"], context);
+  const folder = await api.statFile("journal");
   assert.equal(folder.type, "folder");
 
-  assert.equal(await plugin.executeApi("vault.read", ["journal/a.md"], context), "hello");
+  assert.equal(await api.readText("journal/a.md"), "hello");
 
-  const appended = await plugin.executeApi("vault.append", ["journal/a.md", " world"], context);
+  const appended = await api.editFile("journal/a.md", " world", false);
   assert.equal(appended.created, false);
-  assert.equal(await plugin.executeApi("vault.read", ["journal/a.md"], context), "hello world");
+  assert.equal(await api.readText("journal/a.md"), "hello world");
 
-  await plugin.executeApi("vault.prepend", ["journal/a.md", "> "], context);
-  assert.equal(await plugin.executeApi("vault.read", ["journal/a.md"], context), "> hello world");
+  await api.editFile("journal/a.md", "> ", true);
+  assert.equal(await api.readText("journal/a.md"), "> hello world");
 
-  const stat = await plugin.executeApi("vault.stat", ["journal/a.md"], context);
-  const written = await plugin.executeApi(
-    "vault.write", ["journal/a.md", "replaced", { expectedMtime: stat.mtime }], context
-  );
+  const stat = await api.statFile("journal/a.md");
+  const written = await api.writeFile("journal/a.md", "replaced", { expectedMtime: stat.mtime });
   assert.equal(written.created, false);
-  assert.equal(await plugin.executeApi("vault.read", ["journal/a.md"], context), "replaced");
+  assert.equal(await api.readText("journal/a.md"), "replaced");
 });
 
 test("vault.write rejects a stale expectedMtime", async () => {
-  const { plugin, context } = makePlugin();
-  await plugin.executeApi("vault.create", ["journal/a.md", "one"], context);
-  const stat = await plugin.executeApi("vault.stat", ["journal/a.md"], context);
-  await plugin.executeApi("vault.append", ["journal/a.md", " two"], context);
+  const { api } = makePlugin();
+  await api.createFile("journal/a.md", "one");
+  const stat = await api.statFile("journal/a.md");
+  await api.editFile("journal/a.md", " two", false);
 
   await assert.rejects(
-    plugin.executeApi("vault.write", ["journal/a.md", "three", { expectedMtime: stat.mtime }], context),
+    api.writeFile("journal/a.md", "three", { expectedMtime: stat.mtime }),
     /CONFLICT/
   );
-  assert.equal(await plugin.executeApi("vault.read", ["journal/a.md"], context), "one two");
+  assert.equal(await api.readText("journal/a.md"), "one two");
 });
 
 test("vault.create refuses to overwrite an existing file", async () => {
-  const { plugin, context } = makePlugin();
-  await plugin.executeApi("vault.create", ["journal/a.md", "one"], context);
-  await assert.rejects(plugin.executeApi("vault.create", ["journal/a.md", "two"], context), /ALREADY_EXISTS/);
+  const { api } = makePlugin();
+  await api.createFile("journal/a.md", "one");
+  await assert.rejects(api.createFile("journal/a.md", "two"), /ALREADY_EXISTS/);
 });
 
 test("vault.writeJSON and readJSON round-trip", async () => {
-  const { plugin, context } = makePlugin();
-  await plugin.executeApi("vault.writeJSON", ["_UI/data/x.json", { a: 1, list: [1, 2] }], context);
+  const { api } = makePlugin();
+  await api.writeJson("_UI/data/x.json", { a: 1, list: [1, 2] }, {});
   assert.deepEqual(
-    await plugin.executeApi("vault.readJSON", ["_UI/data/x.json"], context),
+    await api.readJson("_UI/data/x.json"),
     { a: 1, list: [1, 2] }
   );
-  const raw = await plugin.executeApi("vault.read", ["_UI/data/x.json"], context);
+  const raw = await api.readText("_UI/data/x.json");
   assert.match(raw, /\n$/);
 });
 
 test("vault.createFolder creates nested folders", async () => {
-  const { plugin, context } = makePlugin();
-  const result = await plugin.executeApi("vault.createFolder", ["_UI/data/state"], context);
+  const { api } = makePlugin();
+  const result = await api.createFolder("_UI/data/state");
   assert.equal(result.path, "_UI/data/state");
-  assert.equal((await plugin.executeApi("vault.stat", ["_UI/data/state"], context)).type, "folder");
+  assert.equal((await api.statFile("_UI/data/state")).type, "folder");
 });
 
-test("executeApi enforces write folders at the API boundary", async () => {
-  const { plugin, context } = makePlugin();
-  plugin.writeFolders = ["journal"];
+test("write folders are enforced for vault operations", async () => {
+  const { api } = makePlugin({ writeFolders: ["journal"] });
   await assert.rejects(
-    plugin.executeApi("vault.create", ["inbox/x.md", "x"], context),
+    api.createFile("inbox/x.md", "x"),
     /WRITE_FOLDER_DENIED/
   );
-  assert.equal(
-    (await plugin.executeApi("vault.create", ["journal/x.md", "x"], context)).path,
-    "journal/x.md"
-  );
+  assert.equal((await api.createFile("journal/x.md", "x")).path, "journal/x.md");
 });
 
-test("executeApi rejects unknown methods", async () => {
-  const { plugin, context } = makePlugin();
-  await assert.rejects(plugin.executeApi("vault.destroy", [], context), /UNKNOWN_METHOD/);
+test("the widget api object exposes the typed calls widgets use", async () => {
+  const { api, context } = makePlugin();
+  const widgetApi = api.createWidgetApi("weekview", { height: 100 }, context, new Set(), new Set());
+
+  assert.deepEqual(widgetApi.context, {
+    widget: "weekview",
+    sourcePath: "note.md",
+    config: { height: 100 }
+  });
+  for (const name of ["listNotes", "listFiles", "read", "readMany", "readJSON", "stat", "exists", "create", "write", "append", "prepend", "createFolder", "move", "delete", "writeJSON"]) {
+    assert.equal(typeof widgetApi.vault[name], "function", `widgetApi.vault.${name}`);
+  }
+  for (const name of ["get", "update"]) {
+    assert.equal(typeof widgetApi.frontmatter[name], "function", `widgetApi.frontmatter.${name}`);
+  }
+  assert.equal(typeof widgetApi.navigation.open, "function");
+  assert.equal(typeof widgetApi.dates.today, "function");
+  assert.equal(typeof widgetApi.ui.notify, "function");
+  assert.equal(typeof widgetApi.ui.confirm, "function");
+
+  const created = await widgetApi.vault.create("journal/a.md", "hello");
+  assert.equal(created.created, true);
+  assert.equal(await widgetApi.vault.read("journal/a.md"), "hello");
+  assert.equal(await widgetApi.ui.notify("hello"), true);
+  assert.equal(await widgetApi.dates.today(), H.localIsoDate());
 });
 
 test("listNotes can limit frontmatter fields", async () => {
-  const { plugin, vault, context } = makePlugin();
+  const { api, vault } = makePlugin();
   vault.files.push(new FakeFile("journal/a.md", ""));
-  const notes = await plugin.executeApi(
-    "vault.listNotes", ["journal", { fields: ["date", "start"] }], context
-  );
+  const notes = await api.listNotes("journal", { fields: ["date", "start"] });
   assert.deepEqual(notes[0].frontmatter, { date: "2026-11-11", start: "07:30" });
 });
 
 test("listNotes can filter a date range", async () => {
-  const { plugin, vault, context } = makePlugin();
+  const { api, vault } = makePlugin();
   vault.files.push(new FakeFile("journal/a.md", "note a"));
   vault.files.push(new FakeFile("journal/b.md", "note b"));
 
-  const notes = await plugin.executeApi(
-    "vault.listNotes",
-    ["journal", {
+  const notes = await api.listNotes(
+    "journal",
+    {
       from: "2026-11-09",
       to: "2026-11-15",
       fields: ["date", "start"]
-    }],
-    context
+    }
   );
 
   assert.equal(notes.length, 1);
@@ -239,13 +254,12 @@ test("listNotes can filter a date range", async () => {
 });
 
 test("listNotes falls back to DD-MM-YYYY file names for range filtering", async () => {
-  const { plugin, vault, context } = makePlugin();
+  const { api, vault } = makePlugin();
   vault.files.push(new FakeFile("journal/12-11-2026.md", "note"));
 
-  const notes = await plugin.executeApi(
-    "vault.listNotes",
-    ["journal", { from: "2026-11-09", to: "2026-11-15" }],
-    context
+  const notes = await api.listNotes(
+    "journal",
+    { from: "2026-11-09", to: "2026-11-15" }
   );
 
   assert.equal(notes.length, 1);
