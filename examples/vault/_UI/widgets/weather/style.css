@@ -1,5 +1,6 @@
 * { box-sizing: border-box; }
 html, body {
+  width: 100%;
   margin: 0;
   padding: 0;
   background: transparent;
@@ -10,9 +11,12 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   border: 1px solid var(--background-modifier-border);
   border-radius: 12px;
-  padding: 14px;
+  padding: 16px;
   background: var(--background-secondary);
 }
 .wx-head {
@@ -20,6 +24,16 @@ html, body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  padding-right: 22px;
+}
+.wx-heading {
+  min-width: 0;
+}
+.wx-title,
+.wx-updated {
+  overflow-wrap: anywhere;
 }
 .wx-title {
   margin: 0;
@@ -33,6 +47,7 @@ html, body {
 }
 .wx-actions {
   display: flex;
+  flex-shrink: 0;
   gap: 4px;
 }
 .wx-actions button,
@@ -56,16 +71,167 @@ html, body {
   opacity: .4;
   cursor: default;
 }
+.wx-now {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wx-now-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.wx-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 54px;
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  background: var(--background-primary);
+  font-size: 2rem;
+  line-height: 1;
+}
+.wx-now-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.wx-temp {
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -.02em;
+}
+.wx-desc {
+  font-size: .88rem;
+  font-weight: 600;
+}
+.wx-range {
+  color: var(--text-muted);
+  font-size: .72rem;
+}
+.wx-details {
+  display: flex;
+  border-top: 1px solid var(--background-modifier-border);
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding: 7px 0;
+}
+.wx-detail {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 0 10px;
+  border-left: 1px solid var(--background-modifier-border);
+}
+.wx-detail:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.wx-detail:last-child {
+  padding-right: 0;
+}
+.wx-detail b {
+  font-size: .82rem;
+  font-weight: 600;
+}
+.wx-detail small {
+  color: var(--text-muted);
+  font-size: .58rem;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.wx-days {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  gap: 5px;
+}
+.wx-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 7px 3px;
+  background: var(--background-primary);
+  text-align: center;
+}
+.wx-day.today {
+  border-color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+.wx-day-name {
+  color: var(--text-muted);
+  font-size: .58rem;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.wx-day.today .wx-day-name {
+  color: var(--text-accent);
+  font-weight: 700;
+}
+.wx-day-date {
+  color: var(--text-faint);
+  font-size: .55rem;
+}
+.wx-day-icon {
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+.wx-day-temp {
+  font-size: .72rem;
+  font-weight: 700;
+}
+.wx-day-temp .min {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.wx-day-rain {
+  color: var(--text-muted);
+  font-size: .58rem;
+  min-height: 1em;
+}
+.wx-day-rain.high {
+  color: var(--text-accent);
+  font-weight: 600;
+}
+.wx-location {
+  min-width: 0;
+  max-width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+.wx-location summary {
+  color: var(--text-muted);
+  font-size: .7rem;
+  cursor: pointer;
+}
+.wx-location[open] summary {
+  margin-bottom: 7px;
+}
 .wx-place-form {
   display: flex;
   gap: 6px;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
 }
 .wx-place-form input {
-  flex: 1;
+  flex: 1 1 0;
+  width: 0;
   min-width: 0;
   font: inherit;
-  font-size: .8rem;
+  font-size: .78rem;
   padding: 5px 8px;
   border: 1px solid var(--background-modifier-border);
   border-radius: 7px;
@@ -76,93 +242,31 @@ html, body {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 1px;
 }
-.wx-now {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.wx-now-main {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.wx-icon {
-  font-size: 2rem;
-  line-height: 1;
-}
-.wx-temp {
-  font-size: 2rem;
-  font-weight: 800;
-  line-height: 1;
-}
-.wx-desc {
-  color: var(--text-muted);
-  font-size: .85rem;
-}
-.wx-meta {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-}
-.wx-meta div {
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 8px;
-  padding: 6px 8px;
-  background: var(--background-primary);
-}
-.wx-meta dt {
-  color: var(--text-muted);
-  font-size: .6rem;
-  text-transform: uppercase;
-  letter-spacing: .05em;
-}
-.wx-meta dd {
-  margin: 2px 0 0;
-  font-size: .82rem;
-  font-weight: 600;
-}
-.wx-days {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
-  gap: 6px;
-}
-.wx-day {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 9px;
-  padding: 7px 4px;
-  background: var(--background-primary);
-  text-align: center;
-}
-.wx-day-name {
-  color: var(--text-muted);
-  font-size: .62rem;
-  text-transform: uppercase;
-  letter-spacing: .05em;
-}
-.wx-day-icon {
-  font-size: 1.2rem;
-  line-height: 1.1;
-}
-.wx-day-temp {
-  font-size: .76rem;
-  font-weight: 700;
-}
-.wx-day-rain {
-  color: var(--text-muted);
-  font-size: .62rem;
-  min-height: 1em;
-}
 .wx-msg {
   color: var(--text-muted);
-  font-size: .7rem;
+  font-size: .68rem;
   min-height: 1em;
 }
+.wx-msg:empty {
+  display: none;
+}
 @media (max-width: 520px) {
-  .wx-meta { grid-template-columns: 1fr; }
+  .wx {
+    padding: 12px;
+  }
+  .wx-icon {
+    flex-basis: 48px;
+    width: 48px;
+    height: 48px;
+    font-size: 1.8rem;
+  }
+  .wx-temp {
+    font-size: 2.2rem;
+  }
+  .wx-days {
+    gap: 4px;
+  }
+  .wx-day {
+    padding: 6px 2px;
+  }
 }

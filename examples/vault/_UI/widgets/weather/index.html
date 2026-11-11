@@ -19,24 +19,34 @@
         <button id="refresh" type="button" title="Vernieuwen" aria-label="Vernieuwen">↻</button>
       </div>
     </header>
-    <form class="wx-place-form" id="placeForm">
-      <input id="placeQuery" type="search" placeholder="Zoek een stad…" aria-label="Zoek een stad" autocomplete="off" spellcheck="false">
-      <button id="placeSearch" type="submit">Zoek</button>
-      <button id="clearPlace" type="button" title="Opgeslagen locatie wissen" aria-label="Opgeslagen locatie wissen">×</button>
-    </form>
+
     <section class="wx-now">
       <div class="wx-now-main">
         <span class="wx-icon" id="nowIcon">⛅</span>
-        <span class="wx-temp" id="nowTemp">–°</span>
-        <span class="wx-desc" id="nowDesc">Laden…</span>
+        <div class="wx-now-text">
+          <div class="wx-temp" id="nowTemp">–°</div>
+          <div class="wx-desc" id="nowDesc">Laden…</div>
+          <div class="wx-range" id="nowRange"></div>
+        </div>
       </div>
-      <dl class="wx-meta">
-        <div><dt>Gevoel</dt><dd id="feels">–</dd></div>
-        <div><dt>Wind</dt><dd id="wind">–</dd></div>
-        <div><dt>Vocht</dt><dd id="humidity">–</dd></div>
-      </dl>
+      <div class="wx-details">
+        <div class="wx-detail"><b id="feels">–</b><small>gevoel</small></div>
+        <div class="wx-detail"><b id="wind">–</b><small>wind</small></div>
+        <div class="wx-detail"><b id="humidity">–</b><small>vocht</small></div>
+      </div>
     </section>
+
     <section class="wx-days" id="days"></section>
+
+    <details class="wx-location" id="placeDetails">
+      <summary>Locatie wijzigen</summary>
+      <form class="wx-place-form" id="placeForm">
+        <input id="placeQuery" type="search" placeholder="Zoek een stad…" aria-label="Zoek een stad" autocomplete="off" spellcheck="false">
+        <button id="placeSearch" type="submit">Zoek</button>
+        <button id="clearPlace" type="button" title="Opgeslagen locatie wissen" aria-label="Opgeslagen locatie wissen">×</button>
+      </form>
+    </details>
+
     <div class="wx-msg" id="message" role="status"></div>
   </main>
 </body>

@@ -140,6 +140,15 @@
     $("updated").textContent = `${fromCache ? "Laatst bijgewerkt" : "Bijgewerkt"} ${formatTime(at)}`;
 
     const daily = data.daily;
+    const todayMax = daily?.temperature_2m_max?.[0];
+    const todayMin = daily?.temperature_2m_min?.[0];
+    const todayRain = daily?.precipitation_probability_max?.[0];
+    const range = [];
+    if (Number.isFinite(todayMax)) range.push(`↑${Math.round(todayMax)}°`);
+    if (Number.isFinite(todayMin)) range.push(`↓${Math.round(todayMin)}°`);
+    if (Number.isFinite(todayRain) && todayRain > 0) range.push(`☔ ${todayRain}%`);
+    $("nowRange").textContent = range.join(" · ");
+
     const container = $("days");
     container.replaceChildren();
     if (!daily || !Array.isArray(daily.time)) return;
@@ -152,13 +161,18 @@
       const max = Math.round(daily.temperature_2m_max[index]);
       const min = Math.round(daily.temperature_2m_min[index]);
       const rain = daily.precipitation_probability_max[index];
+      const isToday = index === 0;
 
       const card = document.createElement("div");
-      card.className = "wx-day";
+      card.className = `wx-day${isToday ? " today" : ""}`;
 
       const name = document.createElement("span");
       name.className = "wx-day-name";
-      name.textContent = dayDate.toLocaleDateString("nl-BE", { weekday: "short" });
+      name.textContent = isToday ? "vandaag" : dayDate.toLocaleDateString("nl-BE", { weekday: "short" });
+
+      const date = document.createElement("span");
+      date.className = "wx-day-date";
+      date.textContent = dayDate.toLocaleDateString("nl-BE", { day: "2-digit", month: "2-digit" });
 
       const icon = document.createElement("span");
       icon.className = "wx-day-icon";
@@ -167,13 +181,19 @@
 
       const temperature = document.createElement("span");
       temperature.className = "wx-day-temp";
-      temperature.textContent = `${max}° / ${min}°`;
+      const maxEl = document.createElement("span");
+      maxEl.textContent = `${max}°`;
+      const minEl = document.createElement("span");
+      minEl.className = "min";
+      minEl.textContent = ` / ${min}°`;
+      temperature.append(maxEl, minEl);
 
       const rainEl = document.createElement("span");
       rainEl.className = "wx-day-rain";
-      rainEl.textContent = Number.isFinite(rain) ? `☔ ${rain}%` : "";
+      rainEl.textContent = Number.isFinite(rain) && rain > 0 ? `☔ ${rain}%` : "";
+      rainEl.classList.toggle("high", Number.isFinite(rain) && rain >= 50);
 
-      card.append(name, icon, temperature, rainEl);
+      card.append(name, date, icon, temperature, rainEl);
       container.append(card);
     }
   }
@@ -189,7 +209,11 @@
 
     loading = true;
     $("refresh").disabled = true;
-    if (!cached) setMessage("Weer laden…");
+    if (!cached) {
+      $("nowDesc").textContent = "Laden…";
+      $("nowRange").textContent = "";
+      setMessage("Weer laden…");
+    }
 
     controller?.abort();
     controller = new AbortController();
@@ -209,7 +233,12 @@
         setMessage(`Weer niet beschikbaar: ${error.message}`);
       }
       if (!cached) {
+        $("nowTemp").textContent = "–°";
         $("nowDesc").textContent = "Geen gegevens";
+        $("nowRange").textContent = "";
+        $("feels").textContent = "–";
+        $("wind").textContent = "–";
+        $("humidity").textContent = "–";
         $("updated").textContent = "Offline";
       }
     } finally {
@@ -256,6 +285,7 @@
       if (!result) throw new Error("Geen plaats gevonden.");
       const label = [result.name, result.admin1, result.country].filter(Boolean).join(", ");
       applyLocation(result.latitude, result.longitude, label, result.name);
+      $("placeDetails")?.removeAttribute("open");
       setMessage("");
       await load(true);
     } catch (error) {
