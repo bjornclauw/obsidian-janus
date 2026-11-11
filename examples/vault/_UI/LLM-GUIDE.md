@@ -18,7 +18,7 @@ Produce exactly these files inside `_UI/widgets/<widget-id>/`:
 
 No placeholders, no `<script>` tags in `index.html`, no `widget.json`.
 
-Add `<title>`, `<meta name="description">` and `<meta name="icon">` in the head. The empty-block picker uses them for the card; without them it falls back to the folder name, the folder id and 🧩. There is no live preview.
+Add `<title>`, `<meta name="description">` and `<meta name="icon">` in the head. The empty-block picker uses them for the card; without them it falls back to the folder name and the first letter of the title. There is no live preview.
 
 The plugin mounts the `<body>` markup into a Shadow DOM, injects `style.css`, and executes `script.js` with these parameters:
 

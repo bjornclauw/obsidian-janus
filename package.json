@@ -1,6 +1,6 @@
 {
   "name": "obsidian-ui-bridge",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "HTML/CSS/JavaScript widgets inside Obsidian",
   "main": "main.js",
   "scripts": {

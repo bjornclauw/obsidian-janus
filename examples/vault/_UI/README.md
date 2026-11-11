@@ -72,7 +72,7 @@ De picker leest optionele info uit `index.html`:
 <meta name="icon" content="🗓️">
 ```
 
-Zonder deze tags gebruikt de picker de mapnaam, de map-id en 🧩. Er is bewust geen live preview; alleen titel, beschrijving en icoon.
+Zonder deze tags gebruikt de picker de mapnaam en de eerste letter van de titel. Er is bewust geen live preview; alleen titel, beschrijving en icoon.
 
 ## Snelstart
 

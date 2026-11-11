@@ -83,7 +83,7 @@ title: Mijn week
 
 Widgets zoeken standaard in `journal/`. Dagnotities beginnen met `DD-MM-YYYY`, bijvoorbeeld `11-11-2026.md`.
 
-Een leeg `ui`-codeblock toont een picker met de widgets uit `_UI/widgets`. De picker leest `<title>`, `<meta name="description">` en `<meta name="icon">` uit `index.html`; zonder die tags valt hij terug op de mapnaam en 🧩. Klik op een kaart om de widgetnaam in het codeblock te zetten. Er is bewust geen live preview.
+Een leeg `ui`-codeblock toont een picker met de widgets uit `_UI/widgets`. De picker leest `<title>`, `<meta name="description">` en `<meta name="icon">` uit `index.html`; zonder die tags valt hij terug op de mapnaam en de eerste letter van de titel. Klik op een kaart om de widgetnaam in het codeblock te zetten. Er is bewust geen live preview.
 
 De demo's:
 

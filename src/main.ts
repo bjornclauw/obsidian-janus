@@ -230,23 +230,33 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
     const picker = el.createDiv({ cls: "ui-picker" });
     const head = picker.createDiv({ cls: "ui-picker-head" });
     head.createDiv({ cls: "ui-picker-title", text: "Kies een widget" });
-    head.createDiv({ cls: "ui-picker-sub", text: "Selecteer een template voor dit codeblock." });
+    const sub = head.createDiv({ cls: "ui-picker-sub", text: "Selecteer een template voor dit codeblock." });
+    const count = sub.createEl("span", { cls: "ui-picker-count" });
     const grid = picker.createDiv({ cls: "ui-picker-grid" });
     const message = picker.createDiv({ cls: "ui-picker-msg" });
+    message.textContent = "Laden…";
 
     try {
       const widgets = await this.listWidgets();
+      count.textContent = ` · ${widgets.length} beschikbaar`;
       if (!widgets.length) {
         message.textContent = "Geen widgets gevonden in _UI/widgets.";
         return;
       }
+      message.textContent = "";
       for (const widget of widgets) {
         const button = grid.createEl("button", { cls: "ui-picker-card" });
         button.type = "button";
-        button.createEl("span", { cls: "ui-picker-icon", text: widget.icon });
+        const iconText = widget.icon || widget.title.charAt(0).toUpperCase();
+        button.createEl("span", {
+          cls: `ui-picker-icon${widget.icon ? "" : " is-fallback"}`,
+          text: iconText
+        });
         const body = button.createDiv({ cls: "ui-picker-body" });
         body.createDiv({ cls: "ui-picker-name", text: widget.title });
-        body.createDiv({ cls: "ui-picker-desc", text: widget.description || widget.id });
+        if (widget.description) {
+          body.createDiv({ cls: "ui-picker-desc", text: widget.description });
+        }
         button.addEventListener("click", () => {
           void this.chooseWidget(ctx, el, widget.id, button, message);
         });
@@ -270,12 +280,12 @@ export default class UiBridgePlugin extends Plugin implements SettingsHost {
 
       let title = humanizeWidgetId(child.name);
       let description = "";
-      let icon = "🧩";
+      let icon = "";
       try {
         const doc = new DOMParser().parseFromString(await this.app.vault.cachedRead(index), "text/html");
         title = doc.title.trim() || title;
         description = doc.querySelector('meta[name="description"]')?.getAttribute("content")?.trim() ?? "";
-        icon = doc.querySelector('meta[name="icon"]')?.getAttribute("content")?.trim() || icon;
+        icon = doc.querySelector('meta[name="icon"]')?.getAttribute("content")?.trim() || "";
       } catch {
         // Keep the fallback metadata.
       }
