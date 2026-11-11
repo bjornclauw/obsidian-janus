@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Nieuwe werkinspectie</title>
+  <meta name="description" content="Maakt een WPI-notitie in de juiste weekmap met een oplopend nummer.">
+  <meta name="icon" content="＋">
+</head>
+<body>
+  <main class="nw" id="nw-app" aria-labelledby="nw-title">
+    <header class="nw-head">
+      <p class="nw-kicker">Werkinspectie</p>
+      <h2 class="nw-title" id="nw-title">Nieuwe inspectie</h2>
+    </header>
+    <p class="nw-intro">Maakt een WPI-notitie in de juiste weekmap met het eerstvolgende nummer.</p>
+    <p class="nw-target">
+      <span class="nw-target-label">Doelmap</span>
+      <span class="nw-target-path" id="nw-folder">–</span>
+    </p>
+    <div class="nw-actions">
+      <button class="nw-button" id="nw-create" type="button">Aanmaken</button>
+      <span class="nw-status" id="nw-status" role="status" aria-live="polite"></span>
+    </div>
+  </main>
+</body>
+</html>

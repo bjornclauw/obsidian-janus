@@ -198,7 +198,7 @@ Widgets run directly in the Obsidian page, so these are available:
 - `app` for Obsidian internals such as `app.commands`, `app.workspace` and `app.vault`;
 - `require` on desktop.
 
-Prefer `ui` for vault work. Use `fetch` only when the dashboard needs live external data, cache responses with `localStorage`, and clean up timers/requests with `ui.onUnload`. The `weather` and `command-center` widgets are working examples.
+Prefer `ui` for vault work. Use `fetch` only when the dashboard needs live external data, cache responses with `localStorage`, and clean up timers/requests with `ui.onUnload`. The `weather` widget is a working example.
 
 ## Common patterns
 

@@ -21,9 +21,7 @@ Gemaakt om lokale modellen custom dashboards en UI's te laten bouwen zonder Data
         ├── README.md       volledige API-referentie
         ├── LLM-GUIDE.md    instructies voor een lokaal model
         └── widgets/
-            ├── weekview/
-            ├── workhours/
-            ├── command-center/
+            ├── new-wpi/
             └── weather/
 ```
 
@@ -68,7 +66,7 @@ Tijdens ontwikkeling kun je deze repo als pluginmap gebruiken: clone of symlink 
 
 ````markdown
 ```ui
-weekview
+new-wpi
 ```
 ````
 
@@ -76,27 +74,17 @@ Optionele configuratie:
 
 ````markdown
 ```ui
-weekview
-title: Mijn week
+new-wpi
+folder: Techniekers/Werkinspecties
 ```
 ````
-
-Widgets zoeken standaard in `journal/`. Dagnotities beginnen met `DD-MM-YYYY`, bijvoorbeeld `11-11-2026.md`.
 
 Een leeg `ui`-codeblock toont een picker met de widgets uit `_UI/widgets`. De picker leest `<title>`, `<meta name="description">` en `<meta name="icon">` uit `index.html`; zonder die tags valt hij terug op de mapnaam en de eerste letter van de titel. Klik op een kaart om de widgetnaam in het codeblock te zetten. Er is bewust geen live preview.
 
 De demo's:
 
-- `weekview` — weekoverzicht met uren en afwezigheid.
-- `workhours` — uren en afwezigheid registreren.
-- `command-center` — zoekt notities en voert Obsidian-commando's uit via `app.commands`; recente items worden in `localStorage` bewaard.
+- `new-wpi` — maakt een werkinspectie-notitie in de weekmap met een oplopend nummer.
 - `weather` — live weer via Open-Meteo (`fetch`), optioneel met geolocatie en cache in `localStorage`.
-
-````markdown
-```ui
-command-center
-```
-````
 
 ````markdown
 ```ui

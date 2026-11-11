@@ -13,12 +13,10 @@ De `ui`-API is een gemakslaag voor vault-toegang. Het is **geen sandbox**: widge
 
 ## Demo-widgets
 
-- `weekview` — weekoverzicht met uren en afwezigheid uit `journal/`.
-- `workhours` — uren en afwezigheid registreren in frontmatter.
-- `command-center` — zoekt notities en voert Obsidian-commando's uit via `app.commands`; bewaart recente items in `localStorage`.
+- `new-wpi` — maakt een werkinspectie-notitie in de weekmap met een oplopend nummer.
 - `weather` — haalt Open-Meteo-data via `fetch`, gebruikt optioneel geolocatie (browser of IP), bewaart een handmatig gekozen stad globaal in `localStorage` en cachet de weerdata.
 
-`command-center` en `weather` laten zien wat directe toegang mogelijk maakt: de Obsidian-commandoregistry, netwerkverzoeken, geolocatie en persistente browseropslag.
+`new-wpi` laat zien hoe je met de `ui`-API een volledige notitie aanmaakt. `weather` laat zien wat directe toegang mogelijk maakt: netwerkverzoeken, geolocatie en persistente browseropslag.
 
 ## Bestandsstructuur
 
@@ -45,7 +43,7 @@ De `document`- en `window`-objecten die je script krijgt, zijn scoped proxies. `
 
 ````markdown
 ```ui
-weekview
+new-wpi
 ```
 ````
 
@@ -53,8 +51,8 @@ Optionele configuratie staat als `key: value`-regels onder de widgetnaam:
 
 ````markdown
 ```ui
-weekview
-title: Mijn week
+new-wpi
+folder: Techniekers/Werkinspecties
 ```
 ````
 
@@ -67,9 +65,9 @@ Een leeg `ui`-codeblock toont een picker met alle geldige widgets uit `_UI/widge
 De picker leest optionele info uit `index.html`:
 
 ```html
-<title>Weekview</title>
-<meta name="description" content="Weekoverzicht met uren en afwezigheid.">
-<meta name="icon" content="🗓️">
+<title>Nieuwe werkinspectie</title>
+<meta name="description" content="Maakt een WPI-notitie in de weekmap met een oplopend nummer.">
+<meta name="icon" content="＋">
 ```
 
 Zonder deze tags gebruikt de picker de mapnaam en de eerste letter van de titel. Er is bewust geen live preview; alleen titel, beschrijving en icoon.
