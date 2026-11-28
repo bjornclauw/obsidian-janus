@@ -1,8 +1,8 @@
 ---
 title: Collapse the widget API surface
 summary: createWidgetApi calls typed methods directly; executeApi and the method-name switch are removed
-status: draft
-review_status: not-checked
+status: done
+review_status: current
 type: spec
 ---
 
@@ -32,11 +32,17 @@ Each widget-API method is defined in three coupled places: the api object built 
 
 ## Acceptance checks
 
-- [ ] `npm test` passes; api.test.js asserts the same behaviors against typed methods.
-- [ ] `npm run build` (typecheck + production build) passes.
-- [ ] Every API method is defined in one code place (no method-name switch).
-- [ ] Error-code lists in `_UI/README.md` and `LLM-GUIDE.md` no longer name `UNKNOWN_METHOD`.
-- [ ] Widget scripts in `examples/vault/widgets/` keep working (no api object shape change).
+- [x] `npm test` passes; api.test.js asserts the same behaviors against typed methods. (38/38)
+- [x] `npm run build` (typecheck + production build) passes.
+- [x] Every API method is defined in one code place (no method-name switch).
+- [x] Error-code lists in `_UI/README.md` and `LLM-GUIDE.md` no longer name `UNKNOWN_METHOD`.
+- [x] Widget scripts in `examples/vault/_UI/widgets/` keep working (no api object shape change). (they use `ui.context.config`, `ui.navigation.open`, `ui.onUnload` and `ui.vault.create`/`createFolder`/`listFiles`, all unchanged)
+
+## Gate
+
+Result: passed 2026-11-28.
+
+Reviewed `d8022bc..HEAD` against the old dispatch. `npm test` (typecheck, build, 38/38 tests) passes. Error strings match the former `executeApi` cases; the only removed code is `UNKNOWN_METHOD`, as accepted in Edge cases.
 
 ## Testing notes
 

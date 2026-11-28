@@ -3,7 +3,7 @@ title: Split main.ts into focused modules
 summary: Extract renderer.ts and api.ts; main.ts keeps plugin wiring; tests use explicit dependencies
 status: done
 blocked_by: 01-collapse-api-surface.md
-review_status: not-checked
+review_status: current
 ---
 
 # Split main.ts into focused modules

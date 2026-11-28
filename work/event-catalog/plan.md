@@ -1,8 +1,8 @@
 ---
 title: Single event definition
 summary: Define widget event names once and derive the type and handlers from that source
-status: active
-review_status: not-checked
+status: done
+review_status: current
 ---
 
 # Single event definition
@@ -51,6 +51,8 @@ Each widget event name is defined in one place. Adding an event becomes one edit
 ## Documents to check
 
 - `examples/vault/_UI/README.md` and `examples/vault/_UI/LLM-GUIDE.md` document the event names; confirm they still match after the change.
+
+Checked 2026-11-28: both documents still list the five events with the same payloads (`README.md:220-230`, `LLM-GUIDE.md:172-175`). `npm test` (build + typecheck included) passes with 38/38 tests.
 
 ## Tasks
 

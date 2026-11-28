@@ -1,8 +1,8 @@
 ---
 title: Split main.ts into focused modules
 summary: Move widget rendering and the vault/state API out of main.ts; main.ts keeps plugin wiring only
-status: draft
-review_status: not-checked
+status: done
+review_status: current
 type: spec
 ---
 
@@ -33,11 +33,21 @@ type: spec
 
 ## Acceptance checks
 
-- [ ] `npm test` passes with tests updated to the new seams.
-- [ ] `npm run build` (typecheck + production build) passes.
-- [ ] main.ts contains only plugin wiring (no vault operations, no rendering, no scoping code).
-- [ ] Neither test file assigns plugin private fields; dependencies are explicit.
-- [ ] The DOMContentLoaded fake-event logic exists once.
+- [x] `npm test` passes with tests updated to the new seams. (38/38)
+- [x] `npm run build` (typecheck + production build) passes.
+- [x] main.ts contains only plugin wiring (no vault operations, no rendering, no scoping code).
+- [x] Neither test file assigns plugin private fields; dependencies are explicit.
+- [x] The DOMContentLoaded fake-event logic exists once.
+
+## Gate
+
+Result: passed 2026-11-28.
+
+Reviewed `d8022bc..HEAD`. `renderWidget` and the unload sequence were diffed against the old `main.ts`: same Shadow DOM setup, same `MarkdownRenderChild` cleanup, same event/offref and window-listener removal. `fireWhenReady` is the single DOMContentLoaded path. Typecheck, build and 38/38 tests pass.
+
+Test seam: JS tests driving internal typed methods (`assertWritePolicy`, `assertSize`, state methods) is accepted; see the plan's comment of 2026-11-28.
+
+Limit: the renderer has no automated coverage. One manual Obsidian smoke test (widget render, picker, unload, delete confirmation) is recommended before the 1.0 release; it is release QA, not a gate for this refactor.
 
 ## Testing notes
 

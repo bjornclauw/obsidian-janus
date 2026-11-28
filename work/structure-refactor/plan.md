@@ -1,8 +1,8 @@
 ---
 title: Structure refactor
 summary: Split main.ts into focused modules and collapse the three-place API surface
-status: active
-review_status: not-checked
+status: done
+review_status: current
 ---
 
 # Structure refactor
@@ -32,7 +32,7 @@ Reduce `src/main.ts` (1075 lines, five responsibilities) to thin plugin wiring b
 - [x] `npm run build` (typecheck + production build) passes.
 - [x] Widget-facing `ui` API and error codes are unchanged (verified against `_UI/README.md`).
 - [x] Each API method is defined in one code place.
-- [x] No source file exceeds the current main.ts size; main.ts drops to plugin wiring only. (main.ts 76 lines, api.ts 570, renderer.ts 329)
+- [x] No source file exceeds the current main.ts size; main.ts drops to plugin wiring only. (main.ts 85 lines, api.ts 630, renderer.ts 360)
 
 ## Testing notes
 
@@ -63,3 +63,9 @@ Reduce `src/main.ts` (1075 lines, five responsibilities) to thin plugin wiring b
 
 - Any change to widget-facing API behavior, error codes, or defaults.
 - New plugin features.
+
+## Comments
+
+- 2026-11-28 Phase gates passed with `review-code-changes`; both specs are `done`/`current` with `Result: passed 2026-11-28`. `npm test` (typecheck, build, 38/38 tests) passes on `d8022bc..HEAD`.
+- 2026-11-28 Test seam decision: `test/main.test.js` calling internal typed methods (`assertWritePolicy`, `assertSize`, the state methods) is accepted. It follows `docs/decisions/2026-11-11-widget-api-typed-methods-no-string-dispatch.md`; `createWidgetApi` is the only public surface, and making these helpers public would widen the class for tests only.
+- 2026-11-28 Renderer smoke test: the renderer has no automated coverage, but its code is a verbatim move from `main.ts`. One manual Obsidian check (render, picker, unload, delete confirmation) is recommended before the 1.0 release; it is release QA, not a gate for this refactor.
