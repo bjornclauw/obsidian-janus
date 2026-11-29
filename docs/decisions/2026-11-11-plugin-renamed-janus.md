@@ -2,7 +2,7 @@
 title: Plugin renamed to Janus
 summary: The plugin (manifest id `janus`, name "Janus") replaces the "UI Bridge" naming; repo folder may still be `obsidian-bridge`.
 status: accepted
-review_status: current
+review_status: reviewed
 last_reviewed: 2026-11-11
 created: 2026-11-11
 ---

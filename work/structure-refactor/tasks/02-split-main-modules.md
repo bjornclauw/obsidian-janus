@@ -4,7 +4,7 @@ summary: Extract renderer.ts and api.ts; main.ts keeps plugin wiring; tests use 
 status: done
 blocked_by: 01-collapse-api-surface.md
 phase: 02
-review_status: current
+review_status: reviewed
 ---
 
 # Split main.ts into focused modules
@@ -13,7 +13,7 @@ review_status: current
 
 **Goal:** `main.ts` shrinks to plugin wiring; rendering and vault/state operations own their modules and test seams.
 
-**Covers:** [Spec 02](../spec-02-module-split.md) in full; [plan](../plan.md) acceptance checks "main.ts drops to plugin wiring", "tests stop assigning private fields", and the DOMContentLoaded duplication fold-in.
+**Covers:** [Phase 02](../phase-02-module-split.md) in full; [plan](../plan.md) acceptance checks "main.ts drops to plugin wiring", "tests stop assigning private fields", and the DOMContentLoaded duplication fold-in.
 
 **Current behavior:** All five responsibilities live in `main.ts`; tests construct a full plugin and poke `plugin.writeFolders` / `plugin.stateStore`.
 
@@ -39,7 +39,7 @@ review_status: current
 
 ## Tests
 
-Same behavior coverage as today; seams change only (spec 02 Testing notes). Run `npm test` and `npm run build`.
+Same behavior coverage as today; seams change only (phase 02 Testing notes). Run `npm test` and `npm run build`.
 
 ## Documents to check
 

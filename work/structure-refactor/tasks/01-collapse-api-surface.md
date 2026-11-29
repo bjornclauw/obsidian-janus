@@ -4,7 +4,7 @@ summary: createWidgetApi calls typed methods directly; executeApi and the method
 status: done
 blocked_by: none
 phase: 01
-review_status: current
+review_status: reviewed
 ---
 
 # Collapse the widget API surface
@@ -13,7 +13,7 @@ review_status: current
 
 **Goal:** Each widget-API method is defined in one code place instead of three, with full type checking across the widget boundary.
 
-**Covers:** [Spec 01](../spec-01-api-surface.md) in full; [plan](../plan.md) acceptance checks "widget-facing API and error codes unchanged", "every API method defined in one code place"; decision note `docs/decisions/2026-11-11-widget-api-typed-methods-no-string-dispatch.md`.
+**Covers:** [Phase 01](../phase-01-api-surface.md) in full; [plan](../plan.md) acceptance checks "widget-facing API and error codes unchanged", "every API method defined in one code place"; decision note `docs/decisions/2026-11-11-widget-api-typed-methods-no-string-dispatch.md`.
 
 **Current behavior:** `createWidgetApi` builds closures that call `call(method, args)`; `executeApi` re-parses the string and re-validates with `expectString`. Tests go through `plugin.executeApi(...)`.
 
@@ -37,7 +37,7 @@ review_status: current
 
 ## Tests
 
-Rewrite `test/api.test.js` per spec 01 Testing notes: same FakeVault, same assertions, typed entry points; one api-object shape test. Run `npm test` and `npm run build`.
+Rewrite `test/api.test.js` per phase 01 Testing notes: same FakeVault, same assertions, typed entry points; one api-object shape test. Run `npm test` and `npm run build`.
 
 ## Documents to check
 

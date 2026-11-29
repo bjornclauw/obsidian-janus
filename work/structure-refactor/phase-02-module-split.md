@@ -4,10 +4,10 @@ summary: Move widget rendering and the vault/state API out of main.ts; main.ts k
 status: done
 review_status: reviewed
 phase: 02
-type: spec
+type: phase
 ---
 
-# Spec 02 — Split main.ts into focused modules
+# Phase 02 — Split main.ts into focused modules
 
 ## Problem
 
@@ -57,7 +57,7 @@ Limit: the renderer has no automated coverage. One manual Obsidian smoke test (w
 
 ## Implementation notes
 
-- Order: run after spec 01 so the dispatch layer is already gone.
+- Order: run after phase 01 so the dispatch layer is already gone.
 - Shared generic helpers (`isFile`, `isFolder`, `errorMessage`) move to `core.ts` or a small util module if both new files need them; do not duplicate them.
 - `core.ts` stays pure (no obsidian `app` dependency beyond types).
 - The final module layout is confirmed with `design-code-interfaces` before implementation starts.
@@ -70,5 +70,5 @@ Limit: the renderer has no automated coverage. One manual Obsidian smoke test (w
 
 ## Out of scope
 
-- Changes to the widget-facing api surface (spec 01 covers those).
+- Changes to the widget-facing api surface (phase 01 covers those).
 - New features, settings changes, or picker redesigns.

@@ -2,7 +2,7 @@
 title: Local classic assets only
 summary: Inline blocks and widgets may load vault-local classic .js and .css files; no remote URLs and no ES modules
 status: accepted
-review_status: current
+review_status: reviewed
 last_reviewed: 2026-11-28
 created: 2026-11-28
 ---

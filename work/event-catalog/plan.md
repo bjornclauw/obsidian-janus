@@ -2,7 +2,7 @@
 title: Single event definition
 summary: Define widget event names once and derive the type and handlers from that source
 status: done
-review_status: current
+review_status: reviewed
 ---
 
 # Single event definition

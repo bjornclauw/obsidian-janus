@@ -2,7 +2,7 @@
 title: Keep Obsidian's edit-block button
 summary: Do not hide or replace the </> button; reserve a top-right safe area in Live Preview instead
 status: accepted
-review_status: current
+review_status: reviewed
 last_reviewed: 2026-11-28
 created: 2026-11-28
 ---

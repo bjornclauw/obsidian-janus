@@ -37,7 +37,7 @@ Reduce the remaining concentration in `core.ts`, `renderer.ts`, `inline.ts` and 
 ## Acceptance checks
 
 - [x] `npm test` and `npm run build` pass.
-- [ ] Widget and inline behavior is unchanged.
+- [x] Widget and inline behavior is unchanged.
 - [x] No file grows beyond the current largest source file.
 - [x] No test relies on a new private field.
 

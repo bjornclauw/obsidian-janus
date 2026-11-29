@@ -2,7 +2,7 @@
 title: Project translated to English
 summary: All text in the project — docs, user-facing strings, code identifiers and comments — is English; the default `dateField` changed from `datum` to `date`.
 status: accepted
-review_status: current
+review_status: reviewed
 last_reviewed: 2026-11-11
 created: 2026-11-11
 ---

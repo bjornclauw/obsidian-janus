@@ -2,7 +2,7 @@
 title: Widgets can edit their own block config
 summary: ui.block.setConfig writes key value lines into the current named widget's ui block; inline blocks are unsupported
 status: accepted
-review_status: current
+review_status: reviewed
 last_reviewed: 2026-11-28
 created: 2026-11-28
 ---

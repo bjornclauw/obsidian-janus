@@ -1,0 +1,137 @@
+---
+type: design
+status: active
+updated: 2026-11-29
+---
+
+# Design language
+
+Janus renders user-authored widgets and its own editing chrome inside Obsidian notes, so it must look like Obsidian in light and dark themes and disappear from the printed page.
+
+## Principles
+
+1. Content first: the widget is the document. Janus chrome is editing furniture and never appears in reading view or PDF export.
+2. Borrow, do not brand: use Obsidian's theme variables and native controls. Janus has no palette, font or icon set of its own.
+3. One accent: the theme accent marks focus and the single primary action. Everything else is text, surface and border.
+4. Status is never colour alone: every error, warning or success carries a word, and a glyph where there is room.
+5. Quiet until needed: secondary actions appear on hover or keyboard focus and stay visible on touch devices.
+6. Work at any width: widgets fill the note column, reflow at their own breakpoint (commonly 420–520px), and never use `position: fixed`.
+
+## Platform and density
+
+| Item | Choice |
+| --- | --- |
+| Platform | Obsidian plugin, desktop and mobile; rendered inline in notes, each widget in its own Shadow DOM |
+| Sizes supported | Note column, about 320px up to a full window; widgets reflow at 420–520px |
+| Density | Compact: 30px chrome row, 4–16px spacing, .55–1rem for labels and body, display numbers up to 2.5rem |
+| Themes | Light and dark through Obsidian theme variables; no plugin-level colour overrides |
+
+## Colour
+
+All colour comes from Obsidian's theme variables. Values below are variable references, not fixed hex codes, so the active theme decides the actual colour.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| text-normal | `var(--text-normal)` | Body text and widget content |
+| text-muted | `var(--text-muted)` | Labels, hints, secondary text |
+| text-faint | `var(--text-faint)` | Lowest-priority meta only, never essential text |
+| text-accent | `var(--text-accent)` | Emphasis and links that are not actions |
+| interactive-accent | `var(--interactive-accent)` | Primary buttons, focus ring, selected state |
+| text-on-accent | `var(--text-on-accent)` | Text and icons on an accent surface |
+| background-primary | `var(--background-primary)` | Widget and panel surfaces |
+| background-secondary | `var(--background-secondary)` | Picker frame, inset panels, quiet buttons |
+| background-modifier-border | `var(--background-modifier-border)` | Borders and dividers |
+| background-modifier-hover | `var(--background-modifier-hover)` | Hover fill, icon tiles |
+| background-modifier-error | `var(--background-modifier-error)` | Error border and background |
+| text-error | `var(--text-error)` | Error text |
+| color-green / color-red / color-orange | `var(--color-green)` etc. | Widget-level success, danger and warning |
+
+Rules: no hex literals in `styles.css` or widget CSS. One accent per view. Status colour always comes with a word, and the word must make sense without the colour. Do not lower text contrast with opacity below .65.
+
+## Type
+
+| Role | Size and weight | Use |
+| --- | --- | --- |
+| Chrome identity | .8rem / 600 | Widget id or `Inline` in the block header |
+| Chrome meta | .72rem / 400 | Counts, asset names, hints |
+| Widget title | .95–1rem / 700 | Widget heading |
+| Widget body | .8–.88rem / 400 | Widget content |
+| Widget label | .55–.7rem / 600–700, letter-spacing .06–.13em, uppercase | Eyebrow labels and small column heads |
+| Path and code | .68–.72rem / 400 mono | File paths, widget ids, config keys |
+
+Fonts: `var(--font-interface)` for Janus chrome, `var(--font-text)` for widget content, `var(--font-monospace)` for paths, ids and code. Never load a web font.
+
+All sizes are in `rem`, so they follow Obsidian's font-size setting. The smallest label in the examples is .55rem; do not go below it.
+
+## Spacing and shape
+
+| Token | Value | Use |
+| --- | --- | --- |
+| space-1 | 4px | Gaps inside a control |
+| space-2 | 6px | Icon-button gaps |
+| space-3 | 8px | Grid and form gaps |
+| space-4 | 10px | Control padding |
+| space-5 | 12px | Widget section gaps |
+| space-6 | 14–16px | Panel padding |
+| radius-s | `var(--radius-s)` | Inline buttons and inputs |
+| radius-m | 8px | Cards, picker cards, error boxes |
+| radius-l | 10–14px | Picker frame and large widget panels |
+
+Use Obsidian's `--size-4-*` variables where one fits. The pixel values above are limits, not a second scale. A nested radius is never larger than its parent.
+
+## Layout patterns
+
+- **Block chrome** (planned, see `work/block-chrome/plan.md`): one 30px row above a widget in Live Preview only. Identity and status on the left; save/folder action, more menu, then Obsidian's `</>` at the far right. Hidden in reading view and PDF export. Content starts below it, never beneath the code-block button.
+- **Picker**: card grid with `repeat(auto-fill, minmax(min(220px, 1fr), 1fr))` and an 8px gap. Each card is at least 52px tall with a 28px icon tile and a two-line title/description.
+- **Widget shell**: width 100%, a max-width where the content reads better (for example 640px), 12–16px padding, and a 1px border with 8–12px radius only when the widget is a panel rather than page content.
+- **Forms**: label above the control, controls full width, one action row, and a status message next to the actions.
+
+## Components
+
+- **Buttons**: one primary per view (accent fill, `--text-on-accent`); secondary is quiet (transparent or secondary background, border, muted text); destructive only for delete or trash, and always confirmed.
+- **Icon buttons**: 24px square with a 15px icon, transparent until hover, at least 4px apart. They always have `title` and `aria-label`.
+- **Icons**: use Obsidian's built-in Lucide set through `setIcon`; do not ship custom SVG paths.
+- **Status label**: glyph plus word on a tinted background. Error uses `--background-modifier-error` and `--text-error`.
+- **Error box**: border plus `--text-error`, names the failing file or setting and the next step, and keeps stack traces out of the note.
+- **Hover actions**: save and asset actions are quiet at rest, appear on hover or `:focus-within`, and are always visible under `@media (hover: none)`.
+- **Empty state**: one or two sentences saying what is missing and what to do; the picker empty state points to `_UI/widgets`.
+
+## Content
+
+- Buttons are verbs that say what happens: "Save as widget", "Show folder", "Reload note".
+- Use the glossary terms: widget, inline block, local asset, picker, `ui` code block.
+- Errors say what failed and what to do. A code such as `ASSET_NOT_FOUND` may follow that sentence, never replace it.
+- Sentence case for labels; uppercase only for small-caps eyebrow labels.
+- Never show internal status names or state enum values to the user.
+
+## Accessibility
+
+- Everything is reachable by keyboard with a visible focus ring: 2px accent, 1–2px offset.
+- Meaning is never carried by colour alone.
+- Icon-only controls have `title` and `aria-label`; targets are at least 24px, and touch layouts enlarge them.
+- Motion is limited to 120–150ms opacity or colour transitions and respects `prefers-reduced-motion`.
+- Layout must not clip when the user increases Obsidian's font size or zooms to 200%.
+
+## Where this lives in code
+
+| Concern | Location | How to apply |
+| --- | --- | --- |
+| Theme tokens | Active Obsidian theme | Reference `var(--...)`; there is no Janus token file |
+| Plugin chrome | `styles.css` | Picker, error box, inline actions and block header |
+| Block header structure and states | `work/block-chrome/sketches/01-header-compact.html` | Reference for spacing and states, not for colours |
+| Widget examples | `examples/vault/_UI/widgets/*/style.css` | Copy the pattern, not the fixed sizes |
+| Widget authoring rules | `examples/vault/_UI/README.md` ("Styling and DOM") | User-facing version of these rules |
+| Shadow DOM boundary | `src/renderer.ts` | CSS is scoped per widget; `:root` does not apply, `html`, `body` and `:host` do |
+
+## Decisions
+
+- Keep Obsidian's `</>` button and reserve a Live Preview safe area: `docs/decisions/2026-11-28-keep-obsidian-edit-button.md`.
+- Borrow Obsidian's theme instead of a Janus palette: `docs/decisions/2026-11-29-borrow-obsidian-theme.md`.
+- Inline blocks may be saved as widgets from a hover action: `docs/decisions/2026-11-28-inline-ui-blocks.md`.
+
+## Not decided yet
+
+- Which secondary actions belong in the block header's more-actions menu (open in `work/block-chrome/plan.md`).
+- Whether full-bleed widgets get a `chrome: none` option, and what the `</>` overlap trade-off is (open in `work/block-chrome/plan.md`).
+- Whether the picker gets a search field once the widget count grows.
+- Whether chart-like widgets may use fixed data-series colours instead of theme colours.

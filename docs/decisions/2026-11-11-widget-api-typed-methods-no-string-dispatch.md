@@ -2,6 +2,7 @@
 title: Widget API calls typed methods; string dispatch removed
 summary: The widget ui object calls typed methods directly, and executeApi is removed; tests use the typed seams
 status: accepted
+review_status: reviewed
 ---
 
 # Widget API calls typed methods; string dispatch removed

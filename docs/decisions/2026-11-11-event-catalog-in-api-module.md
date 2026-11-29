@@ -2,6 +2,7 @@
 title: Widget event catalog lives in the API module
 summary: One event table in api.ts owns names, emitters and payloads; EventName derives from it and types.ts drops the union
 status: accepted
+review_status: reviewed
 ---
 
 # Widget event catalog lives in the API module

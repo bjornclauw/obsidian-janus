@@ -4,10 +4,10 @@ summary: createWidgetApi calls typed methods directly; executeApi and the method
 status: done
 review_status: reviewed
 phase: 01
-type: spec
+type: phase
 ---
 
-# Spec 01 — Collapse the widget API surface
+# Phase 01 — Collapse the widget API surface
 
 ## Problem
 
@@ -63,5 +63,5 @@ Reviewed `d8022bc..HEAD` against the old dispatch. `npm test` (typecheck, build,
 
 ## Out of scope
 
-- Module split of main.ts (spec 02).
+- Module split of main.ts (phase 02).
 - Any change to method behavior, defaults, or new API methods.

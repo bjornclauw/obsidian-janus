@@ -2,7 +2,7 @@
 title: Inline UI blocks render from the note
 summary: A ui block with an @inline first line renders inline HTML/CSS/JS with the widget pipeline, and can be saved as a widget
 status: accepted
-review_status: current
+review_status: reviewed
 last_reviewed: 2026-11-28
 created: 2026-11-28
 ---
