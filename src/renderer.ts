@@ -19,7 +19,9 @@ import {
 } from "./ui-block";
 import type { UiConfigPatch } from "./ui-block";
 import { InlineSaveController } from "./inline-save";
-import { parseInlineHtml, resolveInlineAssets, resolveWidgetAssets } from "./inline";
+import { blockKind, blockLabel, chromeEnabled, createBlockChrome } from "./block-chrome";
+import { addBlockActions } from "./block-actions";
+import { parseInlineHtml, resolveInlineAssets, resolveWidgetAssets, collectAssetPaths } from "./inline";
 import type { ApiContext, EventRegistration, JanusSettings, WidgetConfig } from "./types";
 
 interface WidgetEntry {
@@ -175,8 +177,27 @@ export class WidgetRenderer {
       return;
     }
 
+    const chrome = chromeEnabled(block.config)
+      ? createBlockChrome(el, blockLabel(block), blockKind(block))
+      : null;
+    if (chrome) {
+      addBlockActions(chrome, {
+        app: this.app,
+        el,
+        ctx,
+        source,
+        block,
+        save: this.save,
+        setConfig: patch => this.setBlockConfig(el, ctx, patch)
+      });
+      const chromeChild = new MarkdownRenderChild(el);
+      chromeChild.onunload = () => chrome.root.remove();
+      ctx.addChild(chromeChild);
+    }
+
     if (block.mode === "inline") {
       if (this.getSettings().enableInline === false) {
+        chrome?.setError("Inline blocks are disabled in settings.");
         el.createEl("div", {
           text: "Janus: inline blocks are disabled in settings.",
           cls: "janus-error"
@@ -185,15 +206,17 @@ export class WidgetRenderer {
       }
       try {
         const parsed = parseInlineHtml(block.content);
+        chrome?.setAssets(collectAssetPaths(parsed));
         const resolved = await resolveInlineAssets(
           this.app,
           parsed,
           this.getSettings().allowLocalAssets !== false
         );
-        el.addClass("janus-inline-block");
-        this.mount("inline", block.config, source, resolved.markup, resolved.css, resolved.js, el, ctx, api);
-        this.save.addAction(el, ctx, block.content, block.config);
+        const mountError = this.mount("inline", block.config, source, resolved.markup, resolved.css, resolved.js, el, ctx, api);
+        if (mountError) chrome?.setError(mountError);
+        else chrome?.setStatus("ok");
       } catch (error) {
+        chrome?.setError(errorMessage(error));
         el.createEl("div", {
           text: `Janus – inline: ${errorMessage(error)}`,
           cls: "janus-error"
@@ -213,6 +236,7 @@ export class WidgetRenderer {
       ]);
 
       const parsed = parseInlineHtml(html);
+      chrome?.setAssets(collectAssetPaths(parsed));
       const resolved = await resolveWidgetAssets(
         this.app,
         parsed,
@@ -220,8 +244,11 @@ export class WidgetRenderer {
       );
       const combinedCss = resolved.css ? `${resolved.css}\n${css}` : css;
       const combinedJs = resolved.js ? `${resolved.js}\n;\n${js}` : js;
-      this.mount(widget, config, source, resolved.markup, combinedCss, combinedJs, el, ctx, api);
+      const mountError = this.mount(widget, config, source, resolved.markup, combinedCss, combinedJs, el, ctx, api);
+      if (mountError) chrome?.setError(mountError);
+      else chrome?.setStatus("ok");
     } catch (error) {
+      chrome?.setError(errorMessage(error));
       el.createEl("div", {
         text: `Janus – ${widget}: ${errorMessage(error)}`,
         cls: "janus-error"
@@ -240,7 +267,7 @@ export class WidgetRenderer {
     el: HTMLElement,
     ctx: MarkdownPostProcessorContext,
     api: JanusApi
-  ): void {
+  ): string | null {
     const host = el.createDiv({ cls: label === "inline" ? "janus-widget janus-inline" : "janus-widget" });
     const shadow = host.attachShadow({ mode: "open" });
 
@@ -294,12 +321,14 @@ export class WidgetRenderer {
     try {
       const runner = new Function("ui", "root", "host", "document", "window", js);
       runner(widgetApi, shadow, host, scopedDocument, scopedWindow);
+      return null;
     } catch (error) {
       host.createEl("div", {
         text: `Janus – ${label}: ${errorMessage(error)}`,
         cls: "janus-error"
       });
       console.error("Janus widget error:", label, error);
+      return errorMessage(error);
     }
   }
 

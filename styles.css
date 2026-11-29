@@ -2,10 +2,139 @@
   display: block;
 }
 
-/* Live Preview adds Obsidian's </> edit button at the top-right of the block.
-   Reserve space there without hiding or moving the button. Reading view has no button. */
-.markdown-source-view .janus-widget {
-  padding-top: var(--janus-edit-safe, 28px);
+/* Live Preview header. It sits outside the widget Shadow DOM and reserves the
+   top-right space for Obsidian's </> button, so content never starts beneath it.
+   Reading view and print never create the header. */
+.janus-block-chrome {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  margin: 0 0 4px;
+  padding: 0 var(--janus-edit-safe, 34px) 0 2px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: .72rem;
+  line-height: 1.2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--anim-duration-fast, .1s) ease-in-out;
+  user-select: none;
+}
+.markdown-source-view .janus-block-chrome {
+  display: flex;
+}
+.markdown-source-view .cm-embed-block:hover .janus-block-chrome,
+.janus-block-chrome:focus-within,
+.janus-block-chrome.is-menu-open {
+  opacity: 1;
+}
+@media (hover: none) {
+  .janus-block-chrome {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .janus-block-chrome {
+    transition: none;
+  }
+}
+.janus-block-chrome > * {
+  pointer-events: auto;
+}
+.janus-block-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+.janus-block-chrome[data-state="ok"] .janus-block-dot {
+  background: var(--color-green);
+}
+.janus-block-chrome[data-state="error"] .janus-block-dot {
+  background: var(--color-red);
+}
+.janus-block-kind {
+  flex: 0 0 auto;
+  min-width: 44px;
+  color: var(--text-faint);
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+.janus-block-divider {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 14px;
+  background: var(--background-modifier-border);
+}
+.janus-block-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: .78rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.janus-block-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.janus-block-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 260px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+  font-size: .68rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.janus-block-badge-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+.janus-block-badge-icon svg {
+  width: 12px;
+  height: 12px;
+}
+.janus-block-badge.is-error {
+  background: var(--background-modifier-error);
+  color: var(--text-error);
+}
+.janus-block-spacer {
+  flex: 1 1 auto;
+  min-width: 4px;
+}
+.janus-block-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+.janus-block-actions .clickable-icon {
+  --icon-color: var(--text-muted);
+  --icon-color-hover: var(--text-muted);
+  color: var(--text-muted);
+}
+.janus-block-actions .clickable-icon svg {
+  opacity: 1;
+}
+@media print {
+  .janus-block-chrome {
+    display: none !important;
+  }
+}
+.print .janus-block-chrome {
+  display: none !important;
 }
 .janus-picker {
   display: flex;
@@ -127,51 +256,64 @@
   margin-top: 8px;
 }
 
-.janus-inline-block {
-  position: relative;
-}
-
-.janus-inline-actions {
-  position: absolute;
-  right: var(--size-4-2);
-  bottom: var(--size-4-2);
-  z-index: 1;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity .15s ease-in-out;
-}
-
-.janus-inline-block:hover .janus-inline-actions,
-.janus-inline-actions:focus-within {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-@media (hover: none) {
-  .janus-inline-actions {
-    opacity: 1;
-    pointer-events: auto;
-  }
-}
-
-.janus-inline-save {
-  padding: 2px 8px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s);
-  background: var(--background-secondary);
-  color: var(--text-muted);
-  font-size: var(--font-smaller);
-  box-shadow: var(--shadow-s);
-}
-
-.janus-inline-save:hover {
-  color: var(--text-normal);
-  border-color: var(--interactive-accent);
-}
-
 .janus-modal-message {
   min-height: 1.2em;
   margin-top: 8px;
+  color: var(--text-error);
+  font-size: var(--font-smaller);
+}
+
+.janus-config-intro {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+  font-size: var(--font-smaller);
+}
+.janus-config-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.janus-config-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.janus-config-row input {
+  min-width: 0;
+  font-size: var(--font-ui-small);
+}
+.janus-config-key {
+  flex: 0 0 150px;
+}
+.janus-config-value {
+  flex: 1 1 auto;
+}
+.janus-config-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.janus-config-remove:hover {
+  border-color: var(--background-modifier-border);
+  color: var(--text-error);
+}
+.janus-config-remove svg {
+  width: 14px;
+  height: 14px;
+}
+.janus-config-error {
+  min-height: 1.2em;
+  margin-bottom: 6px;
   color: var(--text-error);
   font-size: var(--font-smaller);
 }

@@ -56,6 +56,7 @@ Rules:
 - `@inline` must be the first line. Without it, the block is treated as a widget name and shows an error; the plugin does not guess from the HTML.
 - Put one HTML document or fragment in the block, with embedded `<style>` and `<script>`. The plugin extracts them and runs the scripts with the same `ui`, `root`, `host`, `document` and `window` parameters.
 - Inline config is optional. Put `@config` on its own line after the code, then `key: value` lines. `ui.context.config` gets those values, and `ui.block.setConfig` can edit them. Without `@config`, an inline block has no config and `ui.block.setConfig` returns `CONFIG_UNSUPPORTED`.
+- The Live Preview header is automatic. Add `chrome: none` to the config when the design must start at the top edge; it has no effect on reading view or PDF, and `chrome` is a reserved key.
 - Vault-local classic assets are allowed: `<script src="_UI/lib/library.js"></script>` and `<link rel="stylesheet" href="_UI/lib/shared.css">`. Put the library in `_UI/lib/`; do not use remote URLs or ES modules. `@config` values are data, not asset declarations.
 - If the code contains triple backticks, use four or more backticks around the `ui` block.
 - Use a widget instead when the UI will be reused, needs configuration, or should appear in the picker.

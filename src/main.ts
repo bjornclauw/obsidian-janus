@@ -2,7 +2,7 @@ import { MarkdownView, Plugin } from "obsidian";
 import { JanusApi, parseMaxWriteBytes, parsePolicy } from "./api";
 import type { StateEntry } from "./api";
 import { assetPath, readLocalAsset } from "./assets";
-import { inlineSaveFiles } from "./inline";
+import { collectAssetPaths, inlineSaveFiles } from "./inline";
 import {
   DEFAULT_SETTINGS,
   extensionOf,
@@ -32,7 +32,9 @@ import {
 } from "./ui-block";
 import { WidgetRenderer } from "./renderer";
 import { InlineSaveController } from "./inline-save";
+import { blockKind, blockLabel, chromeEnabled } from "./block-chrome";
 import { saveInlineWidget, slugifyWidgetId, uniqueWidgetId } from "./save-widget";
+import { diffConfig, hasInlineConfig } from "./config-editor";
 import { JanusSettingTab } from "./settings";
 import type { SettingsHost } from "./settings";
 import type { JanusSettings } from "./types";
@@ -112,6 +114,12 @@ export const _internals = {
   DEFAULT_SETTINGS,
   parseMaxWriteBytes,
   parseUiBlock,
+  blockLabel,
+  blockKind,
+  chromeEnabled,
+  collectAssetPaths,
+  diffConfig,
+  hasInlineConfig,
   saveInlineWidget,
   slugifyWidgetId,
   uniqueWidgetId,

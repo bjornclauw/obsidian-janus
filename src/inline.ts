@@ -145,3 +145,12 @@ export async function resolveWidgetAssets(
     allowLocalAssets
   );
 }
+
+/** Linked local assets only: inline style and script content is not counted. */
+export function collectAssetPaths(parsed: ParsedInlineHtml): string[] {
+  const paths: string[] = [];
+  for (const step of [...parsed.styles, ...parsed.scripts]) {
+    if (step.src && !paths.includes(step.src)) paths.push(step.src);
+  }
+  return paths;
+}

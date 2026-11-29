@@ -121,11 +121,25 @@ ui.onUnload(() => clearTimeout(refreshTimer));
 
 ### Save as widget
 
-An inline block shows a **Save as widget** action at its bottom-right on hover. The command palette has **Janus: save inline block as widget** for the block under the cursor. The modal asks for the widget id, title, description and icon, and can replace the block with the new widget name. If the inline block has an `@config` section, those lines are copied into the replacement widget block. Saving writes `_UI/widgets/<id>/index.html`, `style.css` and `script.js`, so the picker lists it on its next render.
+An inline block shows a save icon in its Live Preview header. The command palette has **Janus: save inline block as widget** for the block under the cursor. The modal asks for the widget id, title, description and icon, and can replace the block with the new widget name. If the inline block has an `@config` section, those lines are copied into the replacement widget block. Saving writes `_UI/widgets/<id>/index.html`, `style.css` and `script.js`, so the picker lists it on its next render.
 
-### Edit button
+### Block header
 
-Obsidian adds its `</>` edit button to rendered code blocks in Live Preview. Janus keeps that button and reserves a small top-right safe area so it does not cover the content. Reading view has no extra gap.
+In Live Preview, each inline block and named widget gets a 30px header above the content. It shows a status dot, a kind label (`widget` or `inline`), a divider, then the widget id or `block`, and a badge when linked local assets are loaded or the block failed. When the header is shown, its right end is reserved for Obsidian's `</>` edit button, so Janus controls and widget content never sit beneath it.
+
+The header actions are:
+
+- **Save as widget** for inline blocks.
+- **Show widget folder** for named widgets; it reveals the widget in the File explorer.
+- **More actions** for every block: **Copy source**; **Copy widget id** for named widgets; **Edit config** for named widgets and inline blocks with an `@config` section.
+
+The whole header, including its identity, fades in with the `</>` button when you hover the block. It stays visible while focused or while the more menu is open, and is always visible on touch.
+
+The config editor changes the block's `key: value` lines and writes them back to the note. Add, change or remove a field, then save. Invalid or duplicate keys are rejected.
+
+The header and its actions are only in Live Preview. Reading view and PDF export show the widget alone.
+
+Add `chrome: none` to a widget block or to an inline block's `@config` section to skip the header and start the widget at the top edge. That is the full-bleed option; the `</>` button may overlap the top-right. Inline blocks without a header keep the save action in the command palette.
 
 ## Local assets
 

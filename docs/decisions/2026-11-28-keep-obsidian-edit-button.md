@@ -1,17 +1,17 @@
 ---
 title: Keep Obsidian's edit-block button
-summary: Do not hide or replace the </> button; reserve a top-right safe area in Live Preview instead
+summary: Do not hide or replace the </> button; the Live Preview header reserves the top-right space instead
 status: accepted
 review_status: reviewed
-last_reviewed: 2026-11-28
 created: 2026-11-28
+last_reviewed: 2026-11-29
 ---
 
 # Keep Obsidian's edit-block button
 
 ## Choice
 
-Janus keeps Obsidian's `</>` edit button on rendered `ui` code blocks. In Live Preview, the rendered content starts below a small reserved top-right safe area so the button does not cover it. The same spacing applies to inline blocks and named widgets. Reading view does not reserve the space.
+Janus keeps Obsidian's `</>` edit button on rendered `ui` code blocks. In Live Preview, Janus renders a 30px block header above the content and leaves the header's right end free for the button, so the button covers neither Janus controls nor widget content. Reading view and print have no header and no reserved space.
 
 Janus does not hide the button, move it, replace it with a right-click-only interaction, or add a class to Obsidian's outer code-block element.
 
@@ -23,9 +23,10 @@ Hiding it would require a CSS `:has()` rule against internal classes or writing 
 
 ## Consequences
 
-- Live Preview content has a small top gap. The value should come from one CSS custom property so a theme can adjust it.
-- Reading view stays flush because it has no edit button.
-- If Obsidian changes the button's position or size, only the spacing value needs adjusting.
-- No internal classes are used for hiding or reparenting; the only coupling is the visible Live Preview view class used to scope the spacing.
+- Live Preview content starts below the header. The header height is fixed; `--janus-edit-safe` controls the reserved right padding.
+- Reading view and print stay flush because they have no header or edit button.
+- If Obsidian changes the button's position or size, adjust the header's right padding; no internal class is involved.
+- `chrome: none` removes the header for full-bleed widgets; the button may then overlap the top-right, which is the accepted trade-off.
+- No internal classes are used for hiding or reparenting; the only coupling is the visible Live Preview view class used to scope the header.
 
 Decided 2026-11-28 for `work/inline-widgets/`.

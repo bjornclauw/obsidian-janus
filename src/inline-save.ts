@@ -11,26 +11,17 @@ import type { WidgetConfig } from "./types";
 export class InlineSaveController {
   constructor(private readonly app: App) {}
 
-  addAction(
-    el: HTMLElement,
+  saveWidget(
     ctx: MarkdownPostProcessorContext,
+    el: HTMLElement,
     content: string,
     config: WidgetConfig
   ): void {
-    const actions = el.createDiv({ cls: "janus-inline-actions" });
-    const button = actions.createEl("button", {
-      text: "Save as widget",
-      cls: "janus-inline-save",
-      attr: { "aria-label": "Save this inline block as a widget" }
-    });
-    button.type = "button";
-    button.addEventListener("click", () => {
-      const info = ctx.getSectionInfo(el);
-      const replace = info
-        ? (id: string) => this.replaceBlockAt(ctx.sourcePath, info.lineStart, id, config)
-        : undefined;
-      void this.open(content, ctx.sourcePath, replace);
-    });
+    const info = ctx.getSectionInfo(el);
+    const replace = info
+      ? (id: string) => this.replaceBlockAt(ctx.sourcePath, info.lineStart, id, config)
+      : undefined;
+    void this.open(content, ctx.sourcePath, replace);
   }
 
   async saveFromCommand(): Promise<void> {

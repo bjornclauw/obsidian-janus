@@ -31,6 +31,7 @@ Built to let local models build custom dashboards and UIs without DataviewJS.
 - Render an inline HTML/CSS/JS block directly from the note with `@inline`; save it as a reusable widget later.
 - Load shared vault-local classic `.js` and `.css` assets for inline blocks and widgets; remote URLs and ES modules stay blocked.
 - An empty `ui` code block shows a picker with the available widgets; clicking fills in the widget name.
+- A Live Preview header on each block shows a kind label (`widget` or `inline`), the id or `block`, local assets and errors, with save, folder, copy and config actions. It never appears in reading view or PDF export.
 - Read: list notes and files, read text/JSON, read frontmatter and filter date ranges.
 - Write: create files, overwrite, append/prepend, create folders, move and delete to the trash.
 - Safe overwrite with `expectedMtime` (optimistic concurrency).
@@ -111,7 +112,7 @@ Assets are vault-relative; `_UI/lib/` is the convention. Remote URLs, ES modules
 
 A rendered block does not re-run when frontmatter is edited in the Properties panel. If an inline block or widget displays frontmatter, subscribe to `ui.events.on("metadata", …)` and `ui.events.on("modify", …)` and re-render on changes to `ui.context.sourcePath`; see `_UI/README.md`.
 
-To keep a one-off block, use the **Save as widget** action at the bottom-right of the block or the command palette. The modal creates `_UI/widgets/<id>/` with the three widget files and can replace the block with the new widget name plus its `@config` lines.
+To keep a one-off block, use the **Save as widget** icon in the block's Live Preview header or the command palette. The modal creates `_UI/widgets/<id>/` with the three widget files and can replace the block with the new widget name plus its `@config` lines.
 
 An empty `ui` code block shows a picker with the widgets from `_UI/widgets`. The picker reads `<title>`, `<meta name="description">` and `<meta name="icon">` from `index.html`; without those tags it falls back to the folder name and the first letter of the title. Click a card to put the widget name into the code block. There is deliberately no live preview.
 

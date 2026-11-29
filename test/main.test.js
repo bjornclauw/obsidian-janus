@@ -101,6 +101,53 @@ test("parseUiBlock reports an invalid widget name instead of sniffing HTML", () 
   });
 });
 
+test("chromeEnabled treats only chrome: none as an opt-out", () => {
+  assert.equal(H.chromeEnabled({}), true);
+  assert.equal(H.chromeEnabled({ chrome: "auto" }), true);
+  assert.equal(H.chromeEnabled({ chrome: "none" }), false);
+  assert.equal(H.chromeEnabled({ chrome: "NONE" }), false);
+  assert.equal(H.chromeEnabled({ chrome: " none " }), false);
+  assert.equal(H.chromeEnabled({ chrome: false }), true);
+});
+
+test("blockLabel names inline blocks and named widgets", () => {
+  assert.equal(H.blockLabel({ mode: "inline" }), "block");
+  assert.equal(H.blockLabel({ mode: "widget", widget: "section-header" }), "section-header");
+});
+
+test("blockKind labels inline blocks and named widgets", () => {
+  assert.equal(H.blockKind({ mode: "inline" }), "inline");
+  assert.equal(H.blockKind({ mode: "widget", widget: "section-header" }), "widget");
+});
+
+test("collectAssetPaths returns linked local assets in order and dedupes", () => {
+  const parsed = {
+    renderMarkup: "",
+    saveMarkup: "",
+    styles: [{ content: "body{}" }, { src: "_UI/lib/a.css" }, { src: "_UI/lib/a.css" }],
+    scripts: [{ src: "_UI/lib/b.js" }, { content: "x" }]
+  };
+  assert.deepEqual(H.collectAssetPaths(parsed), ["_UI/lib/a.css", "_UI/lib/b.js"]);
+  assert.deepEqual(H.collectAssetPaths({ ...parsed, styles: [], scripts: [] }), []);
+  assert.deepEqual(H.collectAssetPaths({ ...parsed, styles: [{ content: "x" }], scripts: [] }), []);
+});
+
+test("hasInlineConfig detects the marker only for inline blocks", () => {
+  assert.equal(H.hasInlineConfig("@inline\n<div></div>\n@config\na: 1"), true);
+  assert.equal(H.hasInlineConfig("@INLINE\n<div></div>\n@CONFIG\na: 1"), true);
+  assert.equal(H.hasInlineConfig("@inline\n<div></div>"), false);
+  assert.equal(H.hasInlineConfig("weather\ncity: Gent"), false);
+});
+
+test("diffConfig returns only changed, added and removed entries", () => {
+  assert.deepEqual(
+    H.diffConfig({ a: 1, b: "x", c: true }, { a: "1", b: "y", d: "z" }),
+    { b: "y", c: null, d: "z" }
+  );
+  assert.deepEqual(H.diffConfig({}, { a: "1" }), { a: "1" });
+  assert.deepEqual(H.diffConfig({ a: "1" }, { a: "1" }), {});
+});
+
 test("insertInlineMarker adds the marker on top and preserves CRLF and indentation", () => {
   assert.equal(
     H.insertInlineMarker("```ui\n<div>x</div>\n```\n", 0),
