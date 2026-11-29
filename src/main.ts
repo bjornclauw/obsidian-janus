@@ -2,32 +2,36 @@ import { MarkdownView, Plugin } from "obsidian";
 import { JanusApi, parseMaxWriteBytes, parsePolicy } from "./api";
 import type { StateEntry } from "./api";
 import { assetPath, readLocalAsset } from "./assets";
+import { inlineSaveFiles } from "./inline";
 import {
   DEFAULT_SETTINGS,
   extensionOf,
-  findInlineBlockAtLine,
-  findUiBlockAtLine,
   hashString,
   humanizeWidgetId,
-  insertInlineMarker,
-  insertWidgetName,
   isInFolders,
   localIsoDate,
-  parseConfig,
   parseDateValue,
   parseExtensionList,
   parseFileNameDate,
   parseFolderList,
-  parseUiBlock,
   readExpectedMtime,
-  replaceUiBlock,
   safePath,
   toPlainFrontmatter,
-  updateUiConfig,
-  utf8Bytes,
-  widgetBlockSource
+  utf8Bytes
 } from "./core";
+import {
+  findInlineBlockAtLine,
+  findUiBlockAtLine,
+  insertInlineMarker,
+  insertWidgetName,
+  parseConfig,
+  parseUiBlock,
+  replaceUiBlock,
+  updateUiConfig,
+  widgetBlockSource
+} from "./ui-block";
 import { WidgetRenderer } from "./renderer";
+import { InlineSaveController } from "./inline-save";
 import { saveInlineWidget, slugifyWidgetId, uniqueWidgetId } from "./save-widget";
 import { JanusSettingTab } from "./settings";
 import type { SettingsHost } from "./settings";
@@ -39,10 +43,12 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
   private readonly stateStore = new Map<string, StateEntry>();
   private api!: JanusApi;
   private renderer!: WidgetRenderer;
+  private save!: InlineSaveController;
 
   async onload(): Promise<void> {
     await this.loadSettings();
-    this.renderer = new WidgetRenderer(this.app, () => this.settings);
+    this.save = new InlineSaveController(this.app);
+    this.renderer = new WidgetRenderer(this.app, () => this.settings, this.save);
     this.addSettingTab(new JanusSettingTab(this.app, this));
 
     this.registerMarkdownCodeBlockProcessor("ui", (source, el, ctx) => {
@@ -59,7 +65,7 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
       id: "save-inline-widget",
       name: "Janus: save inline block as widget",
       callback: () => {
-        void this.renderer.saveInlineFromCommand();
+        void this.save.saveFromCommand();
       }
     });
   }
@@ -82,6 +88,7 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
 
 export const _internals = {
   assetPath,
+  inlineSaveFiles,
   readLocalAsset,
   parseConfig,
   safePath,

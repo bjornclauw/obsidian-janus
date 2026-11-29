@@ -31,8 +31,8 @@ import type {
   WidgetConfig,
   WriteResult
 } from "./types";
-import type { UiConfigPatch } from "./core";
-
+import type { UiConfigPatch } from "./ui-block";
+import type { WidgetApi } from "./widget-api";
 export interface StateEntry {
   value: unknown;
 }
@@ -144,7 +144,7 @@ export class JanusApi {
     activeEvents: Set<EventRegistration>,
     unloadCallbacks: Set<() => void>,
     setConfig?: BlockConfigSetter
-  ): Record<string, unknown> {
+  ): WidgetApi {
     const events = {
       on: (name: string, handler: (payload: Record<string, unknown>) => void): (() => void) => {
         if (!isEventName(name)) throw new Error(`EVENT_INVALID: ${name}`);

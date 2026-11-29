@@ -12,12 +12,24 @@ export interface InlineScriptStep {
 }
 
 export interface ParsedInlineHtml {
-  markup: string;
+  renderMarkup: string;
   saveMarkup: string;
-  css: string;
-  js: string;
   styles: InlineStyleStep[];
   scripts: InlineScriptStep[];
+}
+
+export function inlineSaveFiles(parsed: ParsedInlineHtml): { markup: string; css: string; js: string } {
+  return {
+    markup: parsed.saveMarkup,
+    css: parsed.styles
+      .filter(step => step.content !== undefined)
+      .map(step => step.content)
+      .join("\n"),
+    js: parsed.scripts
+      .filter(step => step.content !== undefined)
+      .map(step => step.content)
+      .join("\n;\n")
+  };
 }
 
 function relTokens(link: Element): string[] {
@@ -74,10 +86,8 @@ export function parseInlineHtml(html: string): ParsedInlineHtml {
   }
 
   return {
-    markup: renderTemplate.body ? renderTemplate.body.innerHTML : "",
+    renderMarkup: renderTemplate.body ? renderTemplate.body.innerHTML : "",
     saveMarkup: saveParts.join("\n"),
-    css: styles.filter(step => step.content !== undefined).map(step => step.content).join("\n"),
-    js: scripts.filter(step => step.content !== undefined).map(step => step.content).join("\n;\n"),
     styles,
     scripts
   };
@@ -119,7 +129,7 @@ export async function resolveInlineAssets(
   parsed: ParsedInlineHtml,
   allowLocalAssets: boolean
 ): Promise<{ markup: string; css: string; js: string }> {
-  return resolveAssetSteps(app, parsed.markup, parsed.styles, parsed.scripts, allowLocalAssets);
+  return resolveAssetSteps(app, parsed.renderMarkup, parsed.styles, parsed.scripts, allowLocalAssets);
 }
 
 export async function resolveWidgetAssets(
@@ -129,7 +139,7 @@ export async function resolveWidgetAssets(
 ): Promise<{ markup: string; css: string; js: string }> {
   return resolveAssetSteps(
     app,
-    parsed.markup,
+    parsed.renderMarkup,
     parsed.styles.filter(step => step.src !== undefined),
     parsed.scripts.filter(step => step.src !== undefined),
     allowLocalAssets

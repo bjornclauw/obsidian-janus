@@ -1,26 +1,24 @@
-import { MarkdownRenderChild, MarkdownView, Notice } from "obsidian";
+import { MarkdownRenderChild } from "obsidian";
 import type { App, MarkdownPostProcessorContext } from "obsidian";
 import type { JanusApi } from "./api";
+import type { WidgetApi } from "./widget-api";
 import {
   ID_RE,
   WIDGET_ROOT,
   errorMessage,
-  findInlineBlockAtLine,
   hashString,
   humanizeWidgetId,
+  isFile,
+  isFolder
+} from "./core";
+import {
   insertInlineMarker,
   insertWidgetName,
-  isFile,
-  isFolder,
   parseUiBlock,
-  replaceUiBlock,
-  updateUiConfig,
-  widgetBlockSource
-} from "./core";
-import type { UiConfigPatch } from "./core";
-import { SaveWidgetModal } from "./save-widget-modal";
-import { saveInlineWidget, slugifyWidgetId, uniqueWidgetId } from "./save-widget";
-import type { InlineWidgetMeta } from "./save-widget";
+  updateUiConfig
+} from "./ui-block";
+import type { UiConfigPatch } from "./ui-block";
+import { InlineSaveController } from "./inline-save";
 import { parseInlineHtml, resolveInlineAssets, resolveWidgetAssets } from "./inline";
 import type { ApiContext, EventRegistration, JanusSettings, WidgetConfig } from "./types";
 
@@ -109,7 +107,7 @@ function createScopedDocument(
 
 function createScopedWindow(
   scopedDocument: Document,
-  api: Record<string, unknown>,
+  api: WidgetApi,
   windowListeners: Set<WindowListenerEntry>
 ): Window {
   return new Proxy(window, {
@@ -156,7 +154,8 @@ function createScopedWindow(
 export class WidgetRenderer {
   constructor(
     private readonly app: App,
-    private readonly getSettings: () => JanusSettings
+    private readonly getSettings: () => JanusSettings,
+    private readonly save: InlineSaveController
   ) {}
 
   async renderWidget(
@@ -193,7 +192,7 @@ export class WidgetRenderer {
         );
         el.addClass("janus-inline-block");
         this.mount("inline", block.config, source, resolved.markup, resolved.css, resolved.js, el, ctx, api);
-        this.addSaveAction(el, ctx, block.content, block.config);
+        this.save.addAction(el, ctx, block.content, block.config);
       } catch (error) {
         el.createEl("div", {
           text: `Janus – inline: ${errorMessage(error)}`,
@@ -373,106 +372,6 @@ export class WidgetRenderer {
       button.disabled = false;
       console.error("Janus inline marker error:", error);
     }
-  }
-
-  private addSaveAction(
-    el: HTMLElement,
-    ctx: MarkdownPostProcessorContext,
-    source: string,
-    config: WidgetConfig
-  ): void {
-    const actions = el.createDiv({ cls: "janus-inline-actions" });
-    const button = actions.createEl("button", {
-      text: "Save as widget",
-      cls: "janus-inline-save",
-      attr: { "aria-label": "Save this inline block as a widget" }
-    });
-    button.type = "button";
-    button.addEventListener("click", () => {
-      const info = ctx.getSectionInfo(el);
-      const replace = info
-        ? (id: string) => this.replaceBlockAt(ctx.sourcePath, info.lineStart, id, config)
-        : undefined;
-      void this.openSaveWidget(source, ctx.sourcePath, replace);
-    });
-  }
-
-  async saveInlineFromCommand(): Promise<void> {
-    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-    const file = view?.file;
-    if (!view || !file) {
-      new Notice("Janus: open a note with an inline block.");
-      return;
-    }
-
-    const found = findInlineBlockAtLine(view.editor.getValue(), view.editor.getCursor().line);
-    if (!found) {
-      new Notice("Janus: place the cursor in an inline ui block.");
-      return;
-    }
-
-    await this.openSaveWidget(
-      found.content,
-      file.path,
-      id => this.replaceBlockAt(file.path, found.lineStart, id, found.config)
-    );
-  }
-
-  private async openSaveWidget(
-    source: string,
-    sourcePath: string,
-    replace?: (id: string) => Promise<void>
-  ): Promise<void> {
-    let files: { markup: string; css: string; js: string };
-    try {
-      const parsed = parseInlineHtml(source);
-      files = { markup: parsed.saveMarkup, css: parsed.css, js: parsed.js };
-    } catch (error) {
-      new Notice(`Janus: ${errorMessage(error)}`);
-      return;
-    }
-
-    new SaveWidgetModal(this.app, {
-      meta: this.saveWidgetDefaults(source, sourcePath),
-      canReplace: replace !== undefined,
-      onSave: async (meta, replaceBlock) => {
-        await saveInlineWidget(this.app, meta, files);
-        if (replaceBlock && replace) await replace(meta.id);
-        new Notice(`Janus: saved widget "${meta.id}".`);
-      }
-    }).open();
-  }
-
-  private saveWidgetDefaults(source: string, sourcePath: string): InlineWidgetMeta {
-    const doc = new DOMParser().parseFromString(source, "text/html");
-    const noteName = sourcePath.split("/").pop()?.replace(/\.md$/i, "") ?? "";
-    const title = doc.title.trim() || noteName || "Inline widget";
-    const description = doc.querySelector('meta[name="description"]')?.getAttribute("content")?.trim() ?? "";
-    const icon = doc.querySelector('meta[name="icon"]')?.getAttribute("content")?.trim() ?? "";
-    return {
-      id: uniqueWidgetId(this.app, slugifyWidgetId(title)),
-      title,
-      description,
-      icon
-    };
-  }
-
-  private async replaceBlockAt(
-    sourcePath: string,
-    lineStart: number,
-    id: string,
-    config: WidgetConfig
-  ): Promise<void> {
-    const file = this.app.vault.getAbstractFileByPath(sourcePath);
-    if (!file || !isFile(file) || file.extension !== "md") {
-      throw new Error(`NOT_FOUND: ${sourcePath}`);
-    }
-    const replacement = widgetBlockSource(id, config);
-    await this.app.vault.process(file, content => {
-      const next = replaceUiBlock(content, lineStart, replacement);
-      if (next === null) throw new Error("BLOCK_NOT_FOUND");
-      return next;
-    });
   }
 
   private async renderWidgetPicker(el: HTMLElement, ctx: MarkdownPostProcessorContext): Promise<void> {

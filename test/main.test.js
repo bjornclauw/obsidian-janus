@@ -148,6 +148,20 @@ test("replaceUiBlock replaces a non-empty block and preserves CRLF and indentati
   );
 });
 
+test("inlineSaveFiles derives inline css/js and keeps saved markup", () => {
+  const files = H.inlineSaveFiles({
+    renderMarkup: "<div>x</div>",
+    saveMarkup: "<script src=\"_UI/lib/x.js\"></script>\n<div>x</div>",
+    styles: [{ content: ".x { color: red; }" }, { src: "_UI/lib/x.css" }],
+    scripts: [{ src: "_UI/lib/x.js" }, { content: "run();" }]
+  });
+  assert.deepEqual(files, {
+    markup: "<script src=\"_UI/lib/x.js\"></script>\n<div>x</div>",
+    css: ".x { color: red; }",
+    js: "run();"
+  });
+});
+
 test("findInlineBlockAtLine returns save content without @config", () => {
   const content = "# Note\n\n```ui\n@inline\n<div>x</div>\n@config\nnumber: 2\ntitle: Root cause\n```\n";
   assert.deepEqual(H.findInlineBlockAtLine(content, 4), {
