@@ -285,6 +285,12 @@
 }
 .janus-config-key {
   flex: 0 0 150px;
+  color: var(--text-normal);
+}
+.janus-config-key.is-locked {
+  color: var(--text-muted);
+  background: var(--background-secondary);
+  cursor: default;
 }
 .janus-config-value {
   flex: 1 1 auto;

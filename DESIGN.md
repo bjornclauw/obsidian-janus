@@ -97,7 +97,7 @@ Use Obsidian's `--size-4-*` variables where one fits. The pixel values above are
 - **Hover affordances**: picker cards and other secondary details may reveal on hover or `:focus-within`, and stay available under `@media (hover: none)`.
 - **Header actions**: `clickable-icon` buttons inside the fading header; the whole header fades in with the block's `</>` on hover, stays visible while focused or while the menu is open, and is always visible on touch. The actions sit before the reserved `</>` area. Use `--text-muted` at full icon opacity so they match the `</>` in light and dark themes.
 - **Menu**: Obsidian's `Menu`, anchored below the more button, with one icon and a verb per item.
-- **Config editor**: a modal with editable key/value rows, add and remove controls, and Save/Cancel. Invalid or duplicate keys show an inline error and keep the modal open.
+- **Config editor**: a modal with editable values, read-only and non-removable existing keys, and an add control. New keys are validated and can be removed before saving; renaming or removing an existing key is done in the block source. When the block has no config lines, the modal says so and notes that widget-owned state is not shown. Invalid or duplicate new keys show an inline error and keep the modal open.
 - **Empty state**: one or two sentences saying what is missing and what to do; the picker empty state points to `_UI/widgets`.
 
 ## Content

@@ -8,11 +8,13 @@
   const configLongitude = toNumber(config.longitude, 3.72);
   const configCity = String(config.city || "Gent");
   const LOCATION_KEY = "janus:weather:location";
+  const hasConfigLocation =
+    Number.isFinite(Number(config.latitude)) && Number.isFinite(Number(config.longitude));
 
-  const savedLocation = readSavedLocation();
-  let latitude = savedLocation ? savedLocation.latitude : configLatitude;
-  let longitude = savedLocation ? savedLocation.longitude : configLongitude;
-  let place = savedLocation ? savedLocation.city : configCity;
+  const legacyLocation = hasConfigLocation ? null : readSavedLocation();
+  let latitude = hasConfigLocation ? configLatitude : legacyLocation ? legacyLocation.latitude : 51.05;
+  let longitude = hasConfigLocation ? configLongitude : legacyLocation ? legacyLocation.longitude : 3.72;
+  let place = hasConfigLocation ? configCity : legacyLocation ? legacyLocation.city : configCity;
   let controller = null;
   let placeController = null;
   let timer = null;
@@ -40,15 +42,40 @@
     }
   }
 
-  function saveLocation(queryName) {
-    try {
-      localStorage.setItem(LOCATION_KEY, JSON.stringify({
-        latitude,
-        longitude,
+  function saveLocation() {
+    setMessage("Saving location…");
+    void ui.block
+      .setConfig({
         city: place,
-        queryName: queryName || ""
-      }));
-    } catch {}
+        latitude,
+        longitude
+      })
+      .then(() => {
+        try {
+          localStorage.removeItem(LOCATION_KEY);
+        } catch {}
+      })
+      .catch(error => {
+        setMessage(`Could not save location: ${error.message}`);
+      });
+  }
+
+  function migrateLocation() {
+    if (!legacyLocation) return;
+    void ui.block
+      .setConfig({
+        city: legacyLocation.city,
+        latitude: legacyLocation.latitude,
+        longitude: legacyLocation.longitude
+      })
+      .then(() => {
+        try {
+          localStorage.removeItem(LOCATION_KEY);
+        } catch {}
+      })
+      .catch(error => {
+        console.warn("Janus weather: could not migrate the saved location to block config.", error);
+      });
   }
 
   function applyLocation(nextLatitude, nextLongitude, nextPlace, queryName) {
@@ -57,7 +84,7 @@
     place = nextPlace;
     $("city").textContent = place;
     $("placeQuery").value = queryName || "";
-    saveLocation(queryName);
+    saveLocation();
   }
 
   function setMessage(text) {
@@ -298,17 +325,22 @@
   }
 
   function clearSavedLocation() {
-    try {
-      localStorage.removeItem(LOCATION_KEY);
-    } catch {}
     placeController?.abort();
-    latitude = configLatitude;
-    longitude = configLongitude;
-    place = configCity;
-    $("city").textContent = place;
-    $("placeQuery").value = "";
-    setMessage("Saved location cleared.");
-    void load(true);
+    setMessage("Resetting location…");
+    void ui.block
+      .setConfig({
+        city: null,
+        latitude: null,
+        longitude: null
+      })
+      .then(() => {
+        try {
+          localStorage.removeItem(LOCATION_KEY);
+        } catch {}
+      })
+      .catch(error => {
+        setMessage(`Could not reset location: ${error.message}`);
+      });
   }
 
   async function locate() {
@@ -360,7 +392,8 @@
     placeController?.abort();
   });
 
-  if (savedLocation && savedLocation.queryName) $("placeQuery").value = savedLocation.queryName;
+  if (legacyLocation && legacyLocation.queryName) $("placeQuery").value = legacyLocation.queryName;
   $("city").textContent = place;
+  migrateLocation();
   void load(false);
 })();

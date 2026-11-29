@@ -119,7 +119,7 @@ An empty `ui` code block shows a picker with the widgets from `_UI/widgets`. The
 The demos:
 
 - `new-note` — creates a note in the target folder with a date and an increasing number.
-- `weather` — live weather via Open-Meteo (`fetch`), optionally with geolocation and cache in `localStorage`.
+- `weather` — live weather via Open-Meteo (`fetch`), optionally with geolocation; the selected location is stored in the block config and the response cache in `localStorage`.
 - `section-header` — editable section heading; click **Edit**, change the number/title/subtitle, and save. The text is written back to the block's `key: value` config.
 
 ````markdown
@@ -131,7 +131,7 @@ city: Gent
 ```
 ````
 
-`weather` accepts `latitude`, `longitude`, `city`, `units` (`metric` or `imperial`) and `refreshMinutes` (5–120). You can also type a city in the search field; that choice is stored globally in `localStorage` and used by new weather widgets. The 📍 button tries browser geolocation and then falls back to IP location via `ipwho.is`; the × clears the saved location and falls back to the code block.
+`weather` accepts `latitude`, `longitude`, `city`, `units` (`metric` or `imperial`) and `refreshMinutes` (5–120). You can also type a city in the search field; that choice is written to the block config and used by that widget. The 📍 button tries browser geolocation and then falls back to IP location via `ipwho.is`; the × removes the location from the block config and falls back to the defaults.
 
 ## API in brief
 

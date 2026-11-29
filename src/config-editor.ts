@@ -47,10 +47,13 @@ export class ConfigEditorModal extends Modal {
   onOpen(): void {
     this.titleEl.setText("Edit block config");
     const { contentEl } = this;
+    const hasConfig = Object.keys(this.options.config).length > 0;
     contentEl.empty();
     contentEl.createEl("p", {
       cls: "janus-config-intro",
-      text: "These key: value lines are passed to the widget. Empty rows are ignored."
+      text: hasConfig
+        ? "Change values here. Existing keys are fixed by the widget; add an optional field or edit the block source to rename or remove a key."
+        : "No config lines on this block. Widget-owned state is not shown here. Add an optional field, or edit the block source."
     });
     this.rowsEl = contentEl.createDiv({ cls: "janus-config-rows" });
     this.errorEl = contentEl.createDiv({
@@ -59,7 +62,7 @@ export class ConfigEditorModal extends Modal {
     });
 
     for (const [key, value] of Object.entries(this.options.config)) {
-      this.addRow(key, String(value), false);
+      this.addRow(key, String(value), false, true);
     }
     if (!this.rows.length) this.addRow("", "", false);
 
@@ -80,14 +83,14 @@ export class ConfigEditorModal extends Modal {
     this.contentEl.empty();
   }
 
-  private addRow(key: string, value: string, focus = true): void {
-    const row = this.createRow(key, value);
+  private addRow(key: string, value: string, focus = true, lockKey = false): void {
+    const row = this.createRow(key, value, lockKey);
     this.rows.push(row);
     this.rowsEl.append(row.el);
     if (focus) row.key.focus();
   }
 
-  private createRow(key: string, value: string): ConfigRow {
+  private createRow(key: string, value: string, lockKey: boolean): ConfigRow {
     const el = document.createElement("div");
     el.className = "janus-config-row";
 
@@ -96,7 +99,9 @@ export class ConfigEditorModal extends Modal {
     keyInput.className = "janus-config-key";
     keyInput.placeholder = "key";
     keyInput.value = key;
-    keyInput.setAttribute("aria-label", "Config key");
+    keyInput.readOnly = lockKey;
+    keyInput.setAttribute("aria-label", lockKey ? "Config key (read-only)" : "Config key");
+    if (lockKey) keyInput.classList.add("is-locked");
 
     const valueInput = document.createElement("input");
     valueInput.type = "text";
@@ -112,12 +117,15 @@ export class ConfigEditorModal extends Modal {
     setIcon(remove, "trash");
 
     const row: ConfigRow = { el, key: keyInput, value: valueInput };
-    remove.addEventListener("click", () => {
-      this.rows = this.rows.filter(item => item !== row);
-      el.remove();
-    });
-
-    el.append(keyInput, valueInput, remove);
+    if (lockKey) {
+      el.append(keyInput, valueInput);
+    } else {
+      remove.addEventListener("click", () => {
+        this.rows = this.rows.filter(item => item !== row);
+        el.remove();
+      });
+      el.append(keyInput, valueInput, remove);
+    }
     return row;
   }
 

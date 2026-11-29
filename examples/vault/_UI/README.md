@@ -14,10 +14,10 @@ The `ui` API is a convenience layer for vault access. It is **not a sandbox**: w
 ## Demo widgets
 
 - `new-note` — creates a note in the target folder with a date and an increasing number.
-- `weather` — fetches Open-Meteo data via `fetch`, optionally uses geolocation (browser or IP), stores a manually chosen city globally in `localStorage` and caches the weather data.
+- `weather` — fetches Open-Meteo data via `fetch`, optionally uses geolocation (browser or IP), writes the chosen city and coordinates to the block config, and caches the weather data. Existing `localStorage` locations are migrated once.
 - `section-header` — editable section heading. Click **Edit** to change the number, title and subtitle; the values are written back to the `ui` block's config lines.
 
-`new-note` shows how to create a complete note with the `ui` API. `weather` shows what direct access makes possible: network requests, geolocation and persistent browser storage.
+`new-note` shows how to create a complete note with the `ui` API. `weather` shows what direct access makes possible: network requests, geolocation, block config for the chosen location and browser storage for the response cache.
 
 ## File structure
 
@@ -135,7 +135,7 @@ The header actions are:
 
 The whole header, including its identity, fades in with the `</>` button when you hover the block. It stays visible while focused or while the more menu is open, and is always visible on touch.
 
-The config editor changes the block's `key: value` lines and writes them back to the note. Add, change or remove a field, then save. Invalid or duplicate keys are rejected.
+The config editor edits values and writes them back to the note. Existing keys are fixed by the widget; change a value or add an optional field. To rename or remove a key, edit the block source. Invalid or duplicate new keys are rejected. If the block has no config lines, the editor says so; widget-owned state is not shown.
 
 The header and its actions are only in Live Preview. Reading view and PDF export show the widget alone.
 
