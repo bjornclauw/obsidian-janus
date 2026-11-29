@@ -1,6 +1,12 @@
 .janus-widget {
   display: block;
 }
+
+/* Live Preview adds Obsidian's </> edit button at the top-right of the block.
+   Reserve space there without hiding or moving the button. Reading view has no button. */
+.markdown-source-view .janus-widget {
+  padding-top: var(--janus-edit-safe, 28px);
+}
 .janus-picker {
   display: flex;
   flex-direction: column;
@@ -115,6 +121,58 @@
   padding: 10px 12px;
   color: var(--text-error);
   background: var(--background-secondary);
+  font-size: var(--font-smaller);
+}
+.janus-error-action {
+  margin-top: 8px;
+}
+
+.janus-inline-block {
+  position: relative;
+}
+
+.janus-inline-actions {
+  position: absolute;
+  right: var(--size-4-2);
+  bottom: var(--size-4-2);
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s ease-in-out;
+}
+
+.janus-inline-block:hover .janus-inline-actions,
+.janus-inline-actions:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .janus-inline-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.janus-inline-save {
+  padding: 2px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: var(--font-smaller);
+  box-shadow: var(--shadow-s);
+}
+
+.janus-inline-save:hover {
+  color: var(--text-normal);
+  border-color: var(--interactive-accent);
+}
+
+.janus-modal-message {
+  min-height: 1.2em;
+  margin-top: 8px;
+  color: var(--text-error);
   font-size: var(--font-smaller);
 }
 

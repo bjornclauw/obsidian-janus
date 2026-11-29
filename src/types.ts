@@ -12,6 +12,8 @@ export interface JanusSettings {
   readExtensions: string;
   maxWriteBytes: number;
   confirmDelete: boolean;
+  enableInline: boolean;
+  allowLocalAssets: boolean;
 }
 
 export interface PlainFrontmatter {

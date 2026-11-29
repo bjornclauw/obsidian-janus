@@ -52,6 +52,156 @@ test("parseConfig reads the widget name and typed options", () => {
   });
 });
 
+test("parseUiBlock classifies picker, widget and marker-only inline blocks", () => {
+  assert.deepEqual(H.parseUiBlock("  \n\t"), { mode: "picker" });
+  assert.deepEqual(H.parseUiBlock("weekview\nheight: 340"), {
+    mode: "widget",
+    widget: "weekview",
+    config: { height: 340 }
+  });
+  assert.deepEqual(H.parseUiBlock("@inline\n<div>Hello</div>"), {
+    mode: "inline",
+    content: "<div>Hello</div>",
+    config: {}
+  });
+  assert.deepEqual(H.parseUiBlock("  @INLINE  \n<script>1</script>"), {
+    mode: "inline",
+    content: "<script>1</script>",
+    config: {}
+  });
+  assert.deepEqual(H.parseUiBlock("@inline"), { mode: "inline", content: "", config: {} });
+  assert.deepEqual(H.parseUiBlock("@inline\n<div>x</div>\n@config\nnumber: 2\ntitle: Root cause"), {
+    mode: "inline",
+    content: "<div>x</div>",
+    config: { number: 2, title: "Root cause" }
+  });
+});
+
+test("parseUiBlock keeps widget blocks even with non-config lines", () => {
+  assert.deepEqual(H.parseUiBlock("weather\ncity: Gent\nthis line is ignored"), {
+    mode: "widget",
+    widget: "weather",
+    config: { city: "Gent" }
+  });
+  assert.deepEqual(H.parseUiBlock("weather\nlabel: <b>Gent</b>"), {
+    mode: "widget",
+    widget: "weather",
+    config: { label: "<b>Gent</b>" }
+  });
+});
+
+test("parseUiBlock reports an invalid widget name instead of sniffing HTML", () => {
+  assert.deepEqual(H.parseUiBlock("<div>Hello</div>"), {
+    mode: "invalid",
+    widget: "<div>Hello</div>"
+  });
+  assert.deepEqual(H.parseUiBlock("Here is the dashboard:\n<div>Hello</div>"), {
+    mode: "invalid",
+    widget: "Here is the dashboard:"
+  });
+});
+
+test("insertInlineMarker adds the marker on top and preserves CRLF and indentation", () => {
+  assert.equal(
+    H.insertInlineMarker("```ui\n<div>x</div>\n```\n", 0),
+    "```ui\n@inline\n<div>x</div>\n```\n"
+  );
+  assert.equal(
+    H.insertInlineMarker("- item\r\n\r\n  ```ui\r\n  <div>x</div>\r\n  ```\r\n", 3),
+    "- item\r\n\r\n  ```ui\r\n  @inline\r\n  <div>x</div>\r\n  ```\r\n"
+  );
+});
+
+test("insertInlineMarker is idempotent and refuses a block without a ui fence", () => {
+  const already = "```ui\n@inline\n<div>x</div>\n```\n";
+  assert.equal(H.insertInlineMarker(already, 0), already);
+  assert.equal(H.insertInlineMarker("# Note\n", 0), null);
+});
+
+test("findUiBlockAtLine returns the source of the surrounding ui block", () => {
+  const content = "# Note\n\n```ui\n@inline\n<div>x</div>\n```\n";
+  assert.deepEqual(H.findUiBlockAtLine(content, 3), {
+    source: "@inline\n<div>x</div>",
+    lineStart: 2
+  });
+  assert.equal(H.findUiBlockAtLine("```js\nx\n```\n", 0), null);
+  const deep = "```ui\n@inline\n<div>\n<span>x</span>\n</div>\n<script>1</script>\n```\n";
+  assert.deepEqual(H.findUiBlockAtLine(deep, 5), {
+    source: "@inline\n<div>\n<span>x</span>\n</div>\n<script>1</script>",
+    lineStart: 0
+  });
+});
+
+test("replaceUiBlock replaces a non-empty block and preserves CRLF and indentation", () => {
+  assert.equal(
+    H.replaceUiBlock("```ui\n@inline\n<div>x</div>\n```\n", 0, "barcode"),
+    "```ui\nbarcode\n```\n"
+  );
+  assert.equal(
+    H.replaceUiBlock("- item\r\n\r\n  ```ui\r\n  @inline\r\n  <div>x</div>\r\n  ```\r\n", 3, "barcode"),
+    "- item\r\n\r\n  ```ui\r\n  barcode\r\n  ```\r\n"
+  );
+  assert.equal(H.replaceUiBlock("# Note\n", 0, "barcode"), null);
+  assert.equal(
+    H.replaceUiBlock("```ui\n@inline\n<div>x</div>\n@config\nnumber: 1\n```\n", 0, "section-header\nnumber: 1\ntitle: Root cause"),
+    "```ui\nsection-header\nnumber: 1\ntitle: Root cause\n```\n"
+  );
+});
+
+test("findInlineBlockAtLine returns save content without @config", () => {
+  const content = "# Note\n\n```ui\n@inline\n<div>x</div>\n@config\nnumber: 2\ntitle: Root cause\n```\n";
+  assert.deepEqual(H.findInlineBlockAtLine(content, 4), {
+    content: "<div>x</div>",
+    config: { number: 2, title: "Root cause" },
+    lineStart: 2
+  });
+  assert.equal(H.findInlineBlockAtLine("```ui\nsection-header\nnumber: 1\n```\n", 1), null);
+});
+
+test("widgetBlockSource keeps the inline config lines for the saved widget", () => {
+  assert.equal(
+    H.widgetBlockSource("section-header", { number: 2, title: "Root cause", subtitle: "Why" }),
+    "section-header\nnumber: 2\ntitle: Root cause\nsubtitle: Why"
+  );
+});
+
+test("updateUiConfig replaces, appends and removes widget config lines", () => {
+  const source = "```ui\nsection-header\nnumber: 1\ntitle: Old\n```\n";
+  assert.equal(
+    H.updateUiConfig(source, 0, { title: "New", subtitle: "More" }),
+    "```ui\nsection-header\nnumber: 1\ntitle: New\nsubtitle: More\n```\n"
+  );
+  assert.equal(
+    H.updateUiConfig(source, 0, { number: null }),
+    "```ui\nsection-header\ntitle: Old\n```\n"
+  );
+});
+
+test("updateUiConfig preserves CRLF and indentation", () => {
+  const source = "- item\r\n\r\n  ```ui\r\n  section-header\r\n  number: 1\r\n  ```\r\n";
+  assert.equal(
+    H.updateUiConfig(source, 2, { title: "Root cause" }),
+    "- item\r\n\r\n  ```ui\r\n  section-header\r\n  number: 1\r\n  title: Root cause\r\n  ```\r\n"
+  );
+});
+
+test("updateUiConfig writes inline config after @config and refuses blocks without it", () => {
+  assert.equal(
+    H.updateUiConfig("```ui\n@inline\n<div>x</div>\n@config\nnumber: 1\n```\n", 0, { title: "Root cause" }),
+    "```ui\n@inline\n<div>x</div>\n@config\nnumber: 1\ntitle: Root cause\n```\n"
+  );
+  assert.throws(
+    () => H.updateUiConfig("```ui\n@inline\n<div>x</div>\n```\n", 0, { title: "X" }),
+    /CONFIG_UNSUPPORTED/
+  );
+  assert.equal(H.updateUiConfig("# Note\n", 0, { title: "X" }), null);
+});
+
+test("inline blocks are enabled by default", () => {
+  assert.equal(H.DEFAULT_SETTINGS.enableInline, true);
+  assert.equal(H.DEFAULT_SETTINGS.allowLocalAssets, true);
+});
+
 test("safePath normalizes safe paths", () => {
   assert.equal(H.safePath("/journal/11-11-2026.md"), "journal/11-11-2026.md");
   assert.equal(H.safePath("journal\\2026\\x.md"), "journal/2026/x.md");

@@ -147,8 +147,84 @@ function makePlugin(policy = {}) {
     sourcePath: "note.md",
     instanceKey: "note.md::abc"
   };
-  return { api, vault, context };
+  return { app, api, vault, context };
 }
+
+test("slugifyWidgetId produces a valid id", () => {
+  assert.equal(H.slugifyWidgetId("Monthly Sales!"), "monthly-sales");
+  assert.equal(H.slugifyWidgetId("  "), "inline");
+});
+
+test("uniqueWidgetId appends a number when the folder exists", async () => {
+  const { app, vault } = makePlugin();
+  assert.equal(H.uniqueWidgetId(app, "sales"), "sales");
+  await vault.createFolder("_UI/widgets/sales");
+  assert.equal(H.uniqueWidgetId(app, "sales"), "sales-2");
+});
+
+test("saveInlineWidget writes index, style and script files", async () => {
+  const { app, vault } = makePlugin();
+  const result = await H.saveInlineWidget(app, {
+    id: "barcode",
+    title: "Barcode",
+    description: "Shows a barcode",
+    icon: "||"
+  }, {
+    markup: "<div id=\"barcode\"></div>",
+    css: "#barcode { height: 80px; }",
+    js: "JsBarcode(\"#barcode\", \"123\");"
+  });
+
+  assert.equal(result.id, "barcode");
+  assert.equal(result.path, "_UI/widgets/barcode");
+  const index = await vault.cachedRead(vault.getAbstractFileByPath("_UI/widgets/barcode/index.html"));
+  const css = await vault.cachedRead(vault.getAbstractFileByPath("_UI/widgets/barcode/style.css"));
+  const js = await vault.cachedRead(vault.getAbstractFileByPath("_UI/widgets/barcode/script.js"));
+  assert.match(index, /<title>Barcode<\/title>/);
+  assert.match(index, /<meta name="description" content="Shows a barcode">/);
+  assert.match(index, /<div id="barcode"><\/div>/);
+  assert.equal(css, "#barcode { height: 80px; }");
+  assert.equal(js, "JsBarcode(\"#barcode\", \"123\");");
+});
+
+test("saveInlineWidget refuses invalid or existing ids", async () => {
+  const { app, vault } = makePlugin();
+  await assert.rejects(
+    H.saveInlineWidget(app, { id: "Bad ID", title: "Bad" }, { markup: "", css: "", js: "" }),
+    /WIDGET_ID_INVALID/
+  );
+  await vault.createFolder("_UI/widgets/taken");
+  await assert.rejects(
+    H.saveInlineWidget(app, { id: "taken", title: "Taken" }, { markup: "", css: "", js: "" }),
+    /WIDGET_EXISTS/
+  );
+});
+
+test("assetPath accepts local classic assets and rejects unsafe paths", () => {
+  assert.equal(H.assetPath("_UI/lib/JsBarcode.all.js", "script"), "_UI/lib/JsBarcode.all.js");
+  assert.equal(H.assetPath("styles\\theme.CSS", "style"), "styles/theme.CSS");
+  assert.throws(() => H.assetPath("https://cdn.example/x.js", "script"), /ASSET_REMOTE_UNSUPPORTED/);
+  assert.throws(() => H.assetPath("/_UI/lib/x.js", "script"), /ASSET_PATH_INVALID/);
+  assert.throws(() => H.assetPath("\\\\_UI\\\\lib\\\\x.js", "script"), /ASSET_PATH_INVALID/);
+  assert.throws(() => H.assetPath("_UI/lib/x.css", "script"), /ASSET_EXTENSION_INVALID/);
+  assert.throws(() => H.assetPath(".hidden/x.js", "script"), /PATH_HIDDEN/);
+  assert.throws(() => H.assetPath("../x.js", "script"), /PATH_ESCAPE/);
+});
+
+test("readLocalAsset reads a vault file and reports missing ones", async () => {
+  const { app, vault } = makePlugin();
+  await vault.create("_UI/lib/barcode.js", "window.Barcode = {};\n");
+  const asset = await H.readLocalAsset(app, "_UI/lib/barcode.js", "script");
+  assert.deepEqual(asset, {
+    path: "_UI/lib/barcode.js",
+    kind: "script",
+    content: "window.Barcode = {};\n"
+  });
+  await assert.rejects(
+    H.readLocalAsset(app, "_UI/lib/missing.js", "script"),
+    /ASSET_NOT_FOUND/
+  );
+});
 
 test("vault create/read/append/prepend/write round-trip", async () => {
   const { api } = makePlugin();
@@ -240,12 +316,39 @@ test("the widget api object exposes the typed calls widgets use", async () => {
   assert.equal(typeof widgetApi.dates.today, "function");
   assert.equal(typeof widgetApi.ui.notify, "function");
   assert.equal(typeof widgetApi.ui.confirm, "function");
+  assert.equal(typeof widgetApi.block.setConfig, "function");
 
   const created = await widgetApi.vault.create("journal/a.md", "hello");
   assert.equal(created.created, true);
   assert.equal(await widgetApi.vault.read("journal/a.md"), "hello");
   assert.equal(await widgetApi.ui.notify("hello"), true);
   assert.equal(await widgetApi.dates.today(), H.localIsoDate());
+});
+
+test("widget block.setConfig passes a validated patch to the renderer", async () => {
+  const { api, context } = makePlugin();
+  let received;
+  const widgetApi = api.createWidgetApi(
+    "section-header",
+    {},
+    context,
+    new Set(),
+    new Set(),
+    async patch => {
+      received = patch;
+      return true;
+    }
+  );
+
+  assert.equal(await widgetApi.block.setConfig({ title: "Root cause", number: 2, remove: null }), true);
+  assert.deepEqual(received, { title: "Root cause", number: 2, remove: null });
+  await assert.rejects(widgetApi.block.setConfig({ bad: { nested: true } }), /ARGS_INVALID/);
+});
+
+test("widget block.setConfig is unavailable without a block editor", async () => {
+  const { api, context } = makePlugin();
+  const widgetApi = api.createWidgetApi("section-header", {}, context, new Set(), new Set());
+  await assert.rejects(widgetApi.block.setConfig({ title: "X" }), /BLOCK_EDIT_UNAVAILABLE/);
 });
 
 test("widget events subscribe by name and unsubscribe", async () => {

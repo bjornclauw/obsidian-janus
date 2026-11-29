@@ -2,7 +2,7 @@
 title: Structure refactor
 summary: Split main.ts into focused modules and collapse the three-place API surface
 status: done
-review_status: current
+review_status: reviewed
 ---
 
 # Structure refactor
@@ -69,3 +69,4 @@ Reduce `src/main.ts` (1075 lines, five responsibilities) to thin plugin wiring b
 - 2026-11-28 Phase gates passed with `review-code-changes`; both specs are `done`/`current` with `Result: passed 2026-11-28`. `npm test` (typecheck, build, 38/38 tests) passes on `d8022bc..HEAD`.
 - 2026-11-28 Test seam decision: `test/main.test.js` calling internal typed methods (`assertWritePolicy`, `assertSize`, the state methods) is accepted. It follows `docs/decisions/2026-11-11-widget-api-typed-methods-no-string-dispatch.md`; `createWidgetApi` is the only public surface, and making these helpers public would widen the class for tests only.
 - 2026-11-28 Renderer smoke test: the renderer has no automated coverage, but its code is a verbatim move from `main.ts`. One manual Obsidian check (render, picker, unload, delete confirmation) is recommended before the 1.0 release; it is release QA, not a gate for this refactor.
+- [x] 2026-11-28 this plan is done, but is stuck in open — done: linked each spec to its task with `phase: 01`/`phase: 02` and added the matching `phase` field to the tasks; the dashboard now counts 2/2 phases and 2/2 tasks and marks the plan complete.

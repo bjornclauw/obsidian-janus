@@ -31,10 +31,13 @@ import type {
   WidgetConfig,
   WriteResult
 } from "./types";
+import type { UiConfigPatch } from "./core";
 
 export interface StateEntry {
   value: unknown;
 }
+
+export type BlockConfigSetter = (patch: UiConfigPatch) => Promise<boolean>;
 
 type EventPayload = Record<string, unknown>;
 
@@ -139,7 +142,8 @@ export class JanusApi {
     config: WidgetConfig,
     context: ApiContext,
     activeEvents: Set<EventRegistration>,
-    unloadCallbacks: Set<() => void>
+    unloadCallbacks: Set<() => void>,
+    setConfig?: BlockConfigSetter
   ): Record<string, unknown> {
     const events = {
       on: (name: string, handler: (payload: Record<string, unknown>) => void): (() => void) => {
@@ -171,6 +175,32 @@ export class JanusApi {
         return () => {
           unloadCallbacks.delete(callback);
         };
+      },
+      block: {
+        setConfig: async (patch: unknown): Promise<boolean> => {
+          if (!setConfig) throw new Error("BLOCK_EDIT_UNAVAILABLE: this block cannot be edited.");
+          if (!isRecord(patch)) throw new Error("ARGS_INVALID: block config must be an object.");
+          const keys = Object.keys(patch);
+          if (keys.length > 20) throw new Error("ARGS_INVALID: too many config fields.");
+          if (!keys.length) return true;
+
+          const clean: UiConfigPatch = {};
+          for (const key of keys) {
+            if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key)) {
+              throw new Error(`ARGS_INVALID: invalid config key: ${key}`);
+            }
+            const value = patch[key];
+            if (value === null) {
+              clean[key] = null;
+              continue;
+            }
+            if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
+              throw new Error(`ARGS_INVALID: config value for ${key} must be text, a number, a boolean or null.`);
+            }
+            clean[key] = value;
+          }
+          return setConfig(clean);
+        }
       },
       vault: {
         listNotes: (folder?: unknown, options?: unknown) => this.listNotes(folder ?? "", options ?? {}),

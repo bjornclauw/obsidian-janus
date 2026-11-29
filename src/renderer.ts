@@ -1,18 +1,28 @@
-import { MarkdownRenderChild } from "obsidian";
+import { MarkdownRenderChild, MarkdownView, Notice } from "obsidian";
 import type { App, MarkdownPostProcessorContext } from "obsidian";
 import type { JanusApi } from "./api";
 import {
   ID_RE,
   WIDGET_ROOT,
   errorMessage,
+  findInlineBlockAtLine,
   hashString,
   humanizeWidgetId,
+  insertInlineMarker,
   insertWidgetName,
   isFile,
   isFolder,
-  parseConfig
+  parseUiBlock,
+  replaceUiBlock,
+  updateUiConfig,
+  widgetBlockSource
 } from "./core";
-import type { ApiContext, EventRegistration } from "./types";
+import type { UiConfigPatch } from "./core";
+import { SaveWidgetModal } from "./save-widget-modal";
+import { saveInlineWidget, slugifyWidgetId, uniqueWidgetId } from "./save-widget";
+import type { InlineWidgetMeta } from "./save-widget";
+import { parseInlineHtml, resolveInlineAssets, resolveWidgetAssets } from "./inline";
+import type { ApiContext, EventRegistration, JanusSettings, WidgetConfig } from "./types";
 
 interface WidgetEntry {
   id: string;
@@ -33,6 +43,10 @@ function fireWhenReady(target: EventTarget, listener: EventListenerOrEventListen
     if (typeof listener === "function") listener.call(target, event);
     else listener.handleEvent(event);
   });
+}
+
+function truncate(value: string, max: number): string {
+  return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
 }
 
 function createScopedDocument(
@@ -140,7 +154,10 @@ function createScopedWindow(
 }
 
 export class WidgetRenderer {
-  constructor(private readonly app: App) {}
+  constructor(
+    private readonly app: App,
+    private readonly getSettings: () => JanusSettings
+  ) {}
 
   async renderWidget(
     source: string,
@@ -148,17 +165,46 @@ export class WidgetRenderer {
     ctx: MarkdownPostProcessorContext,
     api: JanusApi
   ): Promise<void> {
-    if (!source.trim()) {
+    const block = parseUiBlock(source);
+    if (block.mode === "picker") {
       await this.renderWidgetPicker(el, ctx);
       return;
     }
 
-    const { widget, config } = parseConfig(source);
-    if (!ID_RE.test(widget)) {
-      el.createEl("div", { text: "Janus: invalid widget name.", cls: "janus-error" });
+    if (block.mode === "invalid") {
+      this.renderInvalidWidget(el, ctx, block.widget);
       return;
     }
 
+    if (block.mode === "inline") {
+      if (this.getSettings().enableInline === false) {
+        el.createEl("div", {
+          text: "Janus: inline blocks are disabled in settings.",
+          cls: "janus-error"
+        });
+        return;
+      }
+      try {
+        const parsed = parseInlineHtml(block.content);
+        const resolved = await resolveInlineAssets(
+          this.app,
+          parsed,
+          this.getSettings().allowLocalAssets !== false
+        );
+        el.addClass("janus-inline-block");
+        this.mount("inline", block.config, source, resolved.markup, resolved.css, resolved.js, el, ctx, api);
+        this.addSaveAction(el, ctx, block.content, block.config);
+      } catch (error) {
+        el.createEl("div", {
+          text: `Janus – inline: ${errorMessage(error)}`,
+          cls: "janus-error"
+        });
+        console.error("Janus inline error:", error);
+      }
+      return;
+    }
+
+    const { widget, config } = block;
     const base = `${WIDGET_ROOT}/${widget}`;
     try {
       const [html, css, js] = await Promise.all([
@@ -167,63 +213,15 @@ export class WidgetRenderer {
         this.readWidgetFile(`${base}/script.js`)
       ]);
 
-      const template = new DOMParser().parseFromString(html, "text/html");
-      template.querySelectorAll("script").forEach(script => script.remove());
-      const bodyContent = template.body ? template.body.innerHTML : "";
-
-      const host = el.createDiv({ cls: "janus-widget" });
-      const shadow = host.attachShadow({ mode: "open" });
-
-      const styleEl = document.createElement("style");
-      styleEl.textContent = ":host{display:block}\nhtml,body{display:block;margin:0;padding:0;}\n" + css;
-      shadow.append(styleEl);
-
-      const htmlEl = document.createElement("html");
-      const headEl = document.createElement("head");
-      const bodyEl = document.createElement("body");
-      bodyEl.className = document.body.className;
-      htmlEl.append(headEl, bodyEl);
-      bodyEl.innerHTML = bodyContent;
-      shadow.append(htmlEl);
-
-      const instanceKey = `${ctx.sourcePath}::${hashString(source)}`;
-      const apiContext: ApiContext = { sourcePath: ctx.sourcePath, instanceKey };
-      const activeEvents = new Set<EventRegistration>();
-      const windowListeners = new Set<WindowListenerEntry>();
-      const unloadCallbacks = new Set<() => void>();
-
-      const widgetApi = api.createWidgetApi(widget, config, apiContext, activeEvents, unloadCallbacks);
-      const scopedDocument = createScopedDocument(shadow, htmlEl, headEl, bodyEl);
-      const scopedWindow = createScopedWindow(scopedDocument, widgetApi, windowListeners);
-
-      const child = new MarkdownRenderChild(el);
-      child.onunload = () => {
-        for (const callback of unloadCallbacks) {
-          try {
-            callback();
-          } catch (error) {
-            console.error("Janus unload handler error:", error);
-          }
-        }
-        unloadCallbacks.clear();
-        for (const entry of activeEvents) entry.emitter.offref(entry.ref);
-        activeEvents.clear();
-        for (const item of windowListeners) window.removeEventListener(item.type, item.listener, item.options);
-        windowListeners.clear();
-        host.remove();
-      };
-      ctx.addChild(child);
-
-      try {
-        const runner = new Function("ui", "root", "host", "document", "window", js);
-        runner(widgetApi, shadow, host, scopedDocument, scopedWindow);
-      } catch (error) {
-        host.createEl("div", {
-          text: `Janus – ${widget}: ${errorMessage(error)}`,
-          cls: "janus-error"
-        });
-        console.error("Janus widget error:", widget, error);
-      }
+      const parsed = parseInlineHtml(html);
+      const resolved = await resolveWidgetAssets(
+        this.app,
+        parsed,
+        this.getSettings().allowLocalAssets !== false
+      );
+      const combinedCss = resolved.css ? `${resolved.css}\n${css}` : css;
+      const combinedJs = resolved.js ? `${resolved.js}\n;\n${js}` : js;
+      this.mount(widget, config, source, resolved.markup, combinedCss, combinedJs, el, ctx, api);
     } catch (error) {
       el.createEl("div", {
         text: `Janus – ${widget}: ${errorMessage(error)}`,
@@ -231,6 +229,250 @@ export class WidgetRenderer {
       });
       console.error("Janus widget error:", widget, error);
     }
+  }
+
+  private mount(
+    label: string,
+    config: WidgetConfig,
+    source: string,
+    markup: string,
+    css: string,
+    js: string,
+    el: HTMLElement,
+    ctx: MarkdownPostProcessorContext,
+    api: JanusApi
+  ): void {
+    const host = el.createDiv({ cls: label === "inline" ? "janus-widget janus-inline" : "janus-widget" });
+    const shadow = host.attachShadow({ mode: "open" });
+
+    const styleEl = document.createElement("style");
+    styleEl.textContent = ":host{display:block}\nhtml,body{display:block;margin:0;padding:0;}\n" + css;
+    shadow.append(styleEl);
+
+    const htmlEl = document.createElement("html");
+    const headEl = document.createElement("head");
+    const bodyEl = document.createElement("body");
+    bodyEl.className = document.body.className;
+    htmlEl.append(headEl, bodyEl);
+    bodyEl.innerHTML = markup;
+    shadow.append(htmlEl);
+
+    const instanceKey = `${ctx.sourcePath}::${hashString(source)}`;
+    const apiContext: ApiContext = { sourcePath: ctx.sourcePath, instanceKey };
+    const activeEvents = new Set<EventRegistration>();
+    const windowListeners = new Set<WindowListenerEntry>();
+    const unloadCallbacks = new Set<() => void>();
+
+    const widgetApi = api.createWidgetApi(
+      label,
+      config,
+      apiContext,
+      activeEvents,
+      unloadCallbacks,
+      patch => this.setBlockConfig(el, ctx, patch)
+    );
+    const scopedDocument = createScopedDocument(shadow, htmlEl, headEl, bodyEl);
+    const scopedWindow = createScopedWindow(scopedDocument, widgetApi, windowListeners);
+
+    const child = new MarkdownRenderChild(el);
+    child.onunload = () => {
+      for (const callback of unloadCallbacks) {
+        try {
+          callback();
+        } catch (error) {
+          console.error("Janus unload handler error:", error);
+        }
+      }
+      unloadCallbacks.clear();
+      for (const entry of activeEvents) entry.emitter.offref(entry.ref);
+      activeEvents.clear();
+      for (const item of windowListeners) window.removeEventListener(item.type, item.listener, item.options);
+      windowListeners.clear();
+      host.remove();
+    };
+    ctx.addChild(child);
+
+    try {
+      const runner = new Function("ui", "root", "host", "document", "window", js);
+      runner(widgetApi, shadow, host, scopedDocument, scopedWindow);
+    } catch (error) {
+      host.createEl("div", {
+        text: `Janus – ${label}: ${errorMessage(error)}`,
+        cls: "janus-error"
+      });
+      console.error("Janus widget error:", label, error);
+    }
+  }
+
+  private async setBlockConfig(
+    el: HTMLElement,
+    ctx: MarkdownPostProcessorContext,
+    patch: UiConfigPatch
+  ): Promise<boolean> {
+    const info = ctx.getSectionInfo(el);
+    if (!info) throw new Error("BLOCK_NOT_FOUND: could not locate the code block.");
+
+    const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
+    if (!file || !isFile(file) || file.extension !== "md") {
+      throw new Error(`NOT_FOUND: ${ctx.sourcePath}`);
+    }
+
+    let changed = false;
+    await this.app.vault.process(file, content => {
+      const next = updateUiConfig(content, info.lineStart, patch);
+      if (next === null) throw new Error("BLOCK_NOT_FOUND: could not locate the code block.");
+      changed = next !== content;
+      return next;
+    });
+    return changed;
+  }
+
+  private renderInvalidWidget(el: HTMLElement, ctx: MarkdownPostProcessorContext, name: string): void {
+    const card = el.createDiv({ cls: "janus-error" });
+    const shown = name.trim() ? `“${truncate(name.trim(), 80)}” is not a widget name.` : "This block has no widget name.";
+    card.createDiv({ text: `Janus: ${shown}` });
+    card.createDiv({ text: "Add @inline as the first line to render HTML, CSS or JavaScript here." });
+    const button = card.createEl("button", { text: "Add @inline", cls: "janus-error-action" });
+    button.type = "button";
+    button.addEventListener("click", () => {
+      void this.addInlineMarker(el, ctx, button);
+    });
+  }
+
+  private async addInlineMarker(
+    el: HTMLElement,
+    ctx: MarkdownPostProcessorContext,
+    button: HTMLButtonElement
+  ): Promise<void> {
+    const info = ctx.getSectionInfo(el);
+    if (!info) {
+      button.textContent = "Add @inline manually";
+      button.disabled = true;
+      return;
+    }
+
+    const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
+    if (!file || !isFile(file) || file.extension !== "md") {
+      button.textContent = "Could not find the note";
+      button.disabled = true;
+      return;
+    }
+
+    button.disabled = true;
+    try {
+      await this.app.vault.process(file, content => {
+        const next = insertInlineMarker(content, info.lineStart);
+        if (next === null) throw new Error("BLOCK_NOT_FOUND");
+        return next;
+      });
+      button.textContent = "Added";
+    } catch (error) {
+      button.textContent = errorMessage(error) === "BLOCK_NOT_FOUND"
+        ? "Could not update the block"
+        : "Failed; add @inline manually";
+      button.disabled = false;
+      console.error("Janus inline marker error:", error);
+    }
+  }
+
+  private addSaveAction(
+    el: HTMLElement,
+    ctx: MarkdownPostProcessorContext,
+    source: string,
+    config: WidgetConfig
+  ): void {
+    const actions = el.createDiv({ cls: "janus-inline-actions" });
+    const button = actions.createEl("button", {
+      text: "Save as widget",
+      cls: "janus-inline-save",
+      attr: { "aria-label": "Save this inline block as a widget" }
+    });
+    button.type = "button";
+    button.addEventListener("click", () => {
+      const info = ctx.getSectionInfo(el);
+      const replace = info
+        ? (id: string) => this.replaceBlockAt(ctx.sourcePath, info.lineStart, id, config)
+        : undefined;
+      void this.openSaveWidget(source, ctx.sourcePath, replace);
+    });
+  }
+
+  async saveInlineFromCommand(): Promise<void> {
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    const file = view?.file;
+    if (!view || !file) {
+      new Notice("Janus: open a note with an inline block.");
+      return;
+    }
+
+    const found = findInlineBlockAtLine(view.editor.getValue(), view.editor.getCursor().line);
+    if (!found) {
+      new Notice("Janus: place the cursor in an inline ui block.");
+      return;
+    }
+
+    await this.openSaveWidget(
+      found.content,
+      file.path,
+      id => this.replaceBlockAt(file.path, found.lineStart, id, found.config)
+    );
+  }
+
+  private async openSaveWidget(
+    source: string,
+    sourcePath: string,
+    replace?: (id: string) => Promise<void>
+  ): Promise<void> {
+    let files: { markup: string; css: string; js: string };
+    try {
+      const parsed = parseInlineHtml(source);
+      files = { markup: parsed.saveMarkup, css: parsed.css, js: parsed.js };
+    } catch (error) {
+      new Notice(`Janus: ${errorMessage(error)}`);
+      return;
+    }
+
+    new SaveWidgetModal(this.app, {
+      meta: this.saveWidgetDefaults(source, sourcePath),
+      canReplace: replace !== undefined,
+      onSave: async (meta, replaceBlock) => {
+        await saveInlineWidget(this.app, meta, files);
+        if (replaceBlock && replace) await replace(meta.id);
+        new Notice(`Janus: saved widget "${meta.id}".`);
+      }
+    }).open();
+  }
+
+  private saveWidgetDefaults(source: string, sourcePath: string): InlineWidgetMeta {
+    const doc = new DOMParser().parseFromString(source, "text/html");
+    const noteName = sourcePath.split("/").pop()?.replace(/\.md$/i, "") ?? "";
+    const title = doc.title.trim() || noteName || "Inline widget";
+    const description = doc.querySelector('meta[name="description"]')?.getAttribute("content")?.trim() ?? "";
+    const icon = doc.querySelector('meta[name="icon"]')?.getAttribute("content")?.trim() ?? "";
+    return {
+      id: uniqueWidgetId(this.app, slugifyWidgetId(title)),
+      title,
+      description,
+      icon
+    };
+  }
+
+  private async replaceBlockAt(
+    sourcePath: string,
+    lineStart: number,
+    id: string,
+    config: WidgetConfig
+  ): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(sourcePath);
+    if (!file || !isFile(file) || file.extension !== "md") {
+      throw new Error(`NOT_FOUND: ${sourcePath}`);
+    }
+    const replacement = widgetBlockSource(id, config);
+    await this.app.vault.process(file, content => {
+      const next = replaceUiBlock(content, lineStart, replacement);
+      if (next === null) throw new Error("BLOCK_NOT_FOUND");
+      return next;
+    });
   }
 
   private async renderWidgetPicker(el: HTMLElement, ctx: MarkdownPostProcessorContext): Promise<void> {

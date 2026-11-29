@@ -72,7 +72,7 @@ export class JanusSettingTab extends PluginSettingTab {
     containerEl.empty();
 
     containerEl.createEl("p", {
-      text: "Widgets run with full Obsidian privileges, like DataviewJS. These settings restrict only actions made through the ui API."
+      text: "Widgets and inline blocks run with full Obsidian privileges, like DataviewJS. These settings restrict only actions made through the ui API."
     });
 
     new Setting(containerEl).setName("Write access").setHeading();
@@ -154,13 +154,37 @@ export class JanusSettingTab extends PluginSettingTab {
     const readHintEl = hintLine(containerEl);
     applyHint(readHintEl, extensionHint(this.host.settings.readExtensions, DEFAULT_READ_EXTENSIONS));
 
+    new Setting(containerEl).setName("Inline blocks").setHeading();
+
+    new Setting(containerEl)
+      .setName("Enable inline blocks")
+      .setDesc("Render ui blocks that start with @inline. When off, no inline HTML, CSS or JavaScript runs; named widgets are unaffected.")
+      .addToggle(toggle => toggle
+        .setValue(this.host.settings.enableInline !== false)
+        .onChange(async value => {
+          this.host.settings.enableInline = value;
+          await this.host.saveSettings();
+        }));
+
+    new Setting(containerEl).setName("Local assets").setHeading();
+
+    new Setting(containerEl)
+      .setName("Allow local assets")
+      .setDesc("Let inline blocks and widgets load classic .js and .css files from the vault. Remote URLs and modules stay blocked.")
+      .addToggle(toggle => toggle
+        .setValue(this.host.settings.allowLocalAssets !== false)
+        .onChange(async value => {
+          this.host.settings.allowLocalAssets = value;
+          await this.host.saveSettings();
+        }));
+
     new Setting(containerEl).setName("Safety").setHeading();
 
     containerEl.createEl("p", {
-      text: "Not a sandbox. Widget code can use app, require, the network and your filesystem directly; the settings above only guard the ui API. Only run widgets you wrote or fully reviewed."
+      text: "Not a sandbox. Widget and inline code can use app, require, the network and your filesystem directly; the settings above only guard the ui API. Only run code you wrote or fully reviewed."
     });
     containerEl.createEl("p", {
-      text: "Widgets live in _UI/widgets/<id>/ and need index.html, style.css and script.js. See _UI/README.md for the API reference."
+      text: "Widgets live in _UI/widgets/<id>/ and need index.html, style.css and script.js. Inline blocks live in the note and start with @inline. See _UI/README.md for the API reference."
     });
 
     new Setting(containerEl)

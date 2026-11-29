@@ -15,6 +15,7 @@ The `ui` API is a convenience layer for vault access. It is **not a sandbox**: w
 
 - `new-note` — creates a note in the target folder with a date and an increasing number.
 - `weather` — fetches Open-Meteo data via `fetch`, optionally uses geolocation (browser or IP), stores a manually chosen city globally in `localStorage` and caches the weather data.
+- `section-header` — editable section heading. Click **Edit** to change the number, title and subtitle; the values are written back to the `ui` block's config lines.
 
 `new-note` shows how to create a complete note with the `ui` API. `weather` shows what direct access makes possible: network requests, geolocation and persistent browser storage.
 
@@ -57,6 +58,116 @@ folder: Notes/Projects
 ````
 
 The values `true`/`false` become booleans, numbers become numbers, the rest stays text. The configuration is available as `ui.context.config`. A `height` is not needed; the widget grows with the note.
+
+## Inline blocks
+
+Put `@inline` on the first line to render HTML, CSS and JavaScript directly from the note:
+
+````markdown
+```ui
+@inline
+<div id="demo">Loading…</div>
+<style>
+#demo { padding: 12px; border: 1px solid var(--background-modifier-border); }
+</style>
+<script>
+document.getElementById("demo").textContent = `Today: ${ui.dates.today()}`;
+</script>
+```
+````
+
+Detection is marker-only. An empty block is the picker; a block starting with `@inline` (case-insensitive) is inline; every other block is a widget. HTML without `@inline` is not guessed: the plugin shows an error with an **Add `@inline`** action that inserts the marker and re-renders.
+
+Inline content is one HTML document or fragment. The plugin:
+
+1. extracts every `<style>` into the Shadow DOM CSS;
+2. removes `<script>` from the markup and runs the scripts in order with `ui`, `root`, `host`, `document` and `window`;
+3. uses the same mounting, scoping, events, state and unload path as a widget.
+
+`ui.context.widget` is `"inline"` and `ui.context.config` is `{}` unless the block has a trailing `@config` section. `ui.frontmatter.get()` and `update()` without a path target the note containing the block. Inline blocks usually need no configuration; use a widget when configuration is central to the UI.
+
+Optional inline config goes after the code, before the closing fence:
+
+```ui
+@inline
+<div>x</div>
+@config
+accent: blue
+```
+
+`ui.block.setConfig` can rewrite those lines, just like a named widget. Without an `@config` section it returns `CONFIG_UNSUPPORTED`.
+
+Embedded `<style>` and `<script>` are supported. Vault-local classic assets and stylesheets are also supported; remote URLs and ES modules are rejected. See **Local assets** below.
+
+If the code contains triple backticks, use a longer outer fence (four or more backticks) around the `ui` block.
+
+### Frontmatter updates
+
+A rendered block does not re-run by itself when you edit frontmatter in the Properties panel. If the UI displays frontmatter, subscribe to the vault events and re-render:
+
+```js
+function onVaultChange(payload) {
+  if (payload.path !== ui.context.sourcePath) return;
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(render, 50);
+}
+
+ui.events.on("metadata", onVaultChange);
+ui.events.on("modify", onVaultChange);
+ui.onUnload(() => clearTimeout(refreshTimer));
+```
+
+`metadata` covers frontmatter/cache changes; `modify` covers file changes that arrive first. Both fire for every file, so always check `payload.path`. The same pattern applies to named widgets.
+
+### Save as widget
+
+An inline block shows a **Save as widget** action at its bottom-right on hover. The command palette has **Janus: save inline block as widget** for the block under the cursor. The modal asks for the widget id, title, description and icon, and can replace the block with the new widget name. If the inline block has an `@config` section, those lines are copied into the replacement widget block. Saving writes `_UI/widgets/<id>/index.html`, `style.css` and `script.js`, so the picker lists it on its next render.
+
+### Edit button
+
+Obsidian adds its `</>` edit button to rendered code blocks in Live Preview. Janus keeps that button and reserves a small top-right safe area so it does not cover the content. Reading view has no extra gap.
+
+## Local assets
+
+Inline blocks and widgets can load shared, offline classic `.js` and `.css` files from the vault:
+
+```html
+<script src="_UI/lib/JsBarcode.all.min.js"></script>
+<link rel="stylesheet" href="_UI/lib/shared.css">
+```
+
+- Paths are vault-relative and normalized. `_UI/lib/` is the convention. Hidden folders, `..`, absolute paths, remote URLs and non-`.js`/`.css` files are rejected.
+- Classic scripts only. `<script type="module">` and ES modules are rejected.
+- Inline `<script>` content in a widget `index.html` is still ignored; only local `script src` files load there, before `script.js`.
+- Inline scripts and local scripts run in document order. A local stylesheet from `index.html` loads before `style.css`; an inline block’s styles and links keep their document order.
+- `@config` values are data, not asset declarations; a `<script>` string in a config value is not loaded.
+- The **Allow local assets** setting is on by default and can disable local files for both inline blocks and widgets. Remote URLs and modules are always rejected.
+
+Barcode example (vendor `JsBarcode.all.min.js` into `_UI/lib/` first):
+
+```ui
+@inline
+<div id="barcode"></div>
+<script src="_UI/lib/JsBarcode.all.min.js"></script>
+<script>
+JsBarcode("#barcode", "123456789012", { format: "CODE128" });
+</script>
+```
+
+Saving this inline block as a widget keeps the local script tag in the saved `index.html`; the inline script goes to `script.js`. `@config` lines are copied into the replacement widget block separately. Inline scripts move to `script.js`, so local asset tags load before them after saving; put local libraries before inline scripts for a predictable round-trip.
+
+## Section header widget
+
+```ui
+section-header
+number: 1
+title: Root cause
+subtitle: Why the line stopped
+```
+
+Click **Edit** on the rendered heading to change the number, title and subtitle. The widget writes the values back to the same `ui` block's config lines with `ui.block.setConfig`, so the text lives with the block and no frontmatter fields are added.
+
+Numeric section numbers are padded to two digits (`1` becomes `01`). Editing the `key: value` lines by hand works the same way; the widget reads its initial values from `ui.context.config`.
 
 ## Picker
 
@@ -192,6 +303,17 @@ await ui.frontmatter.update("journal/11-11-2026.md", {
 
 `update` uses Obsidian's `processFrontMatter`, so YAML stays intact.
 
+## `ui.block`
+
+```js
+await ui.block.setConfig({ title: "Root cause", number: 2 });
+await ui.block.setConfig({ subtitle: null });             // null removes the line
+```
+
+`setConfig(patch)` writes `key: value` lines into the current named widget's `ui` code block. It preserves the rest of the block and the note's line endings, then Obsidian re-renders the widget. Values may be text, numbers or booleans; `null` removes a key.
+
+This works for named widgets and for inline blocks that have an `@config` section. Inline blocks without `@config` have no config lines and return `CONFIG_UNSUPPORTED`. If the renderer cannot locate the block, it returns `BLOCK_NOT_FOUND`; if no block editor is available, `BLOCK_EDIT_UNAVAILABLE`.
+
 ## `ui.navigation`
 
 ```js
@@ -282,7 +404,7 @@ Deleting always moves to the trash (system trash, with Obsidian's `.trash` as fa
 
 Error messages start with a code, for example `PATH_INVALID: ...`.
 
-`PATH_INVALID`, `PATH_ESCAPE`, `PATH_HIDDEN`, `PATH_CONFLICT`, `PATH_IS_FOLDER`, `NOT_FOUND`, `ALREADY_EXISTS`, `ARGS_INVALID`, `OPTIONS_INVALID`, `EXTENSION_INVALID`, `READ_EXTENSION_DENIED`, `WRITE_EXTENSION_DENIED`, `WRITE_FOLDER_DENIED`, `WRITE_POLICY_INVALID`, `WRITE_TOO_LARGE`, `CONFLICT`, `CANCELLED`, `EVENT_INVALID`, `EVENT_HANDLER_INVALID`, `STATE_KEY_INVALID`, `STATE_VALUE_INVALID`, `STATE_VALUE_TOO_LARGE`, `JSON_INVALID`, `WIDGET_FILE_MISSING`.
+`PATH_INVALID`, `PATH_ESCAPE`, `PATH_HIDDEN`, `PATH_CONFLICT`, `PATH_IS_FOLDER`, `NOT_FOUND`, `ALREADY_EXISTS`, `ARGS_INVALID`, `OPTIONS_INVALID`, `EXTENSION_INVALID`, `READ_EXTENSION_DENIED`, `WRITE_EXTENSION_DENIED`, `WRITE_FOLDER_DENIED`, `WRITE_POLICY_INVALID`, `WRITE_TOO_LARGE`, `CONFLICT`, `CANCELLED`, `EVENT_INVALID`, `EVENT_HANDLER_INVALID`, `STATE_KEY_INVALID`, `STATE_VALUE_INVALID`, `STATE_VALUE_TOO_LARGE`, `JSON_INVALID`, `WIDGET_FILE_MISSING`, `CONFIG_UNSUPPORTED`, `ASSET_PATH_INVALID`, `ASSET_REMOTE_UNSUPPORTED`, `ASSET_MODULE_UNSUPPORTED`, `ASSET_EXTENSION_INVALID`, `ASSET_NOT_FOUND`, `ASSET_DISABLED`, `BLOCK_NOT_FOUND`, `BLOCK_EDIT_UNAVAILABLE`.
 
 ## Recipes
 

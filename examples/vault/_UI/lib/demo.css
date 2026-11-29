@@ -1,0 +1,12 @@
+.local-demo {
+  padding: 12px 14px;
+  border: 1px solid var(--background-modifier-border);
+  border-left: 3px solid var(--interactive-accent);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  font-family: var(--font-interface);
+}
+.local-demo strong {
+  display: block;
+  margin-bottom: 2px;
+}

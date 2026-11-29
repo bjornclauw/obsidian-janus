@@ -34,6 +34,42 @@ Use `root.querySelector(...)` or `document.getElementById(...)`; both search ins
 
 Scripts run after the markup is mounted. `document.readyState` is `"complete"`, and `DOMContentLoaded` listeners are fired immediately, so both `init()` and `document.addEventListener("DOMContentLoaded", init)` work.
 
+## Inline blocks
+
+When the user wants a one-off UI in a note, you may output a single `ui` code block instead of three widget files. It must start with `@inline` on the first line:
+
+````markdown
+```ui
+@inline
+<div id="app">Loading…</div>
+<style>
+#app { padding: 12px; }
+</style>
+<script>
+document.getElementById("app").textContent = `Today: ${ui.dates.today()}`;
+</script>
+```
+````
+
+Rules:
+
+- `@inline` must be the first line. Without it, the block is treated as a widget name and shows an error; the plugin does not guess from the HTML.
+- Put one HTML document or fragment in the block, with embedded `<style>` and `<script>`. The plugin extracts them and runs the scripts with the same `ui`, `root`, `host`, `document` and `window` parameters.
+- Inline config is optional. Put `@config` on its own line after the code, then `key: value` lines. `ui.context.config` gets those values, and `ui.block.setConfig` can edit them. Without `@config`, an inline block has no config and `ui.block.setConfig` returns `CONFIG_UNSUPPORTED`.
+- Vault-local classic assets are allowed: `<script src="_UI/lib/library.js"></script>` and `<link rel="stylesheet" href="_UI/lib/shared.css">`. Put the library in `_UI/lib/`; do not use remote URLs or ES modules. `@config` values are data, not asset declarations.
+- If the code contains triple backticks, use four or more backticks around the `ui` block.
+- Use a widget instead when the UI will be reused, needs configuration, or should appear in the picker.
+- If the UI displays frontmatter, subscribe to `ui.events.on("metadata", …)` and `ui.events.on("modify", …)` and re-render. A rendered block does not re-run when the Properties panel edits frontmatter.
+
+A classic local library looks like this once the file is in `_UI/lib/`:
+
+```html
+<script src="_UI/lib/JsBarcode.all.min.js"></script>
+<link rel="stylesheet" href="_UI/lib/shared.css">
+```
+
+Local scripts and styles run in document order. Saving the block as a widget keeps those tags in `index.html` and copies `@config` lines into the replacement widget block. Inline scripts move to `script.js`, so local assets load before them after saving; put local libraries before inline scripts.
+
 ## Capabilities and responsibilities
 
 - The widget runs in the Obsidian page with full plugin privileges. It can access `app`, `require`, the network and the filesystem.
@@ -164,6 +200,10 @@ await ui.vault.writeJSON(path, value, { expectedMtime })
 // Frontmatter
 await ui.frontmatter.get(path?)                       // path defaults to sourcePath
 await ui.frontmatter.update(path?, patch)             // null deletes a key
+
+// Current widget block config
+await ui.block.setConfig({ title: "Root cause", number: 2 })
+await ui.block.setConfig({ subtitle: null })          // null removes the line
 
 // Navigation and dates
 await ui.navigation.open(path, { newPane: false })

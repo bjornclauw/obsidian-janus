@@ -1,11 +1,15 @@
 import { MarkdownView, Plugin } from "obsidian";
 import { JanusApi, parseMaxWriteBytes, parsePolicy } from "./api";
 import type { StateEntry } from "./api";
+import { assetPath, readLocalAsset } from "./assets";
 import {
   DEFAULT_SETTINGS,
   extensionOf,
+  findInlineBlockAtLine,
+  findUiBlockAtLine,
   hashString,
   humanizeWidgetId,
+  insertInlineMarker,
   insertWidgetName,
   isInFolders,
   localIsoDate,
@@ -14,12 +18,17 @@ import {
   parseExtensionList,
   parseFileNameDate,
   parseFolderList,
+  parseUiBlock,
   readExpectedMtime,
+  replaceUiBlock,
   safePath,
   toPlainFrontmatter,
-  utf8Bytes
+  updateUiConfig,
+  utf8Bytes,
+  widgetBlockSource
 } from "./core";
 import { WidgetRenderer } from "./renderer";
+import { saveInlineWidget, slugifyWidgetId, uniqueWidgetId } from "./save-widget";
 import { JanusSettingTab } from "./settings";
 import type { SettingsHost } from "./settings";
 import type { JanusSettings } from "./types";
@@ -33,7 +42,7 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
 
   async onload(): Promise<void> {
     await this.loadSettings();
-    this.renderer = new WidgetRenderer(this.app);
+    this.renderer = new WidgetRenderer(this.app, () => this.settings);
     this.addSettingTab(new JanusSettingTab(this.app, this));
 
     this.registerMarkdownCodeBlockProcessor("ui", (source, el, ctx) => {
@@ -44,6 +53,14 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
       id: "janus-reload-current-note",
       name: "Janus: reload current note",
       callback: () => this.app.workspace.getActiveViewOfType(MarkdownView)?.previewMode?.rerender?.()
+    });
+
+    this.addCommand({
+      id: "save-inline-widget",
+      name: "Janus: save inline block as widget",
+      callback: () => {
+        void this.renderer.saveInlineFromCommand();
+      }
     });
   }
 
@@ -64,6 +81,8 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
 }
 
 export const _internals = {
+  assetPath,
+  readLocalAsset,
   parseConfig,
   safePath,
   extensionOf,
@@ -76,10 +95,20 @@ export const _internals = {
   toPlainFrontmatter,
   parseDateValue,
   parseFileNameDate,
+  findInlineBlockAtLine,
+  findUiBlockAtLine,
   humanizeWidgetId,
+  insertInlineMarker,
   insertWidgetName,
   localIsoDate,
+  replaceUiBlock,
   DEFAULT_SETTINGS,
   parseMaxWriteBytes,
+  parseUiBlock,
+  saveInlineWidget,
+  slugifyWidgetId,
+  uniqueWidgetId,
+  updateUiConfig,
+  widgetBlockSource,
   JanusApi
 };

@@ -2,7 +2,8 @@
 title: Collapse the widget API surface
 summary: createWidgetApi calls typed methods directly; executeApi and the method-name switch are removed
 status: done
-review_status: current
+review_status: reviewed
+phase: 01
 type: spec
 ---
 

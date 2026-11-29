@@ -2,7 +2,8 @@
 title: Split main.ts into focused modules
 summary: Move widget rendering and the vault/state API out of main.ts; main.ts keeps plugin wiring only
 status: done
-review_status: current
+review_status: reviewed
+phase: 02
 type: spec
 ---
 
