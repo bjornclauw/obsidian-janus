@@ -41,12 +41,13 @@ You do not need to define them yourself. An IIFE can use them directly:
 
 A widget is rebuilt when Obsidian re-renders the containing note. This happens when:
 
-- the note text changes, including a write from the same widget;
-- the block config changes through `ui.block.setConfig`;
+- the note text is edited outside the widget;
 - an inline block is replaced by **Save as widget**;
 - the note is reopened or the plugin reloads.
 
-The previous DOM and script are discarded. Timers, listeners and requests must be cleaned up with `ui.onUnload`. UI state that should survive belongs in `ui.state`; persistent data belongs in the vault.
+A config write from the widget itself (`ui.block.setConfig`) also re-renders the block, but Janus carries the existing Shadow DOM into the new block element. The script does not run again and `ui.context.config` is updated in place, so the DOM, focus and timers survive.
+
+The previous DOM and script are discarded on a normal rebuild. Timers, listeners and requests must be cleaned up with `ui.onUnload`. UI state that should survive belongs in `ui.state`; persistent data belongs in the vault.
 
 ## Frontmatter changes
 
@@ -75,7 +76,7 @@ Writing to the note that contains the widget causes Obsidian to re-render the no
 - Keep transient UI state in `ui.state`.
 - Do not write on every `modify` event; compare values or debounce first.
 - Do not write from an event caused by your own write without a guard.
-- For config changes, use `ui.block.setConfig` and let the re-render refresh the widget.
+- Config changes through `ui.block.setConfig` are the exception: Janus keeps the current widget mounted, so its DOM and focus survive and you update the UI yourself from the new values.
 
 ## Cleanup
 

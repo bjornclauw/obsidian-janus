@@ -26,11 +26,11 @@ The existing `ui` block already has a small `key: value` config format. Writing 
 ## Consequences
 
 - `ui.block.setConfig` is available to named widgets and to inline blocks that include a trailing `@config` section; inline blocks without it return `CONFIG_UNSUPPORTED`.
-- The note is modified and re-rendered after a successful write, so widgets must not depend on their current DOM surviving the call.
+- The note is modified after a successful write. Janus keeps the mounted widget alive across its own config write; see `docs/decisions/2026-11-30-widget-survives-config-writes.md`. Other edits still replace the widget.
 - Keys are restricted to letters, digits, `_` and `-`; patches are limited to 20 fields with primitive or `null` values.
 - The helper preserves unknown lines and comments, but a key that appears more than once is collapsed to one line.
 - `BLOCK_NOT_FOUND` means the renderer could not locate the code block, for example because the view no longer has section information.
 - The method is scoped to the widget's own block through the renderer callback; widget code still has full privileges and can edit other files directly.
-- Existing widgets that read config through `ui.context.config` pick up the new values on the next render.
+- Existing widgets that read config through `ui.context.config` see the new values without remounting, because Janus updates that object in place.
 
 Decided 2026-11-28 for the `section-header` widget and the inline-widgets work.

@@ -53,6 +53,26 @@ export function parseUiBlock(source: string): ParsedUiBlock {
   return { mode: "widget", widget, config };
 }
 
+/**
+ * True when two sources describe the same block body, ignoring config lines.
+ * A config-only write must not be mistaken for a different widget or body.
+ */
+export function sameBlockStructure(left: string, right: string): boolean {
+  const a = parseUiBlock(left);
+  const b = parseUiBlock(right);
+  if (a.mode !== b.mode) return false;
+  if (a.mode === "inline" && b.mode === "inline") return a.content === b.content;
+  if (a.mode === "widget" && b.mode === "widget") return a.widget === b.widget;
+  return false;
+}
+
+/** Stable seed for per-instance state: the block body, never its config. */
+export function blockStateSeed(block: ParsedUiBlock): string {
+  if (block.mode === "inline") return `inline\n${block.content}`;
+  if (block.mode === "widget") return `widget\n${block.widget}`;
+  return "";
+}
+
 interface UiBlockRange {
   open: number;
   close: number;

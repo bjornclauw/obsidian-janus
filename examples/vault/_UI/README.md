@@ -326,7 +326,7 @@ await ui.block.setConfig({ title: "Root cause", number: 2 });
 await ui.block.setConfig({ subtitle: null });             // null removes the line
 ```
 
-`setConfig(patch)` writes `key: value` lines into the current named widget's `ui` code block. It preserves the rest of the block and the note's line endings, then Obsidian re-renders the widget. Values may be text, numbers or booleans; `null` removes a key.
+`setConfig(patch)` writes `key: value` lines into the current named widget's `ui` code block. It preserves the rest of the block and the note's line endings, and updates `ui.context.config` in place. Obsidian re-renders the block, but Janus carries the mounted widget into the new element: the DOM, focus and timers survive and `script.js` does not run again. Values may be text, numbers or booleans; `null` removes a key.
 
 This works for named widgets and for inline blocks that have an `@config` section. Inline blocks without `@config` have no config lines and return `CONFIG_UNSUPPORTED`. If the renderer cannot locate the block, it returns `BLOCK_NOT_FOUND`; if no block editor is available, `BLOCK_EDIT_UNAVAILABLE`.
 
@@ -485,7 +485,7 @@ Janus hides `.janus-no-print` in print and PDF export. Put buttons, toolbars and
 
 ## Important: writing to the containing note
 
-If a widget writes to the note it lives in, Obsidian re-renders the note. The widget is rebuilt and `script.js` runs again. Keep UI state in `ui.state` or make the widget stateless. Avoid loops: do not write again on every `modify` event.
+If a widget writes to the note it lives in, Obsidian re-renders the note. The widget is rebuilt and `script.js` runs again. Keep UI state in `ui.state` or make the widget stateless. Avoid loops: do not write again on every `modify` event. A write through `ui.block.setConfig` is the exception: Janus keeps the widget mounted and updates `ui.context.config`.
 
 ## Security
 

@@ -167,7 +167,7 @@ export class JanusApi {
       context: Object.freeze({
         widget,
         sourcePath: context.sourcePath,
-        config: Object.freeze({ ...config })
+        config
       }),
       onUnload: (callback: () => void): (() => void) => {
         if (typeof callback !== "function") throw new Error("EVENT_HANDLER_INVALID: callback must be a function.");

@@ -62,7 +62,7 @@ document.getElementById("app").textContent = `Today: ${ui.dates.today()}`;
 - Use only vault-local classic `.js` and `.css` files from `Janus/lib/` or another vault path. Remote URLs and ES modules are rejected.
 - Use `ui.state` for temporary UI state that should survive a re-render, and files or `Janus/data/*.json` for persistent data.
 - Clear timers, listeners and request controllers with `ui.onUnload`.
-- Writing to the note that contains the widget causes a re-render. Do not write again on every `modify` event; debounce or compare values first.
+- Writing to the note that contains the widget causes a re-render. Do not write again on every `modify` event; debounce or compare values first. A write through `ui.block.setConfig` is the exception: Janus keeps the widget mounted and updates `ui.context.config` in place.
 - Widgets run with full Obsidian and Electron privileges. The Shadow DOM is not a security boundary. Only run code the user trusts.
 - Do not add a build step, framework, iframe, `postMessage` or remote dependency.
 

@@ -67,7 +67,7 @@ compact: true
 
 - Keys use letters, digits, `_` and `-`. `true` and `false` are booleans, a bare number is a number, everything else is a string.
 - Read a key with `ui.context.config.theme`; a missing key is `undefined`, so provide a default in the widget.
-- Write one with `await ui.block.setConfig({ theme: "dark" })`; `null` removes it. Janus updates the block lines in the note and the block re-renders. An inline block needs its `@config` line before this works.
+- Write one with `await ui.block.setConfig({ theme: "dark" })`; `null` removes it. Janus updates the block lines in the note and keeps the widget mounted, so its DOM and focus survive; read the new value from `ui.context.config`. An inline block needs its `@config` line before this works.
 - `chrome: none` is reserved: it hides the Live Preview header, nothing else.
 
 ## Styling

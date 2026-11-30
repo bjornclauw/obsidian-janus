@@ -39,7 +39,7 @@ Check the path and extension:
 - `BLOCK_NOT_FOUND`: the plugin could not find the block in the note; try from Live Preview and check the block source.
 - `BLOCK_EDIT_UNAVAILABLE`: edit the note source directly.
 
-Remember that a successful write re-renders the note; the current widget instance is replaced.
+A successful `ui.block.setConfig` write re-renders the block, but Janus carries the mounted widget into the new element, so the widget does not restart. Other writes and manual config edits still rebuild it.
 
 ## Edit config is empty
 

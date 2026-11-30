@@ -361,6 +361,8 @@ Show the message to the user. For `CONFLICT`, reload the data before retrying.
 
 Writing to the note that contains the widget re-renders the note; the widget is rebuilt and `script.js` runs again. Keep persistent data in notes or `_UI/data/*.json`, and keep UI state in `ui.state`. Do not rely on variables surviving a re-render.
 
+`ui.block.setConfig` is the exception. Janus carries the mounted widget into the new block element, so its DOM and focus survive, `script.js` does not run again, and `ui.context.config` is updated in place.
+
 ## Checklist before returning code
 
 1. Three files, correct folder name.

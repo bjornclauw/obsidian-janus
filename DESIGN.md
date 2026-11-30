@@ -135,6 +135,7 @@ Use Obsidian's `--size-4-*` variables where one fits. The pixel values above are
 - Borrow Obsidian's theme instead of a Janus palette: `docs/decisions/2026-11-29-borrow-obsidian-theme.md`.
 - Hide the vault folder in the File explorer with an opt-in, scoped rule: `docs/decisions/2026-11-29-hide-vault-folder.md`.
 - Keep controls out of print with the opt-in `.janus-no-print` class: `docs/decisions/2026-11-30-print-safe-controls.md`.
+- Keep the mounted widget alive across its own config write: `docs/decisions/2026-11-30-widget-survives-config-writes.md`.
 - Inline blocks may be saved as widgets from the block header: `docs/decisions/2026-11-28-inline-ui-blocks.md`.
 
 ## Not decided yet

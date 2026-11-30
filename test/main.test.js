@@ -101,6 +101,25 @@ test("parseUiBlock reports an invalid widget name instead of sniffing HTML", () 
   });
 });
 
+test("sameBlockStructure ignores config lines but not the block body", () => {
+  assert.equal(H.sameBlockStructure("weather\ncity: Gent", "weather\ncity: Antwerp\nunits: metric"), true);
+  assert.equal(H.sameBlockStructure("weather\ncity: Gent", "weather-forecast\ncity: Gent"), false);
+  assert.equal(H.sameBlockStructure("@inline\n<div>x</div>\n@config\na: 1", "@inline\n<div>x</div>\n@config\na: 2"), true);
+  assert.equal(H.sameBlockStructure("@inline\n<div>x</div>", "@inline\n<div>y</div>"), false);
+  assert.equal(H.sameBlockStructure("weather", "@inline\n<div>x</div>"), false);
+  assert.equal(H.sameBlockStructure("", ""), false);
+});
+
+test("blockStateSeed ignores config so state survives a config write", () => {
+  const before = H.parseUiBlock("weather\ncity: Gent");
+  const after = H.parseUiBlock("weather\ncity: Antwerp");
+  assert.equal(H.blockStateSeed(before), H.blockStateSeed(after));
+  assert.notEqual(
+    H.blockStateSeed(H.parseUiBlock("@inline\n<div>x</div>")),
+    H.blockStateSeed(H.parseUiBlock("@inline\n<div>y</div>"))
+  );
+});
+
 test("chromeEnabled treats only chrome: none as an opt-out", () => {
   assert.equal(H.chromeEnabled({}), true);
   assert.equal(H.chromeEnabled({ chrome: "auto" }), true);

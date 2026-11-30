@@ -26,6 +26,7 @@ import {
   NO_PRINT_CLASS
 } from "./core";
 import {
+  blockStateSeed,
   findInlineBlockAtLine,
   findUiBlockAtLine,
   insertInlineMarker,
@@ -33,6 +34,7 @@ import {
   parseConfig,
   parseUiBlock,
   replaceUiBlock,
+  sameBlockStructure,
   updateUiConfig,
   widgetBlockSource
 } from "./ui-block";
@@ -89,6 +91,7 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
   }
 
   onunload(): void {
+    this.renderer?.destroy();
     this.stateStore.clear();
     document.getElementById("janus-hide-vault-folder")?.remove();
   }
@@ -166,6 +169,8 @@ export const _internals = {
   insertWidgetName,
   localIsoDate,
   replaceUiBlock,
+  sameBlockStructure,
+  blockStateSeed,
   DEFAULT_SETTINGS,
   parseMaxWriteBytes,
   parseUiBlock,

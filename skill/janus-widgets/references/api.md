@@ -75,7 +75,7 @@ await ui.block.setConfig({ title: "Root cause", number: 2 });
 await ui.block.setConfig({ subtitle: null });             // null removes the line
 ```
 
-`setConfig(patch)` writes `key: value` lines into the current block, preserves the rest of the block and the note's line endings, then Obsidian re-renders it. Values may be text, numbers or booleans; `null` removes a key.
+`setConfig(patch)` writes `key: value` lines into the current block, preserves the rest of the block and the note's line endings, and updates `ui.context.config` in place. Janus keeps the mounted widget alive across this write, so its DOM and focus survive and `script.js` does not run again. Values may be text, numbers or booleans; `null` removes a key.
 
 It works for named widgets and inline blocks with an `@config` section. Inline blocks without `@config` return `CONFIG_UNSUPPORTED`; a missing block returns `BLOCK_NOT_FOUND`; a block without an editor returns `BLOCK_EDIT_UNAVAILABLE`.
 

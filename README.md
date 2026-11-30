@@ -63,7 +63,7 @@ Through the `ui` object passed to every widget:
 - **Open notes** — navigate to a note in the same pane or a split.
 - **Live updates** — subscribe to vault events (`modify`, `create`, `delete`, `rename`) and metadata changes, so a dashboard refreshes when files change.
 - **Per-widget state** — small in-memory values that survive a re-render of the block.
-- **Config** — read the `key: value` lines (after the widget id, or after a trailing `@config` line in an inline block), and write them back with `ui.block.setConfig`; Janus edits the block source and re-renders.
+- **Config** — read the `key: value` lines (after the widget id, or after a trailing `@config` line in an inline block), and write them back with `ui.block.setConfig`; Janus edits the block source, keeps the widget mounted and updates `ui.context.config`.
 - **Conveniences** — today's date, a toast notification, a confirm dialog, and `ui.onUnload` for cleaning up timers and listeners.
 - **Local libraries** — shared classic `.js` and `.css` files from the vault. Remote URLs and ES modules are refused.
 
@@ -77,7 +77,7 @@ Through the `ui` object passed to every widget:
 ## Things to know
 
 - Deleting goes to the trash, never permanent.
-- Writing to the note that holds a block re-renders it and the widget is rebuilt. Keep UI state in `ui.state`, persistent data in notes or `Janus/data/`.
+- Writing to the note that holds a block re-renders it and the widget is rebuilt. Keep UI state in `ui.state`, persistent data in notes or `Janus/data/`. A write through `ui.block.setConfig` is the exception: Janus keeps the widget mounted, so its DOM and focus survive.
 - A block does not re-run when properties are edited in the Properties panel; subscribe to the metadata and modify events if the UI shows frontmatter.
 - Inline blocks run as soon as the note is previewed.
 
