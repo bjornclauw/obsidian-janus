@@ -4,12 +4,13 @@ import type { JanusApi } from "./api";
 import type { WidgetApi } from "./widget-api";
 import {
   ID_RE,
-  WIDGET_ROOT,
+  effectiveVaultRoot,
   errorMessage,
   hashString,
   humanizeWidgetId,
   isFile,
-  isFolder
+  isFolder,
+  vaultPaths
 } from "./core";
 import {
   insertInlineMarker,
@@ -167,8 +168,9 @@ export class WidgetRenderer {
     api: JanusApi
   ): Promise<void> {
     const block = parseUiBlock(source);
+    const widgetsRoot = vaultPaths(effectiveVaultRoot(this.app, this.getSettings().vaultRoot)).widgets;
     if (block.mode === "picker") {
-      await this.renderWidgetPicker(el, ctx);
+      await this.renderWidgetPicker(el, ctx, widgetsRoot);
       return;
     }
 
@@ -187,6 +189,7 @@ export class WidgetRenderer {
         ctx,
         source,
         block,
+        widgetsRoot,
         save: this.save,
         setConfig: patch => this.setBlockConfig(el, ctx, patch)
       });
@@ -227,7 +230,7 @@ export class WidgetRenderer {
     }
 
     const { widget, config } = block;
-    const base = `${WIDGET_ROOT}/${widget}`;
+    const base = `${widgetsRoot}/${widget}`;
     try {
       const [html, css, js] = await Promise.all([
         this.readWidgetFile(`${base}/index.html`),
@@ -403,7 +406,11 @@ export class WidgetRenderer {
     }
   }
 
-  private async renderWidgetPicker(el: HTMLElement, ctx: MarkdownPostProcessorContext): Promise<void> {
+  private async renderWidgetPicker(
+    el: HTMLElement,
+    ctx: MarkdownPostProcessorContext,
+    widgetsRoot: string
+  ): Promise<void> {
     const picker = el.createDiv({ cls: "janus-picker" });
     const head = picker.createDiv({ cls: "janus-picker-head" });
     head.createDiv({ cls: "janus-picker-title", text: "Choose a widget" });
@@ -417,10 +424,10 @@ export class WidgetRenderer {
     message.textContent = "Loading…";
 
     try {
-      const widgets = await this.listWidgets();
+      const widgets = await this.listWidgets(widgetsRoot);
       count.textContent = ` · ${widgets.length} available`;
       if (!widgets.length) {
-        message.textContent = "No widgets found in _UI/widgets.";
+        message.textContent = `No widgets found in ${widgetsRoot}.`;
         return;
       }
       message.textContent = "";
@@ -446,13 +453,13 @@ export class WidgetRenderer {
     }
   }
 
-  private async listWidgets(): Promise<WidgetEntry[]> {
-    const root = this.app.vault.getAbstractFileByPath(WIDGET_ROOT);
+  private async listWidgets(widgetsRoot: string): Promise<WidgetEntry[]> {
+    const root = this.app.vault.getAbstractFileByPath(widgetsRoot);
     if (!root || !isFolder(root)) return [];
 
     const entries = await Promise.all(root.children.map(async child => {
       if (isFile(child) || !ID_RE.test(child.name)) return null;
-      const base = `${WIDGET_ROOT}/${child.name}`;
+      const base = `${widgetsRoot}/${child.name}`;
       const index = this.app.vault.getAbstractFileByPath(`${base}/index.html`);
       const style = this.app.vault.getAbstractFileByPath(`${base}/style.css`);
       const script = this.app.vault.getAbstractFileByPath(`${base}/script.js`);

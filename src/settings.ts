@@ -2,15 +2,19 @@ import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
 import { parseMaxWriteBytes } from "./api";
 import {
   DEFAULT_SETTINGS,
+  DEFAULT_VAULT_ROOT,
   errorMessage,
   parseExtensionList,
-  parseFolderList
+  parseFolderList,
+  safePath,
+  vaultPaths
 } from "./core";
 import type { JanusSettings } from "./types";
 
 export interface SettingsHost extends Plugin {
   settings: JanusSettings;
   saveSettings(): Promise<void>;
+  createVaultFolders(): Promise<void>;
 }
 
 const MIN_WRITE_KB = 1;
@@ -75,13 +79,58 @@ export class JanusSettingTab extends PluginSettingTab {
       text: "Widgets and inline blocks run with full Obsidian privileges, like DataviewJS. These settings restrict only actions made through the ui API."
     });
 
+    new Setting(containerEl).setName("Vault files").setHeading();
+
+    const vaultHintEl = hintLine(containerEl);
+    const setVaultHint = (value: string): void => {
+      try {
+        const path = safePath(value || DEFAULT_VAULT_ROOT);
+        applyHint(vaultHintEl, { text: `Folder: ${path}/widgets, ${path}/lib and ${path}/data` });
+      } catch (error) {
+        applyHint(vaultHintEl, { text: errorMessage(error), error: true });
+      }
+    };
+
+    new Setting(containerEl)
+      .setName("Vault folder")
+      .setDesc("Folder for widgets, shared assets and data. New installs use Janus. Existing _UI/widgets folders are detected until Janus/widgets exists. Use a visible folder; the hide option below keeps it out of the File explorer. Reload the note after changing this.")
+      .addText(text => text
+        .setPlaceholder(DEFAULT_VAULT_ROOT)
+        .setValue(String(this.host.settings.vaultRoot ?? DEFAULT_VAULT_ROOT))
+        .onChange(value => {
+          try {
+            const path = safePath(value || DEFAULT_VAULT_ROOT);
+            this.host.settings.vaultRoot = path;
+            applyHint(vaultHintEl, { text: `Folder: ${path}/widgets, ${path}/lib and ${path}/data` });
+            this.scheduleSave();
+          } catch (error) {
+            applyHint(vaultHintEl, { text: errorMessage(error), error: true });
+          }
+        }))
+      .addButton(button => button
+        .setButtonText("Create folders")
+        .onClick(async () => {
+          await this.host.createVaultFolders();
+        }));
+    setVaultHint(String(this.host.settings.vaultRoot ?? DEFAULT_VAULT_ROOT));
+
+    new Setting(containerEl)
+      .setName("Hide the vault folder in the File explorer")
+      .setDesc("Hides only the configured Vault folder row. Widgets, links, search and the picker keep working. Uses Obsidian's File explorer markup, so an Obsidian update may require an adjustment.")
+      .addToggle(toggle => toggle
+        .setValue(this.host.settings.hideVaultFolder === true)
+        .onChange(async value => {
+          this.host.settings.hideVaultFolder = value;
+          await this.host.saveSettings();
+        }));
+
     new Setting(containerEl).setName("Write access").setHeading();
 
     new Setting(containerEl)
       .setName("Write folders")
       .setDesc("Folders widgets may create, change or move files in. Empty = the whole vault. Hidden folders (.obsidian, .trash, …) are always blocked.")
       .addTextArea(text => text
-        .setPlaceholder("journal, _UI/data")
+        .setPlaceholder("journal, Janus/data")
         .setValue(String(this.host.settings.writeFolders ?? ""))
         .onChange(value => {
           this.host.settings.writeFolders = value;
@@ -183,8 +232,9 @@ export class JanusSettingTab extends PluginSettingTab {
     containerEl.createEl("p", {
       text: "Not a sandbox. Widget and inline code can use app, require, the network and your filesystem directly; the settings above only guard the ui API. Only run code you wrote or fully reviewed."
     });
+    const paths = vaultPaths(this.host.settings.vaultRoot);
     containerEl.createEl("p", {
-      text: "Widgets live in _UI/widgets/<id>/ and need index.html, style.css and script.js. Inline blocks live in the note and start with @inline. See _UI/README.md for the API reference."
+      text: `Widgets live in ${paths.widgets}/<id>/ and need index.html, style.css and script.js. Inline blocks live in the note and start with @inline. See the Janus skill or repository docs for the API reference.`
     });
 
     new Setting(containerEl)

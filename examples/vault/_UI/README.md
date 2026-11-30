@@ -2,6 +2,8 @@
 
 This folder contains the HTML/CSS/JavaScript widgets loaded by the Janus plugin.
 
+> New to Janus? Start with [START-HERE.md](START-HERE.md). This file is the full widget guide and API reference. For a standalone local-model prompt, see [LLM-GUIDE.md](LLM-GUIDE.md).
+
 Widgets are rendered **directly** in the note, inside a Shadow DOM. That means:
 
 - no iframe and no `postMessage`;

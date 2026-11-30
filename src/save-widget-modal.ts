@@ -30,7 +30,7 @@ export class SaveWidgetModal extends Modal {
 
     new Setting(contentEl)
       .setName("Widget id")
-      .setDesc("Folder name under _UI/widgets. Letters, digits, _ and - only.")
+      .setDesc("Folder name under the Janus widgets folder. Letters, digits, _ and - only.")
       .addText(text => {
         text.inputEl.spellcheck = false;
         text.setValue(this.meta.id).onChange(value => {

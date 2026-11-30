@@ -120,6 +120,33 @@ test("blockKind labels inline blocks and named widgets", () => {
   assert.equal(H.blockKind({ mode: "widget", widget: "section-header" }), "widget");
 });
 
+test("vaultPaths uses the Janus widgets, lib and data folders", () => {
+  assert.deepEqual(H.vaultPaths("Janus"), {
+    root: "Janus",
+    widgets: "Janus/widgets",
+    lib: "Janus/lib",
+    data: "Janus/data"
+  });
+  assert.deepEqual(H.vaultPaths(""), {
+    root: "Janus",
+    widgets: "Janus/widgets",
+    lib: "Janus/lib",
+    data: "Janus/data"
+  });
+});
+
+test("effectiveVaultRoot prefers Janus but falls back to an existing _UI", () => {
+  const makeApp = paths => ({
+    vault: {
+      getAbstractFileByPath: path => (paths.includes(path) ? { path } : null)
+    }
+  });
+  assert.equal(H.effectiveVaultRoot(makeApp(["_UI/widgets"]), "Janus"), "_UI");
+  assert.equal(H.effectiveVaultRoot(makeApp(["Janus/widgets", "_UI/widgets"]), "Janus"), "Janus");
+  assert.equal(H.effectiveVaultRoot(makeApp([]), "Janus"), "Janus");
+  assert.equal(H.effectiveVaultRoot(makeApp(["_UI/widgets"]), "_UI"), "_UI");
+});
+
 test("collectAssetPaths returns linked local assets in order and dedupes", () => {
   const parsed = {
     renderMarkup: "",

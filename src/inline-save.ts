@@ -1,6 +1,6 @@
 import { MarkdownView, Notice } from "obsidian";
 import type { App, MarkdownPostProcessorContext } from "obsidian";
-import { errorMessage, isFile } from "./core";
+import { WIDGET_ROOT, errorMessage, isFile } from "./core";
 import { inlineSaveFiles, parseInlineHtml } from "./inline";
 import { findInlineBlockAtLine, replaceUiBlock, widgetBlockSource } from "./ui-block";
 import { saveInlineWidget, slugifyWidgetId, uniqueWidgetId } from "./save-widget";
@@ -9,7 +9,10 @@ import { SaveWidgetModal } from "./save-widget-modal";
 import type { WidgetConfig } from "./types";
 
 export class InlineSaveController {
-  constructor(private readonly app: App) {}
+  constructor(
+    private readonly app: App,
+    private readonly getWidgetsRoot: () => string = () => WIDGET_ROOT
+  ) {}
 
   saveWidget(
     ctx: MarkdownPostProcessorContext,
@@ -62,7 +65,7 @@ export class InlineSaveController {
       meta: this.defaults(content, sourcePath),
       canReplace: replace !== undefined,
       onSave: async (meta, replaceBlock) => {
-        await saveInlineWidget(this.app, meta, files);
+        await saveInlineWidget(this.app, meta, files, this.getWidgetsRoot());
         if (replaceBlock && replace) await replace(meta.id);
         new Notice(`Janus: saved widget "${meta.id}".`);
       }
@@ -76,7 +79,7 @@ export class InlineSaveController {
     const description = doc.querySelector('meta[name="description"]')?.getAttribute("content")?.trim() ?? "";
     const icon = doc.querySelector('meta[name="icon"]')?.getAttribute("content")?.trim() ?? "";
     return {
-      id: uniqueWidgetId(this.app, slugifyWidgetId(title)),
+      id: uniqueWidgetId(this.app, slugifyWidgetId(title), this.getWidgetsRoot()),
       title,
       description,
       icon

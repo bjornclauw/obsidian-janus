@@ -1,10 +1,13 @@
-import { MarkdownView, Plugin } from "obsidian";
+import { MarkdownView, Notice, Plugin } from "obsidian";
 import { JanusApi, parseMaxWriteBytes, parsePolicy } from "./api";
 import type { StateEntry } from "./api";
 import { assetPath, readLocalAsset } from "./assets";
 import { collectAssetPaths, inlineSaveFiles } from "./inline";
 import {
   DEFAULT_SETTINGS,
+  DEFAULT_VAULT_ROOT,
+  WIDGET_ROOT,
+  effectiveVaultRoot,
   extensionOf,
   hashString,
   humanizeWidgetId,
@@ -17,7 +20,8 @@ import {
   readExpectedMtime,
   safePath,
   toPlainFrontmatter,
-  utf8Bytes
+  utf8Bytes,
+  vaultPaths
 } from "./core";
 import {
   findInlineBlockAtLine,
@@ -49,7 +53,9 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
 
   async onload(): Promise<void> {
     await this.loadSettings();
-    this.save = new InlineSaveController(this.app);
+    this.save = new InlineSaveController(this.app, () =>
+      vaultPaths(effectiveVaultRoot(this.app, this.settings.vaultRoot)).widgets
+    );
     this.renderer = new WidgetRenderer(this.app, () => this.settings, this.save);
     this.addSettingTab(new JanusSettingTab(this.app, this));
 
@@ -70,21 +76,68 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
         void this.save.saveFromCommand();
       }
     });
+
+    this.addCommand({
+      id: "janus-create-vault-folders",
+      name: "Janus: create vault folders",
+      callback: () => {
+        void this.createVaultFolders();
+      }
+    });
   }
 
   onunload(): void {
     this.stateStore.clear();
+    document.getElementById("janus-hide-vault-folder")?.remove();
   }
 
   async loadSettings(): Promise<void> {
     const data = (await this.loadData()) as Partial<JanusSettings> | null;
     this.settings = Object.assign({}, DEFAULT_SETTINGS, data ?? {});
+    this.settings.vaultRoot = String(this.settings.vaultRoot || DEFAULT_VAULT_ROOT).trim() || DEFAULT_VAULT_ROOT;
+
+    // Existing vaults used _UI before the Janus root setting existed.
+    const explicitRoot = typeof data?.vaultRoot === "string" && data.vaultRoot.trim();
+    if (!explicitRoot && this.settings.vaultRoot === DEFAULT_VAULT_ROOT) {
+      const hasJanus = this.app.vault.getAbstractFileByPath(`${DEFAULT_VAULT_ROOT}/widgets`);
+      const hasLegacy = this.app.vault.getAbstractFileByPath(WIDGET_ROOT);
+      if (!hasJanus && hasLegacy) {
+        this.settings.vaultRoot = "_UI";
+        await this.saveData(this.settings);
+      }
+    }
+
     this.api = new JanusApi(this.app, parsePolicy(this.settings), this.stateStore);
+    this.applyVaultFolderVisibility();
   }
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
     await this.loadSettings();
+  }
+
+  /** Hides the configured root in Obsidian's File explorer. */
+  private applyVaultFolderVisibility(): void {
+    const styleId = "janus-hide-vault-folder";
+    document.getElementById(styleId)?.remove();
+    if (!this.settings.hideVaultFolder) return;
+
+    const root = effectiveVaultRoot(this.app, this.settings.vaultRoot);
+    const escaped = `"${root.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+    const style = document.createElement("style");
+    style.id = styleId;
+    style.textContent = `.nav-folder:has(> .nav-folder-title[data-path=${escaped}]) { display: none !important; }`;
+    document.head.appendChild(style);
+  }
+
+  async createVaultFolders(): Promise<void> {
+    const paths = vaultPaths(this.settings.vaultRoot);
+    for (const path of [paths.root, paths.widgets, paths.lib, paths.data]) {
+      if (!this.app.vault.getAbstractFileByPath(path)) {
+        await this.app.vault.createFolder(path);
+      }
+    }
+    new Notice(`Janus: created ${paths.widgets}, ${paths.lib} and ${paths.data}.`);
   }
 }
 
@@ -120,6 +173,9 @@ export const _internals = {
   collectAssetPaths,
   diffConfig,
   hasInlineConfig,
+  vaultPaths,
+  effectiveVaultRoot,
+  DEFAULT_VAULT_ROOT,
   saveInlineWidget,
   slugifyWidgetId,
   uniqueWidgetId,

@@ -7,6 +7,8 @@ export interface WidgetConfig {
 }
 
 export interface JanusSettings {
+  vaultRoot: string;
+  hideVaultFolder: boolean;
   writeFolders: string;
   writeExtensions: string;
   readExtensions: string;

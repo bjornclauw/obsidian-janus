@@ -1,5 +1,7 @@
 # Janus — widget authoring guide for local LLMs
 
+> This is the standalone prompt for local models. If your agent supports skills, use the `janus-widgets` skill from the Janus repository instead; it contains the complete reference.
+
 You are writing a self-contained widget for Obsidian. The widget is plain HTML, CSS and JavaScript loaded by the Janus plugin. It is rendered directly in the note inside a Shadow DOM and has full Obsidian privileges, like DataviewJS.
 
 Use normal web APIs. Do not use DataviewJS.

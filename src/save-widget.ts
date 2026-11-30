@@ -38,13 +38,13 @@ export function slugifyWidgetId(value: string): string {
   return slug || "inline";
 }
 
-export function uniqueWidgetId(app: App, preferred: string): string {
+export function uniqueWidgetId(app: App, preferred: string, widgetsRoot = WIDGET_ROOT): string {
   const base = ID_RE.test(preferred) ? preferred : slugifyWidgetId(preferred);
-  if (!app.vault.getAbstractFileByPath(`${WIDGET_ROOT}/${base}`)) return base;
+  if (!app.vault.getAbstractFileByPath(`${widgetsRoot}/${base}`)) return base;
   for (let index = 2; index < 1000; index++) {
     const suffix = `-${index}`;
     const candidate = `${base.slice(0, 48 - suffix.length)}${suffix}`;
-    if (!app.vault.getAbstractFileByPath(`${WIDGET_ROOT}/${candidate}`)) return candidate;
+    if (!app.vault.getAbstractFileByPath(`${widgetsRoot}/${candidate}`)) return candidate;
   }
   throw new Error(`WIDGET_ID_EXHAUSTED: ${base}`);
 }
@@ -82,12 +82,13 @@ function buildWidgetIndex(meta: InlineWidgetMeta, files: InlineWidgetFiles): str
 export async function saveInlineWidget(
   app: App,
   meta: InlineWidgetMeta,
-  files: InlineWidgetFiles
+  files: InlineWidgetFiles,
+  widgetsRoot = WIDGET_ROOT
 ): Promise<SavedWidget> {
   const id = String(meta.id ?? "").trim();
   if (!ID_RE.test(id)) throw new Error(`WIDGET_ID_INVALID: ${id || "(empty)"}`);
 
-  const path = `${WIDGET_ROOT}/${id}`;
+  const path = `${widgetsRoot}/${id}`;
   if (app.vault.getAbstractFileByPath(path)) throw new Error(`WIDGET_EXISTS: ${path}`);
 
   await ensureFolder(app, path);

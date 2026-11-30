@@ -2,7 +2,7 @@ import { Menu, Notice, setIcon } from "obsidian";
 import type { App, MarkdownPostProcessorContext, TAbstractFile } from "obsidian";
 import type { BlockChrome } from "./block-chrome";
 import { ConfigEditorModal, hasInlineConfig } from "./config-editor";
-import { WIDGET_ROOT, isFolder } from "./core";
+import { isFolder } from "./core";
 import type { InlineSaveController } from "./inline-save";
 import type { UiConfigPatch } from "./ui-block";
 import type { WidgetConfig } from "./types";
@@ -17,6 +17,7 @@ export interface BlockActionsContext {
   ctx: MarkdownPostProcessorContext;
   source: string;
   block: ActionBlock;
+  widgetsRoot: string;
   save: InlineSaveController;
   setConfig: (patch: UiConfigPatch) => Promise<boolean>;
 }
@@ -47,10 +48,10 @@ async function copyText(text: string, message: string): Promise<void> {
   }
 }
 
-function showWidgetFolder(app: App, widget: string): void {
-  const folder = app.vault.getAbstractFileByPath(`${WIDGET_ROOT}/${widget}`);
+function showWidgetFolder(app: App, widgetsRoot: string, widget: string): void {
+  const folder = app.vault.getAbstractFileByPath(`${widgetsRoot}/${widget}`);
   if (!folder || !isFolder(folder)) {
-    new Notice(`Janus: widget folder not found: ${WIDGET_ROOT}/${widget}`);
+    new Notice(`Janus: widget folder not found: ${widgetsRoot}/${widget}`);
     return;
   }
   // The file explorer view is not in the public typings; use it when present and fall back to a notice.
@@ -73,7 +74,7 @@ export function addBlockActions(chrome: BlockChrome, context: BlockActionsContex
     });
   } else {
     iconButton(chrome, "folder-open", "Show widget folder", () => {
-      showWidgetFolder(context.app, block.widget);
+      showWidgetFolder(context.app, context.widgetsRoot, block.widget);
     });
   }
 

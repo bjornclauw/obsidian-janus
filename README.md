@@ -16,14 +16,25 @@ Built to let local models build custom dashboards and UIs without DataviewJS.
 ├── styles.css
 ├── versions.json
 ├── test/                   Node tests
+├── skill/                  agent skills
 └── examples/vault/         demo vault with _UI/widgets
     └── _UI/
+        ├── START-HERE.md   new-user guide
         ├── README.md       full API reference
         ├── LLM-GUIDE.md    instructions for a local model
+        ├── lib/            shared local assets
         └── widgets/
             ├── new-note/
+            ├── section-header/
             └── weather/
 ```
+
+## Documentation
+
+- New users: this README.
+- Widget authors and the full API: [examples/vault/_UI/README.md](examples/vault/_UI/README.md) — the demo vault uses the legacy `_UI` folder.
+- Agents that support skills: copy [`skill/janus-widgets`](skill/janus-widgets/SKILL.md) into your agent's skills folder. It contains the complete reference for building Janus widgets.
+- Local models without skill support: [examples/vault/_UI/LLM-GUIDE.md](examples/vault/_UI/LLM-GUIDE.md).
 
 ## What the plugin can do
 
@@ -50,11 +61,13 @@ Built to let local models build custom dashboards and UIs without DataviewJS.
    ```
 
 2. Copy `main.js`, `manifest.json` and `styles.css` to `YourVault/.obsidian/plugins/janus/`.
-3. Copy `examples/vault/_UI` to the root of your vault.
-4. In Obsidian, go to **Settings → Community plugins**.
-5. Turn restricted mode off if it is still on.
-6. Reload the plugins or restart Obsidian.
-7. Enable **Janus**.
+3. In Obsidian, go to **Settings → Community plugins**.
+4. Turn restricted mode off if it is still on.
+5. Reload the plugins or restart Obsidian.
+6. Enable **Janus**.
+7. Open **Settings → Janus** and click **Create folders** to create `Janus/widgets`, `Janus/lib` and `Janus/data`. The first **Save as widget** also creates `Janus/widgets` when needed.
+
+`examples/vault` is the demo vault for development. Production installs do not copy it. Existing vaults with `_UI/widgets` keep working as a legacy folder.
 
 ### Developing
 
@@ -104,17 +117,17 @@ Detection is marker-only: an empty block shows the picker, a block starting with
 Inline blocks use the same Shadow DOM, `ui` API, events and state as widgets. `ui.context.widget` is `"inline"` and `ui.context.config` is empty unless the block has a trailing `@config` section. Embedded `<style>`/`<script>` and vault-local classic assets are supported:
 
 ```html
-<link rel="stylesheet" href="_UI/lib/shared.css">
-<script src="_UI/lib/library.js"></script>
+<link rel="stylesheet" href="Janus/lib/shared.css">
+<script src="Janus/lib/library.js"></script>
 ```
 
-Assets are vault-relative; `_UI/lib/` is the convention. Remote URLs, ES modules and non-`.js`/`.css` files are rejected. The **Allow local assets** setting can disable them for inline blocks and widgets.
+Assets are vault-relative; `Janus/lib/` is the convention. Remote URLs, ES modules and non-`.js`/`.css` files are rejected. The **Allow local assets** setting can disable them for inline blocks and widgets.
 
 A rendered block does not re-run when frontmatter is edited in the Properties panel. If an inline block or widget displays frontmatter, subscribe to `ui.events.on("metadata", …)` and `ui.events.on("modify", …)` and re-render on changes to `ui.context.sourcePath`; see `_UI/README.md`.
 
-To keep a one-off block, use the **Save as widget** icon in the block's Live Preview header or the command palette. The modal creates `_UI/widgets/<id>/` with the three widget files and can replace the block with the new widget name plus its `@config` lines.
+To keep a one-off block, use the **Save as widget** icon in the block's Live Preview header or the command palette. The modal creates `Janus/widgets/<id>/` with the three widget files and can replace the block with the new widget name plus its `@config` lines.
 
-An empty `ui` code block shows a picker with the widgets from `_UI/widgets`. The picker reads `<title>`, `<meta name="description">` and `<meta name="icon">` from `index.html`; without those tags it falls back to the folder name and the first letter of the title. Click a card to put the widget name into the code block. There is deliberately no live preview.
+An empty `ui` code block shows a picker with the widgets from `Janus/widgets`. The picker reads `<title>`, `<meta name="description">` and `<meta name="icon">` from `index.html`; without those tags it falls back to the folder name and the first letter of the title. Click a card to put the widget name into the code block. There is deliberately no live preview.
 
 The demos:
 
@@ -141,7 +154,7 @@ await ui.vault.listNotes("journal", {
   to: "2026-11-15"
 });
 await ui.vault.read("journal/11-11-2026.md");
-await ui.vault.write("_UI/data/state.json", "{}");
+await ui.vault.write("Janus/data/state.json", "{}");
 await ui.vault.append("inbox.md", "- new line\n");
 await ui.frontmatter.update(undefined, { start: "07:30" });
 await ui.vault.delete("journal/old.md");
@@ -153,8 +166,10 @@ See `examples/vault/_UI/README.md` for all methods, options and error codes.
 
 ## Settings
 
-Under **Settings → Janus**, grouped by Write access, Read access, Inline blocks, Local assets and Safety:
+Under **Settings → Janus**, grouped by Vault files, Write access, Read access, Inline blocks, Local assets and Safety:
 
+- **Vault folder** — where widgets, shared assets and data live. Default `Janus`; **Create folders** creates `widgets`, `lib` and `data`. Existing `_UI` vaults are detected.
+- **Hide the vault folder in the File explorer** — hides only the folder row; widgets, links, search and the picker keep working.
 - **Write folders** — empty = whole vault, hidden folders always blocked.
 - **Writable extensions** — default text and data formats.
 - **Max. write size** — 1–10240 KB per write action, default 512 KB.
@@ -170,7 +185,7 @@ These settings guard write actions **via the `ui`-API**. They are not a sandbox:
 
 ## Your own widgets
 
-Create `_UI/widgets/<id>/` with `index.html`, `style.css` and `script.js`. The HTML is markup only; the plugin injects the CSS into a Shadow DOM and runs `script.js` with `ui`, `root`, `host`, `document` and `window`. Optionally add `<title>`, `<meta name="description">` and `<meta name="icon">` for the picker. Give a local model `examples/vault/_UI/LLM-GUIDE.md` as context and ask for those three files.
+Create `Janus/widgets/<id>/` with `index.html`, `style.css` and `script.js`. The HTML is markup only; the plugin injects the CSS into a Shadow DOM and runs `script.js` with `ui`, `root`, `host`, `document` and `window`. Optionally add `<title>`, `<meta name="description">` and `<meta name="icon">` for the picker. The widget folder is configurable in **Settings → Janus**; `Janus` is the default. For an agent that supports skills, install `skill/janus-widgets`; for a local model without skill support, give it `examples/vault/_UI/LLM-GUIDE.md` as context.
 
 For a one-off UI, skip the folder and put the whole HTML document in a `ui` block with `@inline` on the first line. The **Save as widget** action turns it into the three-file form when you want to reuse it.
 
@@ -187,5 +202,5 @@ For a one-off UI, skip the folder and put the whole HTML document in a `ui` bloc
 - The Shadow DOM isolates CSS and DOM, not JavaScript. It is not a security boundary.
 - The `ui` API validates paths, extensions and sizes, but a widget can bypass it with `app`.
 - Deleting goes to the trash, never permanent.
-- Writing to the note the widget lives in causes a re-render; the widget is rebuilt. Use `ui.state` for UI state and notes or `_UI/data/*.json` for persistent data.
+- Writing to the note the widget lives in causes a re-render; the widget is rebuilt. Use `ui.state` for UI state and notes or `Janus/data/*.json` for persistent data.
 - Inline blocks are code in the note: they run as soon as the note is previewed. Only open inline code you wrote or fully reviewed.
