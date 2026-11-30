@@ -35,6 +35,10 @@ A fenced ` ```ui ` code block in a note that names a widget and passes optional 
 
 The card grid an empty `ui` code block renders, listing available widgets read from `<vault root>/widgets` (via `<title>` and `<meta name="description">`/`<meta name="icon">`).
 
+## Print-safe controls
+
+Elements inside a widget with `class="janus-no-print"`. Janus hides them in print and PDF export; the rest of the widget prints. See `docs/decisions/2026-11-30-print-safe-controls.md`.
+
 ## Shadow DOM
 
 The per-widget DOM/CSS isolation Janus renders widgets in. It scopes CSS and DOM, not JavaScript — it is not a security boundary.

@@ -101,7 +101,7 @@ The other settings control write folders, writable and readable extensions, maxi
 - It is **not a sandbox**: widget code runs with full Obsidian/Electron privileges.
 - No iframe, `postMessage`, build tooling, framework, remote assets or DataviewJS.
 - No built-in charting or UI toolkit; widgets use normal web APIs and Obsidian's theme variables.
-- Reading view and PDF show widget content without the editing header. Controls marked `class="janus-no-print"` are left out of print and PDF export.
+- Reading view and PDF show widget content without the editing header. An empty block's picker is left out, and controls marked `class="janus-no-print"` are left out of print and PDF export.
 
 ## Installation
 

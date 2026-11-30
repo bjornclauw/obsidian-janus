@@ -181,7 +181,7 @@ These settings restrict the `ui` API only. They are not a sandbox. See [security
 
 ## Reading view and PDF
 
-Reading view and PDF export show widget content without the Janus header, save icon or edit button. Nothing Janus adds in Live Preview is printed. Content in an element with `class="janus-no-print"` is also hidden in print and PDF export; use it for buttons, toolbars and other controls that should not print.
+Reading view and PDF export show widget content without the Janus header, save icon or edit button. Nothing Janus adds in Live Preview is printed, and an empty block's picker is left out. Content in an element with `class="janus-no-print"` is also hidden in print and PDF export; use it for buttons, toolbars and other controls that should not print.
 
 ## Next
 

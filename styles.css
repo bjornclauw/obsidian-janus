@@ -128,12 +128,15 @@
 .janus-block-actions .clickable-icon svg {
   opacity: 1;
 }
+/* Editing furniture: the header and the empty-block picker never print. */
 @media print {
-  .janus-block-chrome {
+  .janus-block-chrome,
+  .janus-picker {
     display: none !important;
   }
 }
-.print .janus-block-chrome {
+.print .janus-block-chrome,
+.print .janus-picker {
   display: none !important;
 }
 .janus-picker {

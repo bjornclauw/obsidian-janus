@@ -473,7 +473,7 @@ for (const name of ["modify", "create", "delete", "rename"]) {
 
 ## Print and PDF
 
-Printing and PDF export show the widget content without the Janus header. Interactive controls would still print, so wrap them in `.janus-no-print`:
+Printing and PDF export show the widget content without the Janus header; an empty block's picker is left out too. Interactive controls would still print, so wrap them in `.janus-no-print`:
 
 ```html
 <div class="janus-no-print">

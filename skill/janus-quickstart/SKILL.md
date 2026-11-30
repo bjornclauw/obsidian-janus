@@ -70,6 +70,15 @@ compact: true
 - Write one with `await ui.block.setConfig({ theme: "dark" })`; `null` removes it. Janus updates the block lines in the note and the block re-renders. An inline block needs its `@config` line before this works.
 - `chrome: none` is reserved: it hides the Live Preview header, nothing else.
 
+## Styling
+
+A widget is isolated in a Shadow DOM, so Obsidian's own CSS for buttons, inputs, tables and headings does not reach it. Inherited text styles and theme variables do.
+
+- Use theme variables for colour, background, border, font and radius: `--background-primary`, `--background-secondary`, `--background-modifier-border`, `--text-normal`, `--text-muted`, `--text-accent`, `--interactive-accent`, `--text-on-accent`, `--font-text`, `--radius-s`.
+- Do not hard-code colours such as `#fff` or `rgb(...)`; they stay the same in every theme and often break contrast.
+- Style your own buttons, inputs and tables. Obsidian component classes such as `clickable-icon` do nothing inside a widget.
+- A widget that uses variables adapts to light, dark and custom themes automatically.
+
 ## Print and PDF
 
 The content prints; controls do not. Put every interactive part — buttons, toolbars, filter rows, action bars — in an element with `class="janus-no-print"`:
