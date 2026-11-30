@@ -48,6 +48,7 @@ Use `root.querySelector()` or `document.getElementById()` to find elements insid
 ## Controls
 
 - Use real `<button>` and `<input>` elements.
+- Put controls that must not print in an element with `class="janus-no-print"`; Janus hides it in print and PDF export.
 - One primary action per view; secondary actions can be quiet.
 - A destructive action needs a label and, for delete or trash, a confirmation.
 - Buttons and inputs need visible focus and a `title` or accessible label when icon-only.

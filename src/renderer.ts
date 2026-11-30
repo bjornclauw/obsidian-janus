@@ -4,6 +4,7 @@ import type { JanusApi } from "./api";
 import type { WidgetApi } from "./widget-api";
 import {
   ID_RE,
+  SHADOW_BASE_CSS,
   effectiveVaultRoot,
   errorMessage,
   hashString,
@@ -275,7 +276,7 @@ export class WidgetRenderer {
     const shadow = host.attachShadow({ mode: "open" });
 
     const styleEl = document.createElement("style");
-    styleEl.textContent = ":host{display:block}\nhtml,body{display:block;margin:0;padding:0;}\n" + css;
+    styleEl.textContent = SHADOW_BASE_CSS + css;
     shadow.append(styleEl);
 
     const htmlEl = document.createElement("html");

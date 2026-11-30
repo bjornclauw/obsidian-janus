@@ -147,6 +147,12 @@ test("effectiveVaultRoot prefers Janus but falls back to an existing _UI", () =>
   assert.equal(H.effectiveVaultRoot(makeApp(["_UI/widgets"]), "_UI"), "_UI");
 });
 
+test("the shadow base CSS hides janus-no-print content in print", () => {
+  assert.match(H.SHADOW_BASE_CSS, /@media print\{\.janus-no-print\{display:none !important\}\}/);
+  assert.match(H.SHADOW_BASE_CSS, /\.print \.janus-no-print\{display:none !important\}/);
+  assert.equal(H.NO_PRINT_CLASS, "janus-no-print");
+});
+
 test("collectAssetPaths returns linked local assets in order and dedupes", () => {
   const parsed = {
     renderMarkup: "",

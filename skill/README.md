@@ -1,11 +1,10 @@
 # Janus agent skills
 
-`janus-widgets/SKILL.md` is a self-contained skill for building Janus widgets and inline UI blocks in an Obsidian vault.
-
-The skill includes the complete reference an agent needs:
+Two self-contained skills for building Janus widgets and inline UI blocks in an Obsidian vault.
 
 ```text
-janus-widgets/
+janus-quickstart/      one page: valid blocks, config, print rules
+janus-widgets/         full reference
   SKILL.md
   references/
     overview.md
@@ -18,12 +17,14 @@ janus-widgets/
     troubleshooting.md
 ```
 
-There are no demo widgets to copy; the reference describes the complete API, file layout and rules, and the agent builds what the user asks for.
+`janus-quickstart` is the short version: the two block shapes, how optional config works in both, and how to keep controls out of PDF export. `janus-widgets` is the complete reference for the `ui` API, lifecycle, styling, errors and recipes.
 
-The skill assumes the default vault root `Janus` (`Janus/widgets`, `Janus/lib`, `Janus/data`). Existing `_UI` vaults are detected as a legacy root; if the user configured a different root, substitute it.
+There are no demo widgets to copy; the reference describes the API, file layout and rules, and the agent builds what the user asks for.
+
+Both skills assume the default vault root `Janus` (`Janus/widgets`, `Janus/lib`, `Janus/data`). Existing `_UI` vaults are detected as a legacy root; if the user configured a different root, substitute it.
 
 ## Install
 
-Copy the `janus-widgets` folder into your agent's skills folder. For OpenCode, that is `~/.config/opencode/skills/` or a project `.opencode/skills/`.
+Copy `janus-quickstart`, and `janus-widgets` too when you want the full reference, into your agent's skills folder. For OpenCode, that is `~/.config/opencode/skills/` or a project `.opencode/skills/`.
 
-The Janus plugin must be installed separately in Obsidian. The skill cannot install it.
+The Janus plugin must be installed separately in Obsidian. The skills cannot install it.

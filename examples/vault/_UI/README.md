@@ -471,6 +471,18 @@ for (const name of ["modify", "create", "delete", "rename"]) {
 - IDs are scoped per widget; you can simply use `#app`.
 - The widget inherits the note width. Use a grid that also works on narrow screens.
 
+## Print and PDF
+
+Printing and PDF export show the widget content without the Janus header. Interactive controls would still print, so wrap them in `.janus-no-print`:
+
+```html
+<div class="janus-no-print">
+  <button type="button">Refresh</button>
+</div>
+```
+
+Janus hides `.janus-no-print` in print and PDF export. Put buttons, toolbars and form rows in that wrapper and keep the data they act on outside it. Anything else that must not print goes in your own `@media print` rule.
+
 ## Important: writing to the containing note
 
 If a widget writes to the note it lives in, Obsidian re-renders the note. The widget is rebuilt and `script.js` runs again. Keep UI state in `ui.state` or make the widget stateless. Avoid loops: do not write again on every `modify` event.

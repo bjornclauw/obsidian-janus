@@ -48,6 +48,16 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** Put controls that must not appear in a PDF in an element with this class. */
+export const NO_PRINT_CLASS = "janus-no-print";
+
+/** Base CSS injected into every widget Shadow DOM before the widget's own CSS. */
+export const SHADOW_BASE_CSS =
+  ":host{display:block}\n" +
+  "html,body{display:block;margin:0;padding:0;}\n" +
+  `@media print{.${NO_PRINT_CLASS}{display:none !important}}\n` +
+  `.print .${NO_PRINT_CLASS}{display:none !important}\n`;
+
 export const DEFAULT_SETTINGS: JanusSettings = {
   vaultRoot: DEFAULT_VAULT_ROOT,
   hideVaultFolder: false,

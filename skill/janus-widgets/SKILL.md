@@ -7,7 +7,7 @@ description: Build or change Janus widgets and inline UI blocks in an Obsidian v
 
 Janus renders plain HTML, CSS and JavaScript inside Obsidian notes. There is no build step. A widget is either a named three-file widget or an inline block in a note.
 
-This skill contains the complete reference. The Janus plugin must be installed in Obsidian for a `ui` block to render. Paths below use the default vault root `Janus`; if the user configured a different root, substitute it.
+This skill contains the complete reference. For the short version — valid blocks, config and print rules only — use the `janus-quickstart` skill. The Janus plugin must be installed in Obsidian for a `ui` block to render. Paths below use the default vault root `Janus`; if the user configured a different root, substitute it.
 
 ## Before writing code
 

@@ -21,7 +21,9 @@ import {
   safePath,
   toPlainFrontmatter,
   utf8Bytes,
-  vaultPaths
+  vaultPaths,
+  SHADOW_BASE_CSS,
+  NO_PRINT_CLASS
 } from "./core";
 import {
   findInlineBlockAtLine,
@@ -176,6 +178,8 @@ export const _internals = {
   vaultPaths,
   effectiveVaultRoot,
   DEFAULT_VAULT_ROOT,
+  SHADOW_BASE_CSS,
+  NO_PRINT_CLASS,
   saveInlineWidget,
   slugifyWidgetId,
   uniqueWidgetId,
