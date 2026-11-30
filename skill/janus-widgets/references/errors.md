@@ -10,9 +10,9 @@ Catch the error and show a useful message:
 
 ```js
 try {
-  await ui.vault.write("Janus/data/state.json", text);
+  await ui.vault.write("Janus/data/export.txt", text);
 } catch (error) {
-  await ui.ui.notify(`Could not save: ${error.message}`);
+  await ui.notify(`Could not save: ${error.message}`);
 }
 ```
 
@@ -66,9 +66,7 @@ Do not swallow errors silently. If a failure is expected, show the code and the 
 | Code | Meaning | Recovery |
 | --- | --- | --- |
 | `WIDGET_FILE_MISSING` | A widget folder is missing `index.html`, `style.css` or `script.js`. | Create all three files. |
-| `CONFIG_UNSUPPORTED` | `ui.block.setConfig` was used on an inline block without `@config`. | Add `@config` or use a named widget. |
 | `BLOCK_NOT_FOUND` | The renderer could not locate the block in the note. | Check the block and try again from Live Preview. |
-| `BLOCK_EDIT_UNAVAILABLE` | No block editor is available for this block. | Edit the note source directly. |
 
 ## Asset errors
 

@@ -1,6 +1,6 @@
 ---
 name: janus-quickstart
-description: Minimal rules for a working Janus UI in an Obsidian note, covering valid inline blocks, valid named widgets, optional block config in both, and the class that keeps controls out of PDF export. Load janus-widgets only for the full API, lifecycle or error reference.
+description: Minimal rules for a working Janus UI in an Obsidian note, covering valid inline blocks, named widgets, block config, runtime state and print rules. Load janus-widgets only for the full API, lifecycle or error reference.
 ---
 
 # Janus in one page
@@ -67,8 +67,13 @@ compact: true
 
 - Keys use letters, digits, `_` and `-`. `true` and `false` are booleans, a bare number is a number, everything else is a string.
 - Read a key with `ui.context.config.theme`; a missing key is `undefined`, so provide a default in the widget.
-- Write one with `await ui.block.setConfig({ theme: "dark" })`; `null` removes it. Janus updates the block lines in the note and keeps the widget mounted, so its DOM and focus survive; read the new value from `ui.context.config`. An inline block needs its `@config` line before this works.
+- Treat block config as author-controlled setup. Edit it with **More actions → Edit config**; saving changes the note source and normally rebuilds the widget. A widget may explicitly update a small durable choice with `ui.block.setConfig`.
+- Use `ui.state` for temporary UI state. Store durable runtime values in note properties unless a small, user-facing choice belongs in block config. Reserve `Janus/data/` for files the widget creates, such as exports.
+- `ui.state` survives re-renders and closing/reopening the note while Janus stays loaded, provided the note path, block position and identity stay the same. It clears on plugin reload; changing a named widget id or inline content starts a new state identity.
+- Janus measures the rendered widget and reuses that height for the loading shell; you normally do not need `min-height`. Without an explicit value, the skeleton uses a small `4rem` minimum. Use `min-height` only as an override for async or unusually tall widgets.
 - `chrome: none` is reserved: it hides the Live Preview header, nothing else.
+
+Janus shows a static loading skeleton while it reads widget files and local assets. It uses no animation or delay timer. It also measures the rendered widget and reuses that height for the next shell, so you normally do not need `min-height`; use `min-height` only as an override for async or unusually tall widgets. A normal remount runs `script.js` again; register cleanup with `ui.onUnload`, restore temporary UI state from `ui.state`, and read durable values from frontmatter or block config.
 
 ## Styling
 
@@ -97,7 +102,7 @@ Janus hides `.janus-no-print` in print and PDF export. Keep the data the control
 ## Keep it valid
 
 - Clean up timers, listeners and `AbortController`s with `ui.onUnload`.
-- Local assets are `.js` and `.css` files in the vault; link them with `<script src>` or `<link rel="stylesheet">`.
+- Local assets are `.js` and `.css` files in the vault; link them with `<script src>` or `<link rel="stylesheet">`. Named widgets should use `./assets/...` so the folder stays portable.
 - Widgets run with full Obsidian and Electron privileges. The Shadow DOM is not a sandbox.
 
 For the full `ui` API, namespaces, error codes and recipes, use the `janus-widgets` skill.

@@ -33,7 +33,7 @@ Janus/widgets/<id>/
 - The id starts with a letter or digit, then letters, digits, `_` or `-`, up to 48 characters.
 - `index.html` holds the markup and optionally `<title>`, `<meta name="description">` and `<meta name="icon">` for the picker. Inline `<script>` and `<style>` content in `index.html` is ignored; use `script.js` and `style.css`.
 - `script.js` runs with `ui`, `root`, `host`, `document` and `window` in scope. `root` is the widget ShadowRoot.
-- Use `ui.context.config` for `key: value` lines. Write config with `ui.block.setConfig(patch)`; `null` removes a key. Existing config keys are the widget's contract; do not rename or remove them from a value editor.
+- Read author-controlled `key: value` lines through `ui.context.config`. Use `ui.block.setConfig` only when a small durable choice belongs in the block; this edits the note source and normally rebuilds the widget.
 - Add `chrome: none` to the block config when the widget must start at the top edge without the Live Preview header.
 
 ### Inline block
@@ -59,10 +59,12 @@ document.getElementById("app").textContent = `Today: ${ui.dates.today()}`;
 
 - Use Obsidian theme variables: `--background-primary`, `--background-secondary`, `--background-modifier-border`, `--text-normal`, `--text-muted`, `--text-accent`, `--interactive-accent`, `--text-on-accent`, `--color-green`, `--color-red`, `--color-orange`. Do not hard-code hex colours.
 - The widget lives in a Shadow DOM. `html`, `body` and `:host` work; `:root` does not. Do not use `position: fixed`.
-- Use only vault-local classic `.js` and `.css` files from `Janus/lib/` or another vault path. Remote URLs and ES modules are rejected.
-- Use `ui.state` for temporary UI state that should survive a re-render, and files or `Janus/data/*.json` for persistent data.
+- Use only vault-local classic `.js` and `.css` files. A named widget should use `./assets/...` so its folder is portable; a library shared by several widgets lives in `Janus/lib/`. Remote URLs and ES modules are rejected.
+- The widget API is version 1; use the exact methods in `references/api.md` and do not invent methods.
+- Use `ui.state` for temporary UI state that should survive a re-render. Store most durable runtime values in note properties; a small durable choice may live in block config when the widget explicitly updates it. Reserve `Janus/data/` for files the widget creates, such as exports.
 - Clear timers, listeners and request controllers with `ui.onUnload`.
-- Writing to the note that contains the widget causes a re-render. Do not write again on every `modify` event; debounce or compare values first. A write through `ui.block.setConfig` is the exception: Janus keeps the widget mounted and updates `ui.context.config` in place.
+- Keep transient and frequently changing values in `ui.state`. Store durable runtime values in note properties, except for a small durable choice that is intentionally represented by a block key-value. Note edits may cause a normal rebuild; restore state when `script.js` runs again.
+- `ui.state` is scoped to the note path, block position and identity (widget id for named widgets; inline content for inline blocks). Config edits and note close/reopen keep it if those stay the same; changing block position or identity starts fresh state. Plugin reload clears it.
 - Widgets run with full Obsidian and Electron privileges. The Shadow DOM is not a security boundary. Only run code the user trusts.
 - Do not add a build step, framework, iframe, `postMessage` or remote dependency.
 

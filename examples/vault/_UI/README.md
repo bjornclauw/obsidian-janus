@@ -1,6 +1,6 @@
 # Janus widgets
 
-This folder contains the HTML/CSS/JavaScript widgets loaded by the Janus plugin.
+This folder contains the HTML/CSS/JavaScript widgets loaded by the Janus plugin. The widget API is version **1**; the TypeScript definitions live in `types/janus-widgets.d.ts` in the repository.
 
 > New to Janus? Start with [START-HERE.md](START-HERE.md). This file is the full widget guide and API reference. For a standalone local-model prompt, see [LLM-GUIDE.md](LLM-GUIDE.md).
 
@@ -148,11 +148,17 @@ Add `chrome: none` to a widget block or to an inline block's `@config` section t
 Inline blocks and widgets can load shared, offline classic `.js` and `.css` files from the vault:
 
 ```html
-<script src="_UI/lib/JsBarcode.all.min.js"></script>
-<link rel="stylesheet" href="_UI/lib/shared.css">
+<!-- Named widget: relative to its own folder -->
+<script src="./assets/JsBarcode.all.min.js"></script>
+<link rel="stylesheet" href="./assets/shared.css">
+
+<!-- Shared vault library -->
+<script src="_UI/lib/library.js"></script>
 ```
 
-- Paths are vault-relative and normalized. `_UI/lib/` is the convention. Hidden folders, `..`, absolute paths, remote URLs and non-`.js`/`.css` files are rejected.
+- Named widgets can use `./` paths relative to their folder; the folder stays portable across the configured Janus root.
+- Other paths are vault-relative and normalized. `_UI/lib/` is the convention for a shared library. Hidden folders, `..`, absolute paths, remote URLs and non-`.js`/`.css` files are rejected.
+- Inline blocks use vault-relative paths, not `./` widget-relative paths.
 - Classic scripts only. `<script type="module">` and ES modules are rejected.
 - Inline `<script>` content in a widget `index.html` is still ignored; only local `script src` files load there, before `script.js`.
 - Inline scripts and local scripts run in document order. A local stylesheet from `index.html` loads before `style.css`; an inline block’s styles and links keep their document order.
@@ -280,12 +286,14 @@ All paths are relative to the vault and use `/`. Paths with `..`, hidden folders
 | `exists(path)` | `true`/`false`. |
 | `create(path, content)` | `{ path, mtime, created: true }`; fails if the file exists. |
 | `write(path, content, options?)` | `{ path, mtime, created }`; creates or overwrites. |
-| `append(path, text)` | `{ path, mtime, created }`. |
-| `prepend(path, text)` | `{ path, mtime, created }`. |
+| `append(path, text, options?)` | `{ path, mtime, created }`; `options.expectedMtime` guards the write. |
+| `prepend(path, text, options?)` | `{ path, mtime, created }`; `options.expectedMtime` guards the write. |
 | `createFolder(path)` | `{ path }`; creates intermediate folders. |
 | `move(path, newPath)` | `{ path, oldPath }`; updates internal links. |
 | `delete(path)` | `true`; moves to the trash. |
 | `writeJSON(path, value, options?)` | Like `write`, with `JSON.stringify(value, null, 2)`. |
+| `getResourcePath(path)` | Local URL for an image or attachment. |
+| `process(path, callback)` | Read-modify-write; the callback returns text and the write policy is checked after it. |
 
 `options.recursive` defaults to `true`. With `false` only direct children of the folder are returned.
 
@@ -326,7 +334,7 @@ await ui.block.setConfig({ title: "Root cause", number: 2 });
 await ui.block.setConfig({ subtitle: null });             // null removes the line
 ```
 
-`setConfig(patch)` writes `key: value` lines into the current named widget's `ui` code block. It preserves the rest of the block and the note's line endings, and updates `ui.context.config` in place. Obsidian re-renders the block, but Janus carries the mounted widget into the new element: the DOM, focus and timers survive and `script.js` does not run again. Values may be text, numbers or booleans; `null` removes a key.
+`setConfig(patch)` writes `key: value` lines into the current named widget's `ui` code block. It preserves the rest of the block and the note's line endings. Obsidian re-renders the block and `script.js` runs again; Janus shows its loading shell in the new block while the widget files load. Values may be text, numbers or booleans; `null` removes a key. Use it for a small durable choice the widget explicitly manages and keep transient UI state in `ui.state`.
 
 This works for named widgets and for inline blocks that have an `@config` section. Inline blocks without `@config` have no config lines and return `CONFIG_UNSUPPORTED`. If the renderer cannot locate the block, it returns `BLOCK_NOT_FOUND`; if no block editor is available, `BLOCK_EDIT_UNAVAILABLE`.
 
@@ -365,7 +373,28 @@ Available events:
 | `rename` | `{ path, oldPath }` |
 | `metadata` | `{ path }` (frontmatter/cache may have changed) |
 
-`on` returns a function to unsubscribe. The plugin cleans up subscriptions when the widget is re-rendered. Debounce your refresh action, because Obsidian may send multiple events in quick succession.
+`on` returns a function to unsubscribe. The plugin cleans up subscriptions when the widget is rebuilt. Debounce your refresh action, because Obsidian may send multiple events in quick succession.
+
+Pass a filter as the third argument to avoid every vault event:
+
+```js
+ui.events.on("modify", payload => refresh(payload.path), { folder: "journal" });
+ui.events.on("modify", payload => refresh(payload.path), { path: "inbox.md" });
+```
+
+`path` matches one note; `folder` matches direct children, or all descendants unless `recursive: false`. Do not use both.
+
+## `ui.metadata`
+
+```js
+ui.metadata.tags();      // ["#project", "#2026"]
+ui.metadata.aliases();   // ["Alias"]
+ui.metadata.headings();  // [{ heading: "Intro", level: 1 }]
+ui.metadata.links();     // [{ link: "Note", original: "[[Note]]", displayText: "Note" }]
+ui.metadata.backlinks(); // [{ path: "journal/source.md", count: 2 }]
+```
+
+All methods default to the note containing the widget. Tags include frontmatter and inline tags. `backlinks` scans `resolvedLinks` and is not indexed separately.
 
 ## `ui.state`
 
@@ -384,17 +413,15 @@ await ui.state.clear();
 - Disappears when the plugin is reloaded.
 - Use it for UI state (open/closed, selected tab), not for persistent data. Write that to a note or `_UI/data/*.json`.
 
-## `ui.ui`
+## `ui.notify` and `ui.confirm`
 
 ```js
-await ui.ui.notify("Saved");
-const ok = await ui.ui.confirm("Move this note to the trash?");
-ui.ui.resize(320); // compatibility; no longer has any effect
+ui.notify("Saved");
+const ok = await ui.confirm("Move this note to the trash?");
 ```
 
 - `notify(message)` shows an Obsidian notice.
 - `confirm(message)` shows a modal confirmation and returns `true`/`false`.
-- `resize(height)` is a no-op; the widget grows automatically.
 
 ## `ui.onUnload`
 
@@ -402,7 +429,7 @@ ui.ui.resize(320); // compatibility; no longer has any effect
 ui.onUnload(() => clearInterval(timer));
 ```
 
-Registers a callback that runs when the widget disappears from the note or is re-rendered. Use it for timers, fetch aborts and global listeners. The function returns an unsubscribe function.
+Registers a callback that runs when the widget disappears from the note or is rebuilt. Use it for timers, fetch aborts and global listeners. The function returns an unsubscribe function.
 
 ## Write policy (plugin settings)
 
@@ -443,7 +470,7 @@ The plugin filters by date and reads only the notes within the range. Use `readM
 async function capture(text) {
   const day = await ui.dates.today();
   await ui.vault.append("inbox.md", `- ${day} ${text}\n`);
-  await ui.ui.notify("Added to inbox");
+  await ui.notify("Added to inbox");
 }
 ```
 
@@ -471,6 +498,14 @@ for (const name of ["modify", "create", "delete", "rename"]) {
 - IDs are scoped per widget; you can simply use `#app`.
 - The widget inherits the note width. Use a grid that also works on narrow screens.
 
+## Loading shell and `min-height`
+
+Before Janus reads widget files or local assets, it mounts a static skeleton in the block, so the note does not collapse while the widget loads. Janus measures the rendered widget and reuses that height for the next shell; the skeleton is replaced when the widget mounts.
+
+- You normally do not need `min-height`. Add it only as an override for async or unusually tall widgets, for example `min-height: 38rem` or `min-height: 240px`.
+- Without an explicit `min-height`, the skeleton uses a small `4rem` minimum until the widget has rendered and been measured.
+- The skeleton has no animation or delay timer and is hidden in print and PDF export.
+
 ## Print and PDF
 
 Printing and PDF export show the widget content without the Janus header; an empty block's picker is left out too. Interactive controls would still print, so wrap them in `.janus-no-print`:
@@ -485,7 +520,7 @@ Janus hides `.janus-no-print` in print and PDF export. Put buttons, toolbars and
 
 ## Important: writing to the containing note
 
-If a widget writes to the note it lives in, Obsidian re-renders the note. The widget is rebuilt and `script.js` runs again. Keep UI state in `ui.state` or make the widget stateless. Avoid loops: do not write again on every `modify` event. A write through `ui.block.setConfig` is the exception: Janus keeps the widget mounted and updates `ui.context.config`.
+If a widget writes to the note it lives in, Obsidian re-renders the note. The widget is rebuilt and `script.js` runs again; Janus shows the loading shell in the new block while the files load. Keep transient UI state in `ui.state`, durable values in frontmatter or block config, and clean up with `ui.onUnload`. Avoid loops: do not write again on every `modify` event.
 
 ## Security
 

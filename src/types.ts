@@ -79,4 +79,5 @@ export interface EventRegistration {
 export interface ApiContext {
   sourcePath: string;
   instanceKey: string;
+  updateBlockConfig: (patch: Record<string, string | number | boolean | null>) => Promise<boolean>;
 }

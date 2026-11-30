@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const Module = require("node:module");
 const path = require("node:path");
+const fs = require("node:fs");
 
 const stubFile = path.join(__dirname, "obsidian-stub.js");
 const originalLoad = Module._load;
@@ -101,16 +102,7 @@ test("parseUiBlock reports an invalid widget name instead of sniffing HTML", () 
   });
 });
 
-test("sameBlockStructure ignores config lines but not the block body", () => {
-  assert.equal(H.sameBlockStructure("weather\ncity: Gent", "weather\ncity: Antwerp\nunits: metric"), true);
-  assert.equal(H.sameBlockStructure("weather\ncity: Gent", "weather-forecast\ncity: Gent"), false);
-  assert.equal(H.sameBlockStructure("@inline\n<div>x</div>\n@config\na: 1", "@inline\n<div>x</div>\n@config\na: 2"), true);
-  assert.equal(H.sameBlockStructure("@inline\n<div>x</div>", "@inline\n<div>y</div>"), false);
-  assert.equal(H.sameBlockStructure("weather", "@inline\n<div>x</div>"), false);
-  assert.equal(H.sameBlockStructure("", ""), false);
-});
-
-test("blockStateSeed ignores config so state survives a config write", () => {
+test("blockStateSeed ignores config so state survives a config-only edit", () => {
   const before = H.parseUiBlock("weather\ncity: Gent");
   const after = H.parseUiBlock("weather\ncity: Antwerp");
   assert.equal(H.blockStateSeed(before), H.blockStateSeed(after));
@@ -152,6 +144,14 @@ test("vaultPaths uses the Janus widgets, lib and data folders", () => {
     lib: "Janus/lib",
     data: "Janus/data"
   });
+});
+
+test("api.json matches the exported API version", () => {
+  const api = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "api.json"), "utf8"));
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.json"), "utf8"));
+  assert.equal(H.JANUS_API_VERSION, api.apiVersion);
+  assert.equal(api.apiVersion, 1);
+  assert.equal(api.janusVersion, manifest.version);
 });
 
 test("effectiveVaultRoot prefers Janus but falls back to an existing _UI", () => {

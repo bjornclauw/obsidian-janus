@@ -1,13 +1,16 @@
 ---
 title: Widgets can edit their own block config
 summary: ui.block.setConfig writes key value lines into the current named widget's ui block; inline blocks are unsupported
-status: accepted
+status: superseded
+superseded_by: 2026-11-30-static-block-config-and-normal-render-lifecycle.md
 review_status: reviewed
 last_reviewed: 2026-11-28
 created: 2026-11-28
 ---
 
 # Widgets can edit their own block config
+
+> Superseded on 2026-11-30 by [Static block config and normal render lifecycle](2026-11-30-static-block-config-and-normal-render-lifecycle.md). This record describes the earlier API and behavior for historical context.
 
 ## Choice
 
@@ -26,11 +29,11 @@ The existing `ui` block already has a small `key: value` config format. Writing 
 ## Consequences
 
 - `ui.block.setConfig` is available to named widgets and to inline blocks that include a trailing `@config` section; inline blocks without it return `CONFIG_UNSUPPORTED`.
-- The note is modified after a successful write. Janus keeps the mounted widget alive across its own config write; see `docs/decisions/2026-11-30-widget-survives-config-writes.md`. Other edits still replace the widget.
+- The note is modified after a successful write and Obsidian normally re-renders the block. This record was superseded on 2026-11-30 by [Static block config and normal render lifecycle](2026-11-30-static-block-config-and-normal-render-lifecycle.md); Janus no longer carries the host across a render.
 - Keys are restricted to letters, digits, `_` and `-`; patches are limited to 20 fields with primitive or `null` values.
 - The helper preserves unknown lines and comments, but a key that appears more than once is collapsed to one line.
 - `BLOCK_NOT_FOUND` means the renderer could not locate the code block, for example because the view no longer has section information.
 - The method is scoped to the widget's own block through the renderer callback; widget code still has full privileges and can edit other files directly.
-- Existing widgets that read config through `ui.context.config` see the new values without remounting, because Janus updates that object in place.
+- Existing widgets read config through `ui.context.config`; after a write the block re-renders and the script reads the new values.
 
 Decided 2026-11-28 for the `section-header` widget and the inline-widgets work.

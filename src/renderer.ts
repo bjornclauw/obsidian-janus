@@ -18,7 +18,6 @@ import {
   insertInlineMarker,
   insertWidgetName,
   parseUiBlock,
-  sameBlockStructure,
   updateUiConfig
 } from "./ui-block";
 import type { UiConfigPatch } from "./ui-block";
@@ -42,19 +41,23 @@ interface WindowListenerEntry {
 }
 
 interface MountedWidget {
-  key: string | null;
   host: HTMLElement;
-  el: HTMLElement;
-  ctx: MarkdownPostProcessorContext;
-  source: string;
-  config: WidgetConfig;
-  assets: string[];
-  status: "ok" | "error";
-  focused: HTMLElement | null;
-  owner: object;
   cleanup: () => void;
   done: boolean;
-  orphanTimer?: number;
+}
+
+interface LoadingShell {
+  host: HTMLElement;
+  child: MarkdownRenderChild;
+  canceled: boolean;
+}
+
+/** Explicit `min-height` from block config, or null. */
+function configMinHeight(config: WidgetConfig): string | null {
+  const value = config["min-height"];
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) return `${value}px`;
+  if (typeof value === "string" && value.trim()) return value.trim();
+  return null;
 }
 
 function fireWhenReady(target: EventTarget, listener: EventListenerOrEventListenerObject): void {
@@ -174,8 +177,8 @@ function createScopedWindow(
 }
 
 export class WidgetRenderer {
-  private readonly instances = new Map<string, MountedWidget>();
-  private readonly pendingAdopt = new Map<string, number>();
+  private readonly mounted = new Set<MountedWidget>();
+  private readonly heights = new Map<string, number>();
 
   constructor(
     private readonly app: App,
@@ -202,14 +205,8 @@ export class WidgetRenderer {
     }
 
     const info = ctx.getSectionInfo(el);
-    const key = info ? `${ctx.docId}::${info.lineStart}` : null;
     const instanceKey = `${ctx.sourcePath}::${info ? info.lineStart : ""}::${hashString(blockStateSeed(block))}`;
-    const adopted = key ? this.takeAdoption(key, source) : null;
-    if (!adopted && key) {
-      const stale = this.instances.get(key);
-      if (stale) this.cleanEntry(stale);
-      this.pendingAdopt.delete(key);
-    }
+    const heightKey = info ? `${ctx.sourcePath}::${info.lineStart}` : null;
 
     const chrome = chromeEnabled(block.config)
       ? createBlockChrome(el, blockLabel(block), blockKind(block))
@@ -239,10 +236,7 @@ export class WidgetRenderer {
         });
         return;
       }
-      if (adopted) {
-        this.adopt(adopted, el, ctx, source, chrome);
-        return;
-      }
+      const shell = this.createLoadingShell(el, ctx, "inline", block.config, heightKey);
       try {
         const parsed = parseInlineHtml(block.content);
         const assets = collectAssetPaths(parsed);
@@ -252,29 +246,25 @@ export class WidgetRenderer {
           parsed,
           this.getSettings().allowLocalAssets !== false
         );
-        const mountError = this.mount("inline", block.config, source, resolved.markup, resolved.css, resolved.js, el, ctx, api, {
-          key,
+        if (shell.canceled) return;
+        const mountError = this.mount(shell, "inline", block.config, resolved.markup, resolved.css, resolved.js, ctx, api, {
           instanceKey,
-          assets
+          heightKey,
+          updateBlockConfig: patch => this.setBlockConfig(el, ctx, patch)
         });
         if (mountError) chrome?.setError(mountError);
         else chrome?.setStatus("ok");
       } catch (error) {
+        if (shell.canceled) return;
         chrome?.setError(errorMessage(error));
-        el.createEl("div", {
-          text: `Janus – inline: ${errorMessage(error)}`,
-          cls: "janus-error"
-        });
+        this.renderLoadError(shell.host, `Janus – inline: ${errorMessage(error)}`);
         console.error("Janus inline error:", error);
       }
       return;
     }
 
     const { widget, config } = block;
-    if (adopted) {
-      this.adopt(adopted, el, ctx, source, chrome);
-      return;
-    }
+    const shell = this.createLoadingShell(el, ctx, widget, config, heightKey);
     const base = `${widgetsRoot}/${widget}`;
     try {
       const [html, css, js] = await Promise.all([
@@ -283,7 +273,7 @@ export class WidgetRenderer {
         this.readWidgetFile(`${base}/script.js`)
       ]);
 
-      const parsed = parseInlineHtml(html);
+      const parsed = parseInlineHtml(html, base);
       const assets = collectAssetPaths(parsed);
       chrome?.setAssets(assets);
       const resolved = await resolveWidgetAssets(
@@ -293,36 +283,41 @@ export class WidgetRenderer {
       );
       const combinedCss = resolved.css ? `${resolved.css}\n${css}` : css;
       const combinedJs = resolved.js ? `${resolved.js}\n;\n${js}` : js;
-      const mountError = this.mount(widget, config, source, resolved.markup, combinedCss, combinedJs, el, ctx, api, {
-        key,
+      if (shell.canceled) return;
+      const mountError = this.mount(shell, widget, config, resolved.markup, combinedCss, combinedJs, ctx, api, {
         instanceKey,
-        assets
+        heightKey,
+        updateBlockConfig: patch => this.setBlockConfig(el, ctx, patch)
       });
       if (mountError) chrome?.setError(mountError);
       else chrome?.setStatus("ok");
     } catch (error) {
+      if (shell.canceled) return;
       chrome?.setError(errorMessage(error));
-      el.createEl("div", {
-        text: `Janus – ${widget}: ${errorMessage(error)}`,
-        cls: "janus-error"
-      });
+      this.renderLoadError(shell.host, `Janus – ${widget}: ${errorMessage(error)}`);
       console.error("Janus widget error:", widget, error);
     }
   }
 
   private mount(
+    shell: LoadingShell,
     label: string,
     config: WidgetConfig,
-    source: string,
     markup: string,
     css: string,
     js: string,
-    el: HTMLElement,
     ctx: MarkdownPostProcessorContext,
     api: JanusApi,
-    options: { key: string | null; instanceKey: string; assets: string[] }
+    options: {
+      instanceKey: string;
+      heightKey: string | null;
+      updateBlockConfig: (patch: UiConfigPatch) => Promise<boolean>;
+    }
   ): string | null {
-    const host = el.createDiv({ cls: label === "inline" ? "janus-widget janus-inline" : "janus-widget" });
+    const { host, child } = shell;
+    host.replaceChildren();
+    host.classList.remove("janus-loading");
+    host.removeAttribute("aria-busy");
     const shadow = host.attachShadow({ mode: "open" });
 
     const styleEl = document.createElement("style");
@@ -337,32 +332,27 @@ export class WidgetRenderer {
     bodyEl.innerHTML = markup;
     shadow.append(htmlEl);
 
-    // The renderer updates this object after a config write, so ui.context.config
-    // stays current when the mounted widget is carried over instead of remounted.
     const liveConfig: WidgetConfig = { ...config };
     const readonlyConfig = new Proxy(liveConfig, {
       set: () => false,
       deleteProperty: () => false
     });
-    const apiContext: ApiContext = { sourcePath: ctx.sourcePath, instanceKey: options.instanceKey };
+    const apiContext: ApiContext = {
+      sourcePath: ctx.sourcePath,
+      instanceKey: options.instanceKey,
+      updateBlockConfig: options.updateBlockConfig
+    };
     const activeEvents = new Set<EventRegistration>();
     const windowListeners = new Set<WindowListenerEntry>();
     const unloadCallbacks = new Set<() => void>();
+    let observer: ResizeObserver | null = null;
 
-    const owner = {};
     const entry: MountedWidget = {
-      key: options.key,
       host,
-      el,
-      ctx,
-      source,
-      config: liveConfig,
-      assets: options.assets,
-      status: "ok",
-      focused: null,
-      owner,
       done: false,
       cleanup: () => {
+        observer?.disconnect();
+        observer = null;
         for (const callback of unloadCallbacks) {
           try {
             callback();
@@ -378,33 +368,40 @@ export class WidgetRenderer {
         host.remove();
       }
     };
-    if (entry.key) this.instances.set(entry.key, entry);
+    this.mounted.add(entry);
 
-    shadow.addEventListener("focusin", event => {
-      if (event.target instanceof HTMLElement) entry.focused = event.target;
-    });
+    if (options.heightKey && typeof ResizeObserver !== "undefined") {
+      const heightKey = options.heightKey;
+      const explicitMinHeight = configMinHeight(config);
+      observer = new ResizeObserver(() => {
+        if (entry.done) return;
+        const contentHeight = Math.ceil(htmlEl.getBoundingClientRect().height);
+        if (contentHeight <= 0) return;
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        this.heights.set(heightKey, Math.max(contentHeight, Math.ceil(rem * 4)));
+        // The shell hint only holds the block until the widget has content.
+        if (!explicitMinHeight && host.style.minHeight) host.style.minHeight = "";
+      });
+      observer.observe(htmlEl);
+    }
 
     const widgetApi = api.createWidgetApi(
       label,
       readonlyConfig,
       apiContext,
       activeEvents,
-      unloadCallbacks,
-      patch => this.setBlockConfig(entry.el, entry.ctx, patch, { adopt: true })
+      unloadCallbacks
     );
     const scopedDocument = createScopedDocument(shadow, htmlEl, headEl, bodyEl);
     const scopedWindow = createScopedWindow(scopedDocument, widgetApi, windowListeners);
 
-    const child = new MarkdownRenderChild(el);
-    child.onunload = () => this.unloadInstance(entry, owner);
-    ctx.addChild(child);
+    child.onunload = () => this.unloadInstance(entry);
 
     try {
       const runner = new Function("ui", "root", "host", "document", "window", js);
       runner(widgetApi, shadow, host, scopedDocument, scopedWindow);
       return null;
     } catch (error) {
-      entry.status = "error";
       host.createEl("div", {
         text: `Janus – ${label}: ${errorMessage(error)}`,
         cls: "janus-error"
@@ -414,93 +411,70 @@ export class WidgetRenderer {
     }
   }
 
-  /** Carry a mounted widget into the re-rendered block after a config-only write. */
-  private takeAdoption(key: string, source: string): MountedWidget | null {
-    const at = this.pendingAdopt.get(key);
-    if (at === undefined) return null;
-    this.pendingAdopt.delete(key);
-    if (Date.now() - at > 3000) return null;
-    const entry = this.instances.get(key);
-    if (!entry || entry.done || entry.status !== "ok") return null;
-    if (!sameBlockStructure(entry.source, source)) return null;
-    return entry;
-  }
-
-  private adopt(
-    entry: MountedWidget,
+  /** Add a synchronous, lifecycle-managed shell before any file reads begin. */
+  private createLoadingShell(
     el: HTMLElement,
     ctx: MarkdownPostProcessorContext,
-    source: string,
-    chrome: ReturnType<typeof createBlockChrome> | null
-  ): void {
-    if (entry.orphanTimer !== undefined) {
-      window.clearTimeout(entry.orphanTimer);
-      entry.orphanTimer = undefined;
+    label: string,
+    config: WidgetConfig,
+    heightKey: string | null
+  ): LoadingShell {
+    const host = el.createDiv({
+      cls: label === "inline" ? "janus-widget janus-inline janus-loading" : "janus-widget janus-loading"
+    });
+    const explicit = configMinHeight(config);
+    if (explicit) {
+      host.style.minHeight = explicit;
+    } else if (heightKey) {
+      const hint = this.heights.get(heightKey);
+      if (hint) host.style.minHeight = `${hint}px`;
     }
+    host.setAttribute("aria-busy", "true");
 
-    const block = parseUiBlock(source);
-    const config = block.mode === "inline" || block.mode === "widget" ? block.config : {};
-    for (const key of Object.keys(entry.config)) {
-      if (!(key in config)) delete entry.config[key];
-    }
-    Object.assign(entry.config, config);
+    const skeleton = host.createDiv({ cls: "janus-loading-skeleton", attr: { "aria-hidden": "true" } });
+    skeleton.createDiv({ cls: "janus-skeleton-line janus-skeleton-title" });
+    skeleton.createDiv({ cls: "janus-skeleton-line janus-skeleton-wide" });
+    skeleton.createDiv({ cls: "janus-skeleton-line janus-skeleton-medium" });
+    const status = host.createDiv({ cls: "janus-loading-status", attr: { role: "status" } });
+    status.setText("Loading widget");
 
-    const owner = {};
-    entry.owner = owner;
-    entry.el = el;
-    entry.ctx = ctx;
-    entry.source = source;
-
-    if (!el.contains(entry.host)) el.append(entry.host);
-    const child = new MarkdownRenderChild(el);
-    child.onunload = () => this.unloadInstance(entry, owner);
-    ctx.addChild(child);
-
-    chrome?.setStatus("ok");
-    chrome?.setAssets(entry.assets);
-
-    const active = document.activeElement;
-    if (entry.focused && entry.focused.isConnected && (!active || active === document.body)) {
-      entry.focused.focus({ preventScroll: true });
-    }
+    const shell: LoadingShell = { host, child: new MarkdownRenderChild(host), canceled: false };
+    shell.child.onunload = () => {
+      shell.canceled = true;
+      host.remove();
+    };
+    ctx.addChild(shell.child);
+    return shell;
   }
 
-  private unloadInstance(entry: MountedWidget, owner: object): void {
-    if (entry.done || entry.owner !== owner) return;
-    if (entry.key && this.pendingAdopt.has(entry.key)) {
-      if (entry.orphanTimer === undefined) {
-        entry.orphanTimer = window.setTimeout(() => {
-          entry.orphanTimer = undefined;
-          if (entry.owner === owner && !entry.done) this.cleanEntry(entry);
-        }, 2000);
-      }
-      return;
-    }
+  private renderLoadError(host: HTMLElement, message: string): void {
+    host.replaceChildren();
+    host.classList.remove("janus-loading");
+    host.removeAttribute("aria-busy");
+    host.createDiv({ text: message, cls: "janus-error" });
+  }
+
+  private unloadInstance(entry: MountedWidget): void {
+    if (entry.done) return;
     this.cleanEntry(entry);
   }
 
   private cleanEntry(entry: MountedWidget): void {
     if (entry.done) return;
     entry.done = true;
-    if (entry.orphanTimer !== undefined) {
-      window.clearTimeout(entry.orphanTimer);
-      entry.orphanTimer = undefined;
-    }
     entry.cleanup();
-    if (entry.key && this.instances.get(entry.key) === entry) this.instances.delete(entry.key);
+    this.mounted.delete(entry);
   }
 
-  /** Remove every mounted widget and pending adoption, e.g. when the plugin unloads. */
+  /** Remove every mounted widget when the plugin unloads. */
   destroy(): void {
-    for (const entry of [...this.instances.values()]) this.cleanEntry(entry);
-    this.pendingAdopt.clear();
+    for (const entry of [...this.mounted]) this.cleanEntry(entry);
   }
 
   private async setBlockConfig(
     el: HTMLElement,
     ctx: MarkdownPostProcessorContext,
-    patch: UiConfigPatch,
-    options: { adopt?: boolean } = {}
+    patch: UiConfigPatch
   ): Promise<boolean> {
     const info = ctx.getSectionInfo(el);
     if (!info) throw new Error("BLOCK_NOT_FOUND: could not locate the code block.");
@@ -510,42 +484,14 @@ export class WidgetRenderer {
       throw new Error(`NOT_FOUND: ${ctx.sourcePath}`);
     }
 
-    const adoptKey = options.adopt ? `${ctx.docId}::${info.lineStart}` : null;
-    const entry = adoptKey ? this.instances.get(adoptKey) : undefined;
-    if (adoptKey && entry) this.markPendingAdoption(adoptKey);
-
     let changed = false;
-    try {
-      await this.app.vault.process(file, content => {
-        const next = updateUiConfig(content, info.lineStart, patch);
-        if (next === null) throw new Error("BLOCK_NOT_FOUND: could not locate the code block.");
-        changed = next !== content;
-        return next;
-      });
-    } catch (error) {
-      if (adoptKey) this.pendingAdopt.delete(adoptKey);
-      throw error;
-    }
-    if (!changed) {
-      if (adoptKey) this.pendingAdopt.delete(adoptKey);
-      return false;
-    }
-    if (entry && !entry.done) {
-      for (const [key, value] of Object.entries(patch)) {
-        if (value === null) delete entry.config[key];
-        else entry.config[key] = value;
-      }
-    }
-    return true;
-  }
-
-  /** Expect a re-render from this block's own panel write and adopt it. */
-  private markPendingAdoption(key: string): void {
-    const at = Date.now();
-    this.pendingAdopt.set(key, at);
-    window.setTimeout(() => {
-      if (this.pendingAdopt.get(key) === at) this.pendingAdopt.delete(key);
-    }, 3000);
+    await this.app.vault.process(file, content => {
+      const next = updateUiConfig(content, info.lineStart, patch);
+      if (next === null) throw new Error("BLOCK_NOT_FOUND: could not locate the code block.");
+      changed = next !== content;
+      return next;
+    });
+    return changed;
   }
 
   private renderInvalidWidget(el: HTMLElement, ctx: MarkdownPostProcessorContext, name: string): void {

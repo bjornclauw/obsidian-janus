@@ -60,12 +60,17 @@ Through the `ui` object passed to every widget:
 - **Read the vault** — list notes in a folder (optionally by date range), list any files with size and modified time, read text, read JSON, read up to 200 files in one call, check whether a path exists, inspect a file.
 - **Write the vault** — create, overwrite, append, prepend, write JSON, create folders, move, delete to the trash. Writes can carry `expectedMtime`, so a widget refuses to overwrite a file that changed underneath it.
 - **Frontmatter** — read a note's properties and update or delete individual keys; updates default to the note the widget lives in.
+- **Metadata** — tags, aliases, headings, outgoing links and backlinks from Obsidian's metadata cache.
+- **Attachments** — a local resource URL for images and PDFs (`ui.vault.getResourcePath`).
+- **Safe edits** — `ui.vault.process` for read-modify-write, and `expectedMtime` on `append`/`prepend`.
 - **Open notes** — navigate to a note in the same pane or a split.
-- **Live updates** — subscribe to vault events (`modify`, `create`, `delete`, `rename`) and metadata changes, so a dashboard refreshes when files change.
-- **Per-widget state** — small in-memory values that survive a re-render of the block.
-- **Config** — read the `key: value` lines (after the widget id, or after a trailing `@config` line in an inline block), and write them back with `ui.block.setConfig`; Janus edits the block source, keeps the widget mounted and updates `ui.context.config`.
+- **Live updates** — subscribe to vault events (`modify`, `create`, `delete`, `rename`) and metadata changes, optionally filtered by path or folder.
+- **Per-widget state** — small in-memory values that survive re-renders and closing/reopening a note while Janus stays loaded. State is scoped by note, block position and identity: widget id for named widgets, inline content for inline blocks.
+- **Config** — read the `key: value` lines (after the widget id, or after a trailing `@config` line in an inline block) through `ui.context.config`. Config is author-controlled by default; an explicit `ui.block.setConfig` call can update the current block and follows Obsidian's normal render lifecycle.
+- **Runtime data** — use `ui.state` for temporary UI state and note properties for durable runtime values. A small durable choice may instead live in block config when the widget explicitly updates it. `Janus/data/` is for files a widget creates, such as exports.
+- **Loading shell** — a static skeleton appears while widget files and local assets load. Janus measures the rendered widget and reuses that height the next time the block loads, so the note keeps its shape. The skeleton has no animation or delay timer.
 - **Conveniences** — today's date, a toast notification, a confirm dialog, and `ui.onUnload` for cleaning up timers and listeners.
-- **Local libraries** — shared classic `.js` and `.css` files from the vault. Remote URLs and ES modules are refused.
+- **Local libraries** — shared classic `.js` and `.css` files from the vault. A named widget can keep its own assets in `./assets/` so the folder stays portable; shared libraries usually live in `Janus/lib/`. Remote URLs and ES modules are refused.
 
 ## Editing support
 
@@ -77,9 +82,11 @@ Through the `ui` object passed to every widget:
 ## Things to know
 
 - Deleting goes to the trash, never permanent.
-- Writing to the note that holds a block re-renders it and the widget is rebuilt. Keep UI state in `ui.state`, persistent data in notes or `Janus/data/`. A write through `ui.block.setConfig` is the exception: Janus keeps the widget mounted, so its DOM and focus survive.
+- Obsidian owns the code-block render lifecycle. A note re-render rebuilds the widget; Janus does not move an old Shadow DOM host into a new render container. Use `ui.onUnload` for cleanup and restore temporary state from `ui.state` and durable state from its source (usually frontmatter, sometimes block config).
+- Most durable runtime changes belong in note properties and may trigger a normal note re-render. A small durable choice may live in block config when the widget explicitly updates it. Keep high-frequency/transient UI state in `ui.state`; use `Janus/data/` for files a widget creates, not its settings.
 - A block does not re-run when properties are edited in the Properties panel; subscribe to the metadata and modify events if the UI shows frontmatter.
 - Inline blocks run as soon as the note is previewed.
+- Janus remembers the last measured height of each block for the loading shell, so a re-render does not collapse it. The first render after a reload uses a small `4rem` minimum; `min-height` in the block config is an optional override for async or unusually tall widgets.
 
 ## Storage and settings
 
@@ -136,6 +143,7 @@ During development you can use this repo as the plugin folder: clone or symlink 
 
 - New users: this README.
 - Widget authors and the full API: [examples/vault/_UI/README.md](examples/vault/_UI/README.md) — the demo vault uses the legacy `_UI` folder.
+- TypeScript definitions for widget code: [`types/janus-widgets.d.ts`](types/janus-widgets.d.ts). The widget API is version **1**; see [`api.json`](api.json).
 - Agents that support skills: [`skill/janus-quickstart`](skill/janus-quickstart/SKILL.md) for the one-page essentials, and [`skill/janus-widgets`](skill/janus-widgets/SKILL.md) for the full API reference.
 - Local models without skill support: [examples/vault/_UI/LLM-GUIDE.md](examples/vault/_UI/LLM-GUIDE.md).
 

@@ -9,9 +9,11 @@ The Shadow DOM isolates CSS and DOM, not JavaScript. Widget code runs with full 
 Janus is installed like any Obsidian plugin: enable it from **Settings → Community plugins**, or copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/janus/` and reload Obsidian. The skill cannot install the plugin.
 
 - Janus must be enabled in **Settings → Community plugins**.
+- The widget API is version **1**; the public signatures are in `types/janus-widgets.d.ts`.
 - Named widgets live under the configured **Vault folder**, default `Janus`: `Janus/widgets/<id>/`.
-- Shared classic `.js` and `.css` files usually live in `Janus/lib/`.
-- Widget-created data usually lives in `Janus/data/`.
+- A named widget should keep its own assets in `./assets/` so the folder is portable.
+- Shared classic `.js` and `.css` files used by several widgets usually live in `Janus/lib/`.
+- Most durable runtime settings belong in note properties. A small durable choice can live in block config when the widget explicitly updates it. Files a widget creates, such as exports, can live in `Janus/data/`.
 - Inline blocks live directly in a note and need no widgets folder.
 
 If the plugin is missing, stop and tell the user to install Janus before testing. If the widgets folder is missing, create it when the user wants a named widget. Existing `_UI/widgets` vaults are detected as a legacy root; the **Vault folder** setting can be changed in **Settings → Janus**. The user can also hide the configured vault folder from the File explorer in settings; the paths and the picker still work.
@@ -100,16 +102,7 @@ document.getElementById("app").textContent = `Today: ${ui.dates.today()}`;
 - `ui.context.widget` is `"inline"`.
 - `ui.context.config` is `{}` unless the block has an `@config` section.
 
-Inline config goes after the content, before the closing fence:
-
-```ui
-@inline
-<div>x</div>
-@config
-accent: blue
-```
-
-`ui.block.setConfig` rewrites those lines. Without an `@config` section it returns `CONFIG_UNSUPPORTED`.
+Add a trailing `@config` section only when the inline script reads author-controlled options from `ui.context.config`. `ui.block.setConfig` can update a block key-value and follows the normal note render lifecycle. Store temporary UI state in `ui.state` and durable runtime values in note properties unless a small durable choice is intentionally represented in block config.
 
 If the code contains triple backticks, use four or more backticks around the outer `ui` fence.
 
@@ -152,12 +145,18 @@ Add `chrome: none` to a named widget block or an inline `@config` to skip the he
 Widgets and inline blocks may load vault-local classic `.js` and `.css` files:
 
 ```html
+<!-- Named widget: relative to its own folder -->
+<script src="./assets/library.js"></script>
+<link rel="stylesheet" href="./assets/shared.css">
+
+<!-- Shared vault library -->
 <script src="Janus/lib/library.js"></script>
-<link rel="stylesheet" href="Janus/lib/shared.css">
 ```
 
-- Paths are vault-relative and normalized. `Janus/lib/` is the convention.
+- Named widgets can use `./` paths relative to their folder; this keeps the widget portable across roots and renames.
+- Other paths are vault-relative and normalized. `Janus/lib/` is the convention for a library shared by several widgets.
 - Hidden folders, `..`, absolute paths, remote URLs and non-`.js`/`.css` files are rejected.
+- Inline blocks use vault-relative asset paths; they do not use `./` widget-relative paths.
 - Classic scripts only. `<script type="module">` and ES modules are rejected.
 - Inline `<script>` content in a widget `index.html` is ignored; only local `script src` files load there, before `script.js`.
 - Inline scripts and local scripts run in document order. A local stylesheet from `index.html` loads before `style.css`.

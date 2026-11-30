@@ -39,6 +39,10 @@ The card grid an empty `ui` code block renders, listing available widgets read f
 
 Elements inside a widget with `class="janus-no-print"`. Janus hides them in print and PDF export; the rest of the widget prints. See `docs/decisions/2026-11-30-print-safe-controls.md`.
 
+## Loading shell
+
+The static skeleton Janus mounts in a block while it reads widget files and local assets. Janus measures the rendered widget and reuses that height for the next shell; `min-height` in the block config is an optional override. The shell is replaced when the widget mounts and is hidden in print.
+
 ## Shadow DOM
 
 The per-widget DOM/CSS isolation Janus renders widgets in. It scopes CSS and DOM, not JavaScript — it is not a security boundary.

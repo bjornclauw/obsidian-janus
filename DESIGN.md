@@ -85,6 +85,7 @@ Use Obsidian's `--size-4-*` variables where one fits. The pixel values above are
 - **Block chrome**: a 30px header above each inline block or widget in Live Preview only. A kind label (`widget` or `inline`) with a divider, then the widget id or `block`, and the status dot and badges on the left; save or folder action, more menu, then Obsidian's `</>` at the far right. The whole row fades in with the block hover, stays visible on keyboard focus and while the menu is open, and is always visible on touch. The right end is reserved for the core button, so no Janus control sits under it. Hidden in reading view and PDF export. `chrome: none` skips it for full-bleed widgets. See `work/block-chrome/plan.md`.
 - **Picker**: card grid with `repeat(auto-fill, minmax(min(220px, 1fr), 1fr))` and an 8px gap. Each card is at least 52px tall with a 28px icon tile and a two-line title/description.
 - **Widget shell**: width 100%, a max-width where the content reads better (for example 640px), 12–16px padding, and a 1px border with 8–12px radius only when the widget is a panel rather than page content.
+- **Loading shell**: a static skeleton (title, wide and medium bars) at the widget's final height. Janus measures the mounted widget and reuses the last height for the next shell; `min-height` in the block config is an optional override. No animation or delay timer; hidden in print. Replaced when the widget mounts.
 - **Forms**: label above the control, controls full width, one action row, and a status message next to the actions.
 
 ## Components
@@ -135,7 +136,8 @@ Use Obsidian's `--size-4-*` variables where one fits. The pixel values above are
 - Borrow Obsidian's theme instead of a Janus palette: `docs/decisions/2026-11-29-borrow-obsidian-theme.md`.
 - Hide the vault folder in the File explorer with an opt-in, scoped rule: `docs/decisions/2026-11-29-hide-vault-folder.md`.
 - Keep controls out of print with the opt-in `.janus-no-print` class: `docs/decisions/2026-11-30-print-safe-controls.md`.
-- Keep the mounted widget alive across its own config write: `docs/decisions/2026-11-30-widget-survives-config-writes.md`.
+- Keep block config author-controlled by default; use `ui.block.setConfig` sparingly for a small durable choice that belongs there, and follow Obsidian's normal render lifecycle: `docs/decisions/2026-11-30-static-block-config-and-normal-render-lifecycle.md`.
+- Reuse the measured widget height for the loading shell; `min-height` is only an override: `docs/decisions/2026-11-30-measured-widget-height.md`.
 - Inline blocks may be saved as widgets from the block header: `docs/decisions/2026-11-28-inline-ui-blocks.md`.
 
 ## Not decided yet

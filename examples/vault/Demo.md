@@ -13,6 +13,7 @@ weather
 latitude: 51.05
 longitude: 3.72
 city: Gent
+min-height: 38rem
 ```
 
 ## Inline block

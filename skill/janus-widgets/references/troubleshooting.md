@@ -33,13 +33,9 @@ Check the path and extension:
 - confirm **Allow local assets** is on;
 - confirm the file exists at the path.
 
-## `ui.block.setConfig` fails
+## A widget calls `ui.block.setConfig`
 
-- `CONFIG_UNSUPPORTED`: an inline block needs an `@config` section.
-- `BLOCK_NOT_FOUND`: the plugin could not find the block in the note; try from Live Preview and check the block source.
-- `BLOCK_EDIT_UNAVAILABLE`: edit the note source directly.
-
-A successful `ui.block.setConfig` write re-renders the block, but Janus carries the mounted widget into the new element, so the widget does not restart. Other writes and manual config edits still rebuild it.
+`ui.block.setConfig` is available for a small durable choice that belongs in the widget's key-value settings. Its write edits the note source and normally rebuilds the widget. Use `ui.state` for temporary choices and note properties for other durable runtime values; reserve `Janus/data/` for files the widget creates.
 
 ## Edit config is empty
 

@@ -9,55 +9,134 @@ import type {
   WriteResult
 } from "./types";
 
+export const JANUS_API_VERSION = 1;
+
+export type WidgetEventName = "modify" | "create" | "delete" | "rename" | "metadata";
+
+export interface WidgetEventPayload {
+  path: string;
+  oldPath?: string;
+}
+
+export interface EventFilter {
+  /** Only events for this exact note path. */
+  path?: string;
+  /** Only events inside this folder. */
+  folder?: string;
+  /** Include subfolders of `folder`; defaults to true. */
+  recursive?: boolean;
+}
+
+export interface ListNotesOptions {
+  /** Defaults to true. */
+  recursive?: boolean;
+  /** Frontmatter fields to include; at most 20. */
+  fields?: string[];
+  /** Frontmatter key used for the date range; defaults to `date`. */
+  dateField?: string;
+  /** Inclusive YYYY-MM-DD. */
+  from?: string;
+  /** Inclusive YYYY-MM-DD. */
+  to?: string;
+  /** Fall back to a date in the file name; defaults to true. */
+  useFileName?: boolean;
+}
+
+export interface ListFilesOptions {
+  /** Defaults to true. */
+  recursive?: boolean;
+}
+
+export interface WriteOptions {
+  /** Refuse the write when the file's mtime differs. */
+  expectedMtime?: number;
+}
+
+export interface OpenOptions {
+  newPane?: boolean;
+}
+
+export interface LinkInfo {
+  link: string;
+  original: string;
+  displayText?: string;
+}
+
+export interface HeadingInfo {
+  heading: string;
+  level: number;
+}
+
+export interface BacklinkInfo {
+  path: string;
+  count: number;
+}
+
+export interface MetadataApi {
+  /** Tags with their leading #; includes frontmatter and inline tags. */
+  tags: (path?: string) => string[];
+  aliases: (path?: string) => string[];
+  headings: (path?: string) => HeadingInfo[];
+  links: (path?: string) => LinkInfo[];
+  /** Notes that link to this one; scans the metadata cache. */
+  backlinks: (path?: string) => BacklinkInfo[];
+}
+
 export interface WidgetApi {
   context: Readonly<{
     widget: string;
     sourcePath: string;
     config: Readonly<WidgetConfig>;
   }>;
-  onUnload: (callback: () => void) => () => void;
   block: {
-    setConfig: (patch: unknown) => Promise<boolean>;
+    setConfig: (patch: Record<string, string | number | boolean | null>) => Promise<boolean>;
   };
+  onUnload: (callback: () => void) => () => void;
   vault: {
-    listNotes: (folder?: unknown, options?: unknown) => Promise<NoteInfo[]>;
-    listFiles: (folder?: unknown, options?: unknown) => FileInfo[];
-    read: (path: unknown) => Promise<string>;
-    readMany: (paths: unknown) => Promise<ReadManyItem[]>;
-    readJSON: (path: unknown) => Promise<unknown>;
-    stat: (path: unknown) => StatResult;
-    exists: (path: unknown) => boolean;
-    create: (path: unknown, content: unknown) => Promise<WriteResult>;
-    write: (path: unknown, content: unknown, options?: unknown) => Promise<WriteResult>;
-    append: (path: unknown, text: unknown) => Promise<WriteResult>;
-    prepend: (path: unknown, text: unknown) => Promise<WriteResult>;
-    createFolder: (path: unknown) => Promise<{ path: string }>;
-    move: (path: unknown, newPath: unknown) => Promise<MoveResult>;
-    delete: (path: unknown) => Promise<boolean>;
-    writeJSON: (path: unknown, value: unknown, options?: unknown) => Promise<WriteResult>;
+    listNotes: (folder?: string, options?: ListNotesOptions) => Promise<NoteInfo[]>;
+    listFiles: (folder?: string, options?: ListFilesOptions) => FileInfo[];
+    read: (path: string) => Promise<string>;
+    readMany: (paths: string[]) => Promise<ReadManyItem[]>;
+    readJSON: (path: string) => Promise<unknown>;
+    stat: (path: string) => StatResult;
+    exists: (path: string) => boolean;
+    create: (path: string, content: string) => Promise<WriteResult>;
+    write: (path: string, content: string, options?: WriteOptions) => Promise<WriteResult>;
+    append: (path: string, text: string, options?: WriteOptions) => Promise<WriteResult>;
+    prepend: (path: string, text: string, options?: WriteOptions) => Promise<WriteResult>;
+    createFolder: (path: string) => Promise<{ path: string }>;
+    move: (path: string, newPath: string) => Promise<MoveResult>;
+    delete: (path: string) => Promise<boolean>;
+    writeJSON: (path: string, value: unknown, options?: WriteOptions) => Promise<WriteResult>;
+    /** Local `file://`-style URL for images and attachments. */
+    getResourcePath: (path: string) => string;
+    /** Read-modify-write with the write policy applied after the callback. */
+    process: (path: string, callback: (content: string) => string) => Promise<WriteResult>;
   };
   frontmatter: {
-    get: (path?: unknown) => PlainFrontmatter;
-    update: (path: unknown, patch: unknown) => Promise<PlainFrontmatter>;
+    get: (path?: string) => PlainFrontmatter;
+    update: (path: string | undefined, patch: Record<string, unknown>) => Promise<PlainFrontmatter>;
   };
   navigation: {
-    open: (path: unknown, options?: unknown) => Promise<boolean>;
+    open: (path: string, options?: OpenOptions) => Promise<boolean>;
   };
   dates: {
     today: () => string;
   };
   events: {
-    on: (name: string, handler: (payload: Record<string, unknown>) => void) => () => void;
+    on: (
+      name: WidgetEventName,
+      handler: (payload: WidgetEventPayload) => void,
+      filter?: EventFilter
+    ) => () => void;
   };
   state: {
-    get: (key: unknown) => unknown;
-    set: (key: unknown, value: unknown) => boolean;
-    delete: (key: unknown) => boolean;
+    get: (key: string) => unknown;
+    set: (key: string, value: unknown) => boolean;
+    delete: (key: string) => boolean;
     clear: () => number;
   };
-  ui: {
-    notify: (message: unknown) => boolean;
-    confirm: (message: unknown) => Promise<boolean>;
-    resize: (height?: unknown) => void;
-  };
+  metadata: MetadataApi;
+  notify: (message: string) => boolean;
+  confirm: (message: string) => Promise<boolean>;
 }

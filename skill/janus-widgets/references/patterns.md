@@ -22,15 +22,15 @@ const items = await ui.vault.readMany(notes.map(note => note.path));
 async function capture(text) {
   const day = ui.dates.today();
   await ui.vault.append("inbox.md", `- ${day} ${text}\n`);
-  await ui.ui.notify("Added to inbox");
+  await ui.notify("Added to inbox");
 }
 ```
 
 ## Safe overwrite
 
 ```js
-const info = await ui.vault.stat("Janus/data/state.json");
-await ui.vault.write("Janus/data/state.json", next, {
+const info = await ui.vault.stat("Janus/data/export.json");
+await ui.vault.write("Janus/data/export.json", next, {
   expectedMtime: info ? info.mtime : null
 });
 ```
@@ -49,14 +49,13 @@ await ui.frontmatter.update("journal/2026-11-11.md", {
 
 Omitting the path updates the note containing the widget.
 
-## Config update
+## Persist a durable runtime choice
 
 ```js
-await ui.block.setConfig({ title: "Root cause", number: 2 });
-await ui.block.setConfig({ subtitle: null });
+await ui.frontmatter.update(undefined, { dashboard_period: "week" });
 ```
 
-`null` removes a key. Inline blocks need an `@config` section.
+Read the property when the widget starts. A property write may rebuild the widget through Obsidian's normal lifecycle, so clean up with `ui.onUnload` and restore the UI from frontmatter. Keep values that only need to survive a re-render during this plugin session in `ui.state` instead.
 
 ## Live refresh
 
@@ -82,16 +81,16 @@ Check `payload.path`; events fire for the whole vault. Debounce because Obsidian
 ## Keep UI state across a re-render
 
 ```js
-const open = await ui.state.get("open");
-const isOpen = open === true;
+let isOpen = (await ui.state.get("open")) === true;
 
 button.addEventListener("click", async () => {
-  await ui.state.set("open", !isOpen);
+  isOpen = !isOpen;
+  await ui.state.set("open", isOpen);
   render();
 });
 ```
 
-`ui.state` is memory only. Use a note or `Janus/data/*.json` for persistent data.
+`ui.state` is memory only, but closing and reopening a note does not clear it while Janus remains loaded. Use note properties for most durable runtime values; use block config for a small durable choice only when the widget explicitly writes it. Reserve `Janus/data/` for files the widget creates.
 
 ## Navigate to a note
 
@@ -103,7 +102,7 @@ await ui.navigation.open("journal/2026-11-12.md", { newPane: true });
 ## Confirm before deleting
 
 ```js
-if (await ui.ui.confirm("Move this note to the trash?")) {
+if (await ui.confirm("Move this note to the trash?")) {
   await ui.vault.delete("journal/old.md");
 }
 ```
@@ -113,5 +112,5 @@ if (await ui.ui.confirm("Move this note to the trash?")) {
 ## Show a notice
 
 ```js
-await ui.ui.notify("Saved");
+await ui.notify("Saved");
 ```

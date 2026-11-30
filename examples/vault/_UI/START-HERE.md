@@ -58,8 +58,11 @@ latitude: 51.05
 longitude: 3.72
 units: metric
 refreshMinutes: 30
+min-height: 38rem
 ```
 ````
+
+Add `min-height` only for async or unusually tall widgets: Janus measures the rendered widget and reuses that height while it shows the loading skeleton. Without an explicit value, the skeleton uses a 4rem minimum.
 
 Open **More actions → Edit config** to edit the values. Existing keys are fixed by the widget: change a value or add an optional field. To rename or remove a key, edit the block source. If the block has no config lines, the editor says so; widget-owned state is not shown there.
 

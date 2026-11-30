@@ -121,6 +121,22 @@ class Setting {
   }
 }
 
+function getAllTags(cache) {
+  const tags = [];
+  for (const tag of cache?.tags ?? []) {
+    const value = typeof tag === "string" ? tag : tag.tag;
+    if (value) tags.push(value.startsWith("#") ? value : `#${value}`);
+  }
+  const frontmatter = cache?.frontmatter?.tags;
+  if (typeof frontmatter === "string") tags.push(frontmatter.startsWith("#") ? frontmatter : `#${frontmatter}`);
+  if (Array.isArray(frontmatter)) {
+    for (const tag of frontmatter) {
+      if (typeof tag === "string") tags.push(tag.startsWith("#") ? tag : `#${tag}`);
+    }
+  }
+  return tags.length ? [...new Set(tags)] : null;
+}
+
 module.exports = {
   Events,
   MarkdownRenderChild,
@@ -130,5 +146,6 @@ module.exports = {
   Plugin,
   PluginSettingTab,
   Setting,
-  Vault
+  Vault,
+  getAllTags
 };

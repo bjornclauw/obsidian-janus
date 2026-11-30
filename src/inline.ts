@@ -36,7 +36,7 @@ function relTokens(link: Element): string[] {
   return (link.getAttribute("rel") || "").toLowerCase().split(/\s+/).filter(Boolean);
 }
 
-export function parseInlineHtml(html: string): ParsedInlineHtml {
+export function parseInlineHtml(html: string, base?: string): ParsedInlineHtml {
   const source = new DOMParser().parseFromString(html, "text/html");
   const styles: InlineStyleStep[] = [];
   const scripts: InlineScriptStep[] = [];
@@ -49,7 +49,7 @@ export function parseInlineHtml(html: string): ParsedInlineHtml {
     if (node.tagName.toLowerCase() === "link") {
       if (!relTokens(node).includes("stylesheet")) return;
       const href = node.getAttribute("href") || "";
-      styles.push({ src: assetPath(href, "style") });
+      styles.push({ src: assetPath(href, "style", base) });
       return;
     }
 
@@ -58,7 +58,7 @@ export function parseInlineHtml(html: string): ParsedInlineHtml {
       throw new Error("ASSET_MODULE_UNSUPPORTED: ES modules are not supported.");
     }
     const src = node.getAttribute("src");
-    if (src) scripts.push({ src: assetPath(src, "script") });
+    if (src) scripts.push({ src: assetPath(src, "script", base) });
     else scripts.push({ content: node.textContent ?? "" });
   });
 

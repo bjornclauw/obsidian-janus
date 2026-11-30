@@ -27,6 +27,15 @@ Each widget has its own Shadow DOM:
 
 Use `root.querySelector()` or `document.getElementById()` to find elements inside the widget.
 
+## Loading and `min-height`
+
+Janus measures the rendered widget and reuses that height for the loading shell, so you normally do not need `min-height`.
+
+- Add `min-height` to the block config only as an override for async or unusually tall widgets: `18rem`, `38rem`, `240px`.
+- Without an explicit `min-height`, the skeleton uses a `4rem` minimum and the measured height once the widget has rendered.
+- The skeleton has no animation or delay timer and is hidden in print and PDF export.
+- It does not preserve focus, scroll or in-flight requests. A normal remount runs `script.js` again; restore temporary state from `ui.state` and durable values from frontmatter or block config.
+
 ## Layout
 
 - Give the widget `width: 100%` and a max-width only when the content reads better narrower.
@@ -66,7 +75,10 @@ Use `root.querySelector()` or `document.getElementById()` to find elements insid
 
 ## Local styles
 
-- Put shared CSS in `Janus/lib/shared.css` and load it with a stylesheet link.
+- Named widgets can keep assets inside their own folder: `./assets/shared.css` resolves under the widget folder, so the folder can be copied to another vault or root.
+- Use a vault-relative path such as `Janus/lib/shared.css` only for a library shared by several widgets.
+- `../` is rejected; assets always stay inside the widget folder when you use `./`.
+- Inline blocks use vault-relative asset paths.
 - Remote stylesheets and fonts are rejected.
 - Inline `<style>` in a widget `index.html` is ignored; use `style.css`.
 - Inline blocks may embed `<style>` directly.

@@ -1,5 +1,48 @@
 .janus-widget {
   display: block;
+  box-sizing: border-box;
+  min-height: 4rem;
+}
+.janus-loading-skeleton {
+  box-sizing: border-box;
+  display: grid;
+  align-content: center;
+  gap: .65rem;
+  min-height: inherit;
+  padding: .85rem 1rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+.janus-skeleton-line {
+  height: .7rem;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+}
+.janus-skeleton-title {
+  width: 34%;
+  height: .9rem;
+}
+.janus-skeleton-wide {
+  width: 92%;
+}
+.janus-skeleton-medium {
+  width: 64%;
+}
+.janus-loading-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+@media print {
+  .janus-loading {
+    display: none !important;
+  }
 }
 
 /* Live Preview header. It sits outside the widget Shadow DOM and reserves the

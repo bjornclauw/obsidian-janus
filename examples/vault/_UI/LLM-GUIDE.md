@@ -4,6 +4,8 @@
 
 You are writing a self-contained widget for Obsidian. The widget is plain HTML, CSS and JavaScript loaded by the Janus plugin. It is rendered directly in the note inside a Shadow DOM and has full Obsidian privileges, like DataviewJS.
 
+The widget API is version 1. Use the methods in this guide; do not invent methods. `types/janus-widgets.d.ts` in the repository has the TypeScript signatures.
+
 Use normal web APIs. Do not use DataviewJS.
 
 ## Output contract
@@ -60,7 +62,8 @@ Rules:
 - Inline config is optional. Put `@config` on its own line after the code, then `key: value` lines. `ui.context.config` gets those values, and `ui.block.setConfig` can edit them. Without `@config`, an inline block has no config and `ui.block.setConfig` returns `CONFIG_UNSUPPORTED`.
 - The Live Preview header is automatic. Add `chrome: none` to the config when the design must start at the top edge; it has no effect on reading view or PDF, and `chrome` is a reserved key.
 - Wrap buttons, toolbars and other controls in `<div class="janus-no-print">`; Janus hides it in print and PDF export, while the rest of the content prints.
-- Vault-local classic assets are allowed: `<script src="_UI/lib/library.js"></script>` and `<link rel="stylesheet" href="_UI/lib/shared.css">`. Put the library in `_UI/lib/`; do not use remote URLs or ES modules. `@config` values are data, not asset declarations.
+- Set `min-height` only as an override for async or unusually tall widgets (`18rem`, `38rem`, `240px`). Janus measures the rendered widget and reuses that height for the loading skeleton while it reads files and local assets.
+- Vault-local classic assets are allowed. A named widget can keep them in its own folder: `<script src="./assets/library.js"></script>` and `<link rel="stylesheet" href="./assets/shared.css">`. Inline blocks use vault-relative paths such as `_UI/lib/library.js`. Do not use remote URLs or ES modules. `@config` values are data, not asset declarations.
 - If the code contains triple backticks, use four or more backticks around the `ui` block.
 - Use a widget instead when the UI will be reused, needs configuration, or should appear in the picker.
 - If the UI displays frontmatter, subscribe to `ui.events.on("metadata", …)` and `ui.events.on("modify", …)` and re-render. A rendered block does not re-run when the Properties panel edits frontmatter.
@@ -225,9 +228,8 @@ await ui.state.delete("collapsed")
 await ui.state.clear()
 
 // Obsidian UI
-await ui.ui.notify("Saved")
-await ui.ui.confirm("Delete this note?") // boolean
-ui.ui.resize(320)                       // no-op, kept for compatibility
+ui.notify("Saved")
+await ui.confirm("Delete this note?") // boolean
 
 // Lifecycle
 ui.onUnload(() => clearInterval(timer))
@@ -285,7 +287,7 @@ async function capture(text) {
   if (!value) return;
   const day = await ui.dates.today();
   await ui.vault.append("inbox.md", `- ${day} ${value}\n`);
-  await ui.ui.notify("Added to inbox");
+  await ui.notify("Added to inbox");
 }
 ```
 
@@ -333,7 +335,7 @@ function setCollapsed(value) {
 ### Confirm before deleting
 
 ```js
-const ok = await ui.ui.confirm("Move this note to the trash?");
+const ok = await ui.confirm("Move this note to the trash?");
 if (!ok) return;
 await ui.vault.delete("journal/old.md");
 ```
@@ -361,7 +363,7 @@ Show the message to the user. For `CONFLICT`, reload the data before retrying.
 
 Writing to the note that contains the widget re-renders the note; the widget is rebuilt and `script.js` runs again. Keep persistent data in notes or `_UI/data/*.json`, and keep UI state in `ui.state`. Do not rely on variables surviving a re-render.
 
-`ui.block.setConfig` is the exception. Janus carries the mounted widget into the new block element, so its DOM and focus survive, `script.js` does not run again, and `ui.context.config` is updated in place.
+Janus shows a static loading skeleton in the new block while it reads the widget files. It measures the rendered widget and reuses that height, so you normally do not need `min-height`; use it only as an override for async or unusually tall widgets. The remount does not preserve focus, scroll or in-flight requests. Use `ui.block.setConfig` sparingly for a small durable choice; keep transient UI state in `ui.state`.
 
 ## Checklist before returning code
 

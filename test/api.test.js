@@ -46,6 +46,7 @@ class FakeVault extends Events {
   constructor() {
     super();
     this.files = [];
+    this.adapter = { getResourcePath: target => `app://local/${target}` };
   }
 
   getAbstractFileByPath(target) {
@@ -132,7 +133,8 @@ function makePlugin(policy = {}) {
   const app = {
     vault,
     metadataCache,
-    fileManager
+    fileManager,
+    adapter: { getResourcePath: path => `app://local/${path}` }
   };
   const api = new JanusApi(app, {
     writeFolders: [],
@@ -145,7 +147,8 @@ function makePlugin(policy = {}) {
   }, new Map());
   const context = {
     sourcePath: "note.md",
-    instanceKey: "note.md::abc"
+    instanceKey: "note.md::abc",
+    updateBlockConfig: async () => true
   };
   return { app, api, vault, context };
 }
@@ -203,6 +206,10 @@ test("saveInlineWidget refuses invalid or existing ids", async () => {
 test("assetPath accepts local classic assets and rejects unsafe paths", () => {
   assert.equal(H.assetPath("_UI/lib/JsBarcode.all.js", "script"), "_UI/lib/JsBarcode.all.js");
   assert.equal(H.assetPath("styles\\theme.CSS", "style"), "styles/theme.CSS");
+  assert.equal(H.assetPath("./assets/icon.js", "script", "Janus/widgets/weather"), "Janus/widgets/weather/assets/icon.js");
+  assert.equal(H.assetPath("./assets/theme.css", "style", "_UI/widgets/weather"), "_UI/widgets/weather/assets/theme.css");
+  assert.throws(() => H.assetPath("./assets/icon.js", "script"), /relative asset/);
+  assert.throws(() => H.assetPath("./../icon.js", "script", "Janus/widgets/weather"), /PATH_ESCAPE/);
   assert.throws(() => H.assetPath("https://cdn.example/x.js", "script"), /ASSET_REMOTE_UNSUPPORTED/);
   assert.throws(() => H.assetPath("/_UI/lib/x.js", "script"), /ASSET_PATH_INVALID/);
   assert.throws(() => H.assetPath("\\\\_UI\\\\lib\\\\x.js", "script"), /ASSET_PATH_INVALID/);
@@ -306,49 +313,48 @@ test("the widget api object exposes the typed calls widgets use", async () => {
     sourcePath: "note.md",
     config: { height: 100 }
   });
-  for (const name of ["listNotes", "listFiles", "read", "readMany", "readJSON", "stat", "exists", "create", "write", "append", "prepend", "createFolder", "move", "delete", "writeJSON"]) {
+  for (const name of ["listNotes", "listFiles", "read", "readMany", "readJSON", "stat", "exists", "create", "write", "append", "prepend", "createFolder", "move", "delete", "writeJSON", "getResourcePath", "process"]) {
     assert.equal(typeof widgetApi.vault[name], "function", `widgetApi.vault.${name}`);
   }
   for (const name of ["get", "update"]) {
     assert.equal(typeof widgetApi.frontmatter[name], "function", `widgetApi.frontmatter.${name}`);
   }
+  for (const name of ["tags", "aliases", "headings", "links", "backlinks"]) {
+    assert.equal(typeof widgetApi.metadata[name], "function", `widgetApi.metadata.${name}`);
+  }
   assert.equal(typeof widgetApi.navigation.open, "function");
   assert.equal(typeof widgetApi.dates.today, "function");
-  assert.equal(typeof widgetApi.ui.notify, "function");
-  assert.equal(typeof widgetApi.ui.confirm, "function");
-  assert.equal(typeof widgetApi.block.setConfig, "function");
-
+  assert.equal(typeof widgetApi.notify, "function");
+  assert.equal(typeof widgetApi.confirm, "function");
+  assert.equal(widgetApi.ui, undefined);
   const created = await widgetApi.vault.create("journal/a.md", "hello");
   assert.equal(created.created, true);
   assert.equal(await widgetApi.vault.read("journal/a.md"), "hello");
-  assert.equal(await widgetApi.ui.notify("hello"), true);
+  assert.equal(await widgetApi.notify("hello"), true);
   assert.equal(await widgetApi.dates.today(), H.localIsoDate());
 });
 
-test("widget block.setConfig passes a validated patch to the renderer", async () => {
+test("widget block.setConfig forwards a validated patch", async () => {
   const { api, context } = makePlugin();
   let received;
   const widgetApi = api.createWidgetApi(
     "section-header",
     {},
-    context,
+    {
+      ...context,
+      updateBlockConfig: async patch => {
+        received = patch;
+        return true;
+      }
+    },
     new Set(),
-    new Set(),
-    async patch => {
-      received = patch;
-      return true;
-    }
+    new Set()
   );
 
   assert.equal(await widgetApi.block.setConfig({ title: "Root cause", number: 2, remove: null }), true);
   assert.deepEqual(received, { title: "Root cause", number: 2, remove: null });
   await assert.rejects(widgetApi.block.setConfig({ bad: { nested: true } }), /ARGS_INVALID/);
-});
-
-test("widget block.setConfig is unavailable without a block editor", async () => {
-  const { api, context } = makePlugin();
-  const widgetApi = api.createWidgetApi("section-header", {}, context, new Set(), new Set());
-  await assert.rejects(widgetApi.block.setConfig({ title: "X" }), /BLOCK_EDIT_UNAVAILABLE/);
+  await assert.rejects(widgetApi.block.setConfig({ long: "x".repeat(501) }), /ARGS_INVALID/);
 });
 
 test("widget events subscribe by name and unsubscribe", async () => {
@@ -370,6 +376,65 @@ test("widget events subscribe by name and unsubscribe", async () => {
   off();
   for (const ref of vault.refs) if (ref.name === "modify") ref.handler(file);
   assert.equal(seen.length, 1);
+});
+
+test("event filters restrict by path or folder", async () => {
+  const { api, vault, context } = makePlugin();
+  const widgetApi = api.createWidgetApi("weekview", {}, context, new Set(), new Set());
+  const seen = [];
+  widgetApi.events.on("modify", payload => seen.push(payload.path), { folder: "journal", recursive: false });
+  widgetApi.events.on("modify", payload => seen.push(payload.path), { path: "inbox/x.md" });
+  assert.throws(() => widgetApi.events.on("modify", () => {}, { path: "a", folder: "b" }), /ARGS_INVALID/);
+
+  for (const target of ["journal/a.md", "journal/sub/b.md", "inbox/x.md", "inbox/y.md"]) {
+    const file = new FakeFile(target, "");
+    for (const ref of vault.refs) if (ref.name === "modify") ref.handler(file);
+  }
+  assert.deepEqual(seen, ["journal/a.md", "inbox/x.md"]);
+});
+
+test("widget metadata reads tags, aliases, headings, links and backlinks", async () => {
+  const { api, app, vault, context } = makePlugin();
+  await vault.create("journal/tagged.md", "# Intro\n[[Note]]");
+  app.metadataCache.getFileCache = file => file.path === "journal/tagged.md"
+    ? {
+        frontmatter: { aliases: ["Alias"] },
+        tags: [{ tag: "#one" }],
+        headings: [{ heading: "Intro", level: 1 }],
+        links: [{ link: "Note", original: "[[Note]]", displayText: "Note" }]
+      }
+    : { frontmatter: {} };
+  app.metadataCache.resolvedLinks = {
+    "journal/tagged.md": { "journal/tagged.md": 1 },
+    "journal/source.md": { "journal/tagged.md": 2 }
+  };
+
+  const widgetApi = api.createWidgetApi("weekview", {}, context, new Set(), new Set());
+  assert.deepEqual(widgetApi.metadata.tags("journal/tagged.md"), ["#one"]);
+  assert.deepEqual(widgetApi.metadata.aliases("journal/tagged.md"), ["Alias"]);
+  assert.deepEqual(widgetApi.metadata.headings("journal/tagged.md"), [{ heading: "Intro", level: 1 }]);
+  assert.deepEqual(widgetApi.metadata.links("journal/tagged.md"), [
+    { link: "Note", original: "[[Note]]", displayText: "Note" }
+  ]);
+  assert.deepEqual(widgetApi.metadata.backlinks("journal/tagged.md"), [{ path: "journal/source.md", count: 2 }]);
+});
+
+test("vault getResourcePath and process use the write policy", async () => {
+  const { api, vault, context } = makePlugin();
+  await vault.create("journal/a.md", "hello");
+  const widgetApi = api.createWidgetApi("weekview", {}, context, new Set(), new Set());
+
+  assert.equal(widgetApi.vault.getResourcePath("journal/a.md"), "app://local/journal/a.md");
+  const processed = await widgetApi.vault.process("journal/a.md", data => `${data} world`);
+  assert.equal(processed.created, false);
+  assert.equal(await widgetApi.vault.read("journal/a.md"), "hello world");
+  await assert.rejects(widgetApi.vault.process("journal/a.md", () => ({})), /ARGS_INVALID/);
+
+  const file = vault.getAbstractFileByPath("journal/a.md");
+  const mtime = file.stat.mtime;
+  await widgetApi.vault.append("journal/a.md", "!", { expectedMtime: mtime });
+  await assert.rejects(widgetApi.vault.prepend("journal/a.md", "!", { expectedMtime: mtime }), /CONFLICT/);
+  await assert.rejects(widgetApi.vault.append("journal/new.md", "x", { expectedMtime: mtime }), /CONFLICT/);
 });
 
 test("move enforces the write policy on the source", async () => {

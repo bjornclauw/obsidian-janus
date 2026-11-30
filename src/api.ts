@@ -1,5 +1,5 @@
-import { Notice } from "obsidian";
-import type { App, TAbstractFile, TFile } from "obsidian";
+import { Notice, getAllTags } from "obsidian";
+import type { App, CachedMetadata, TAbstractFile, TFile } from "obsidian";
 import { JanusConfirmModal } from "./confirm";
 import {
   DEFAULT_SETTINGS,
@@ -31,15 +31,38 @@ import type {
   WidgetConfig,
   WriteResult
 } from "./types";
+import type {
+  WidgetApi,
+  WidgetEventPayload
+} from "./widget-api";
 import type { UiConfigPatch } from "./ui-block";
-import type { WidgetApi } from "./widget-api";
 export interface StateEntry {
   value: unknown;
 }
 
-export type BlockConfigSetter = (patch: UiConfigPatch) => Promise<boolean>;
-
 type EventPayload = Record<string, unknown>;
+
+function normalizeConfigPatch(value: unknown): UiConfigPatch {
+  if (!isRecord(value)) throw new Error("ARGS_INVALID: block config expects an object.");
+  const entries = Object.entries(value);
+  if (entries.length > 20) throw new Error("ARGS_INVALID: too many block config fields.");
+  const patch: UiConfigPatch = {};
+  for (const [key, item] of entries) {
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key) || key === "__proto__" || key === "constructor" || key === "prototype") {
+      throw new Error(`ARGS_INVALID: invalid config key: ${key}`);
+    }
+    if (item === null || typeof item === "boolean") {
+      patch[key] = item;
+    } else if (typeof item === "string" && item.length <= 500) {
+      patch[key] = item;
+    } else if (typeof item === "number" && Number.isFinite(item)) {
+      patch[key] = item;
+    } else {
+      throw new Error(`ARGS_INVALID: invalid config value for ${key}.`);
+    }
+  }
+  return patch;
+}
 
 type EventSource = (app: App, handler: (payload: EventPayload) => void) => EventRegistration;
 
@@ -73,6 +96,34 @@ export type EventName = keyof typeof EVENT_SOURCES;
 
 function isEventName(value: unknown): value is EventName {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(EVENT_SOURCES, value);
+}
+
+interface NormalizedEventFilter {
+  path?: string;
+  folder?: string;
+  recursive: boolean;
+}
+
+function normalizeEventFilter(value: unknown): NormalizedEventFilter {
+  const opts = isRecord(value) ? value : {};
+  const rawPath = typeof opts.path === "string" && opts.path.trim() ? safePath(opts.path) : undefined;
+  let folder: string | undefined;
+  if (opts.folder === "") folder = "";
+  else if (typeof opts.folder === "string" && opts.folder.trim()) folder = safePath(opts.folder);
+  if (rawPath && folder !== undefined) {
+    throw new Error("ARGS_INVALID: use either path or folder in an event filter, not both.");
+  }
+  return { path: rawPath, folder, recursive: opts.recursive !== false };
+}
+
+function matchesEventFilter(filter: NormalizedEventFilter, payload: EventPayload): boolean {
+  const path = String(payload.path ?? "");
+  if (filter.path) return path === filter.path;
+  if (filter.folder === undefined) return true;
+  if (filter.folder === "") return filter.recursive ? true : !path.includes("/");
+  if (filter.recursive) return path.startsWith(filter.folder + "/");
+  const index = path.lastIndexOf("/");
+  return (index === -1 ? "" : path.slice(0, index)) === filter.folder;
 }
 
 export interface WritePolicy {
@@ -142,16 +193,21 @@ export class JanusApi {
     config: WidgetConfig,
     context: ApiContext,
     activeEvents: Set<EventRegistration>,
-    unloadCallbacks: Set<() => void>,
-    setConfig?: BlockConfigSetter
+    unloadCallbacks: Set<() => void>
   ): WidgetApi {
     const events = {
-      on: (name: string, handler: (payload: Record<string, unknown>) => void): (() => void) => {
+      on: (
+        name: string,
+        handler: (payload: WidgetEventPayload) => void,
+        filterValue?: unknown
+      ): (() => void) => {
         if (!isEventName(name)) throw new Error(`EVENT_INVALID: ${name}`);
         if (typeof handler !== "function") throw new Error("EVENT_HANDLER_INVALID: handler must be a function.");
+        const filter = normalizeEventFilter(filterValue);
         const registration = this.attachVaultEvent(name, payload => {
+          if (!matchesEventFilter(filter, payload)) return;
           try {
-            handler(payload);
+            handler(payload as unknown as WidgetEventPayload);
           } catch (error) {
             console.error("Janus event handler error:", error);
           }
@@ -169,38 +225,15 @@ export class JanusApi {
         sourcePath: context.sourcePath,
         config
       }),
+      block: {
+        setConfig: async (patch: unknown) => context.updateBlockConfig(normalizeConfigPatch(patch))
+      },
       onUnload: (callback: () => void): (() => void) => {
         if (typeof callback !== "function") throw new Error("EVENT_HANDLER_INVALID: callback must be a function.");
         unloadCallbacks.add(callback);
         return () => {
           unloadCallbacks.delete(callback);
         };
-      },
-      block: {
-        setConfig: async (patch: unknown): Promise<boolean> => {
-          if (!setConfig) throw new Error("BLOCK_EDIT_UNAVAILABLE: this block cannot be edited.");
-          if (!isRecord(patch)) throw new Error("ARGS_INVALID: block config must be an object.");
-          const keys = Object.keys(patch);
-          if (keys.length > 20) throw new Error("ARGS_INVALID: too many config fields.");
-          if (!keys.length) return true;
-
-          const clean: UiConfigPatch = {};
-          for (const key of keys) {
-            if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key)) {
-              throw new Error(`ARGS_INVALID: invalid config key: ${key}`);
-            }
-            const value = patch[key];
-            if (value === null) {
-              clean[key] = null;
-              continue;
-            }
-            if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
-              throw new Error(`ARGS_INVALID: config value for ${key} must be text, a number, a boolean or null.`);
-            }
-            clean[key] = value;
-          }
-          return setConfig(clean);
-        }
       },
       vault: {
         listNotes: (folder?: unknown, options?: unknown) => this.listNotes(folder ?? "", options ?? {}),
@@ -210,14 +243,21 @@ export class JanusApi {
         readJSON: (path: unknown) => this.readJson(path),
         stat: (path: unknown) => this.statFile(path),
         exists: (path: unknown) => this.existsFile(path),
-        create: (path: unknown, content: unknown) => this.createFile(path, content == null ? "" : String(content)),
-        write: (path: unknown, content: unknown, options?: unknown) => this.writeFile(path, content == null ? "" : String(content), options ?? {}),
-        append: (path: unknown, text: unknown) => this.editFile(path, text == null ? "" : String(text), false),
-        prepend: (path: unknown, text: unknown) => this.editFile(path, text == null ? "" : String(text), true),
+        create: (path: unknown, content: unknown) =>
+          this.createFile(path, content == null ? "" : String(content)),
+        write: (path: unknown, content: unknown, options?: unknown) =>
+          this.writeFile(path, content == null ? "" : String(content), options ?? {}),
+        append: (path: unknown, text: unknown, options?: unknown) =>
+          this.editFile(path, text == null ? "" : String(text), false, options ?? {}),
+        prepend: (path: unknown, text: unknown, options?: unknown) =>
+          this.editFile(path, text == null ? "" : String(text), true, options ?? {}),
         createFolder: (path: unknown) => this.createFolder(path),
         move: (path: unknown, newPath: unknown) => this.moveFile(path, newPath),
         delete: (path: unknown) => this.deleteFile(path),
-        writeJSON: (path: unknown, value: unknown, options?: unknown) => this.writeJson(path, value, options ?? {})
+        writeJSON: (path: unknown, value: unknown, options?: unknown) =>
+          this.writeJson(path, value, options ?? {}),
+        getResourcePath: (path: unknown) => this.getResourcePath(path),
+        process: (path: unknown, callback: (content: string) => string) => this.processFile(path, callback)
       },
       frontmatter: {
         get: (path?: unknown) => this.frontmatterGet(path || context.sourcePath),
@@ -236,11 +276,15 @@ export class JanusApi {
         delete: (key: unknown) => this.stateDelete(key, context),
         clear: () => this.stateClear(context)
       },
-      ui: {
-        notify: (message: unknown) => this.notify(String(message)),
-        confirm: (message: unknown) => this.confirm(String(message).slice(0, 500)),
-        resize: (_height?: unknown): void => {}
-      }
+      metadata: {
+        tags: (path?: unknown) => this.metadataTags(path || context.sourcePath),
+        aliases: (path?: unknown) => this.metadataAliases(path || context.sourcePath),
+        headings: (path?: unknown) => this.metadataHeadings(path || context.sourcePath),
+        links: (path?: unknown) => this.metadataLinks(path || context.sourcePath),
+        backlinks: (path?: unknown) => this.metadataBacklinks(path || context.sourcePath)
+      },
+      notify: (message: unknown) => this.notify(String(message)),
+      confirm: (message: unknown) => this.confirm(String(message).slice(0, 500))
     };
   }
 
@@ -249,6 +293,68 @@ export class JanusApi {
     handler: (payload: Record<string, unknown>) => void
   ): EventRegistration {
     return EVENT_SOURCES[name](this.app, handler);
+  }
+
+  private metadataFor(path: unknown): { file: TFile; cache: CachedMetadata | null } {
+    const normalized = safePath(path);
+    const file = this.requireMarkdownFile(normalized);
+    return { file, cache: this.app.metadataCache.getFileCache(file) };
+  }
+
+  private getResourcePath(path: unknown): string {
+    const normalized = safePath(path);
+    const file = this.requireFile(normalized);
+    return this.app.vault.adapter.getResourcePath(file.path);
+  }
+
+  private async processFile(path: unknown, callback: (content: string) => string): Promise<WriteResult> {
+    if (typeof callback !== "function") throw new Error("ARGS_INVALID: process expects a callback.");
+    const normalized = this.assertWritePolicy(path);
+    const file = this.requireFile(normalized);
+    await this.app.vault.process(file, data => {
+      const next = callback(data);
+      if (typeof next !== "string") throw new Error("ARGS_INVALID: process callback must return text.");
+      this.assertSize(next);
+      return next;
+    });
+    return { path: file.path, mtime: file.stat.mtime, created: false };
+  }
+
+  private metadataTags(path: unknown): string[] {
+    const { cache } = this.metadataFor(path);
+    return cache ? getAllTags(cache) ?? [] : [];
+  }
+
+  private metadataAliases(path: unknown): string[] {
+    const { cache } = this.metadataFor(path);
+    const raw = cache?.frontmatter?.aliases ?? cache?.frontmatter?.alias;
+    if (typeof raw === "string") return [raw];
+    return Array.isArray(raw) ? raw.filter((value): value is string => typeof value === "string") : [];
+  }
+
+  private metadataHeadings(path: unknown): Array<{ heading: string; level: number }> {
+    const { cache } = this.metadataFor(path);
+    return (cache?.headings ?? []).map(heading => ({ heading: heading.heading, level: heading.level }));
+  }
+
+  private metadataLinks(path: unknown): Array<{ link: string; original: string; displayText?: string }> {
+    const { cache } = this.metadataFor(path);
+    return (cache?.links ?? []).map(link => ({
+      link: link.link,
+      original: link.original,
+      displayText: link.displayText
+    }));
+  }
+
+  private metadataBacklinks(path: unknown): Array<{ path: string; count: number }> {
+    const { file } = this.metadataFor(path);
+    const result: Array<{ path: string; count: number }> = [];
+    for (const [source, targets] of Object.entries(this.app.metadataCache.resolvedLinks)) {
+      if (source === file.path) continue;
+      const count = targets[file.path];
+      if (typeof count === "number" && count > 0) result.push({ path: source, count });
+    }
+    return result.sort((left, right) => left.path.localeCompare(right.path));
   }
 
   private frontmatterGet(path: unknown): PlainFrontmatter {
@@ -543,18 +649,26 @@ export class JanusApi {
   private async editFile(
     path: unknown,
     text: string,
-    prepend: boolean
+    prepend: boolean,
+    options: unknown = {}
   ): Promise<WriteResult> {
     const normalized = this.assertWritePolicy(path);
     this.assertSize(text);
+    const expected = readExpectedMtime(options);
     const existing = this.app.vault.getAbstractFileByPath(normalized);
     if (existing && !isFile(existing)) throw new Error(`PATH_IS_FOLDER: ${normalized}`);
     if (!existing) {
+      if (expected !== null) throw new Error(`CONFLICT: ${normalized} no longer exists.`);
       await this.ensureParentFolder(normalized);
       const file = await this.app.vault.create(normalized, text);
       return { path: file.path, mtime: file.stat.mtime, created: true };
     }
-    await this.app.vault.process(existing, data => prepend ? text + data : data + text);
+    await this.app.vault.process(existing, data => {
+      if (expected !== null && existing.stat.mtime !== expected) {
+        throw new Error(`CONFLICT: ${normalized} has changed (expected ${expected}, now ${existing.stat.mtime}).`);
+      }
+      return prepend ? text + data : data + text;
+    });
     return { path: normalized, mtime: existing.stat.mtime, created: false };
   }
 

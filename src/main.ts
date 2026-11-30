@@ -34,7 +34,6 @@ import {
   parseConfig,
   parseUiBlock,
   replaceUiBlock,
-  sameBlockStructure,
   updateUiConfig,
   widgetBlockSource
 } from "./ui-block";
@@ -42,6 +41,7 @@ import { WidgetRenderer } from "./renderer";
 import { InlineSaveController } from "./inline-save";
 import { blockKind, blockLabel, chromeEnabled } from "./block-chrome";
 import { saveInlineWidget, slugifyWidgetId, uniqueWidgetId } from "./save-widget";
+import { JANUS_API_VERSION } from "./widget-api";
 import { diffConfig, hasInlineConfig } from "./config-editor";
 import { JanusSettingTab } from "./settings";
 import type { SettingsHost } from "./settings";
@@ -147,6 +147,7 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
 }
 
 export const _internals = {
+  JANUS_API_VERSION,
   assetPath,
   inlineSaveFiles,
   readLocalAsset,
@@ -169,7 +170,6 @@ export const _internals = {
   insertWidgetName,
   localIsoDate,
   replaceUiBlock,
-  sameBlockStructure,
   blockStateSeed,
   DEFAULT_SETTINGS,
   parseMaxWriteBytes,

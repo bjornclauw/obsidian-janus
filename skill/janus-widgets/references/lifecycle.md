@@ -45,9 +45,7 @@ A widget is rebuilt when Obsidian re-renders the containing note. This happens w
 - an inline block is replaced by **Save as widget**;
 - the note is reopened or the plugin reloads.
 
-A config write from the widget itself (`ui.block.setConfig`) also re-renders the block, but Janus carries the existing Shadow DOM into the new block element. The script does not run again and `ui.context.config` is updated in place, so the DOM, focus and timers survive.
-
-The previous DOM and script are discarded on a normal rebuild. Timers, listeners and requests must be cleaned up with `ui.onUnload`. UI state that should survive belongs in `ui.state`; persistent data belongs in the vault.
+The previous DOM and script are discarded on a rebuild. Janus uses Obsidian's normal Markdown child lifecycle; it does not move a mounted widget between render containers. Timers, listeners and requests must be cleaned up with `ui.onUnload`. Temporary UI state that should survive a re-render belongs in `ui.state`; closing and reopening a note keeps that state while Janus remains loaded, as long as the note path, block position and identity stay the same. A plugin reload clears it.
 
 ## Frontmatter changes
 
@@ -76,7 +74,7 @@ Writing to the note that contains the widget causes Obsidian to re-render the no
 - Keep transient UI state in `ui.state`.
 - Do not write on every `modify` event; compare values or debounce first.
 - Do not write from an event caused by your own write without a guard.
-- Config changes through `ui.block.setConfig` are the exception: Janus keeps the current widget mounted, so its DOM and focus survive and you update the UI yourself from the new values.
+- Keep high-frequency/transient interaction state in `ui.state`. Most durable runtime values belong in note properties; a small durable choice may be stored in block config through `ui.block.setConfig`. These writes may trigger a normal re-render; restore the display from the saved source when the script runs again.
 
 ## Cleanup
 
@@ -101,7 +99,9 @@ ui.onUnload(() => {
 
 - 64 KB per value;
 - 300 keys total;
-- scoped to the same note plus the same code block content;
+- scoped to the note path, block position and identity (widget id for named widgets; inline content for inline blocks);
+- unchanged by config-only edits;
+- retained when a note is closed and reopened while Janus stays loaded;
 - lost when the plugin reloads.
 
-Use it for open/closed panels, selected tabs and other UI state. Use a note or `Janus/data/*.json` for data that must survive a reload.
+Use it for open/closed panels, selected tabs and other temporary UI state. Use note properties for most durable runtime values; a small durable choice may be kept in block config through `ui.block.setConfig`. `Janus/data/` is for files the widget creates.
