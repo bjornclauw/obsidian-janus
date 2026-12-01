@@ -1,5 +1,5 @@
 import type { App } from "obsidian";
-import { ID_RE, WIDGET_ROOT, humanizeWidgetId } from "./core";
+import { DEFAULT_VAULT_ROOT, ID_RE, humanizeWidgetId, vaultPaths } from "./core";
 
 export interface InlineWidgetMeta {
   id: string;
@@ -38,7 +38,7 @@ export function slugifyWidgetId(value: string): string {
   return slug || "inline";
 }
 
-export function uniqueWidgetId(app: App, preferred: string, widgetsRoot = WIDGET_ROOT): string {
+export function uniqueWidgetId(app: App, preferred: string, widgetsRoot = vaultPaths(DEFAULT_VAULT_ROOT).widgets): string {
   const base = ID_RE.test(preferred) ? preferred : slugifyWidgetId(preferred);
   if (!app.vault.getAbstractFileByPath(`${widgetsRoot}/${base}`)) return base;
   for (let index = 2; index < 1000; index++) {
@@ -83,7 +83,7 @@ export async function saveInlineWidget(
   app: App,
   meta: InlineWidgetMeta,
   files: InlineWidgetFiles,
-  widgetsRoot = WIDGET_ROOT
+  widgetsRoot = vaultPaths(DEFAULT_VAULT_ROOT).widgets
 ): Promise<SavedWidget> {
   const id = String(meta.id ?? "").trim();
   if (!ID_RE.test(id)) throw new Error(`WIDGET_ID_INVALID: ${id || "(empty)"}`);

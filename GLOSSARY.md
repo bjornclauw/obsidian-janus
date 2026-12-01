@@ -13,7 +13,7 @@ The plugin itself (manifest id `janus`). Chosen 2026-11-11; replaces the earlier
 
 ## Vault root
 
-The visible vault folder that holds Janus user content: `<root>/widgets`, `<root>/lib` and `<root>/data`. Default `Janus`, configurable in **Settings → Janus → Vault folder**. `_UI` is the legacy root, detected for existing vaults. See `docs/decisions/2026-11-29-janus-vault-root.md`.
+The visible vault folder that holds Janus user content: `<root>/widgets` and `<root>/data`. Default `Janus`, configurable in **Settings → Janus → Vault folder**. See `docs/decisions/2026-11-29-janus-vault-root.md`.
 
 ## Widget
 

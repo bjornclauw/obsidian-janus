@@ -11,7 +11,7 @@ created: 2026-11-28
 
 ## Choice
 
-Inline blocks and widgets may load shared assets from the vault with `<script src="_UI/lib/…">` and `<link rel="stylesheet" href="_UI/lib/…">`. Assets are vault-local, classic scripts and stylesheets only. Remote `http(s)://` URLs and `<script type="module">` are rejected with a clear message.
+Inline blocks and widgets may load vault-local classic assets: a named widget uses `./assets/...` inside its folder, and an inline block uses a vault-relative path. Assets are classic scripts and stylesheets only. Remote `http(s)://` URLs and `<script type="module">` are rejected with a clear message.
 
 Loading is enabled by default, with an opt-out setting. The loader is shared by inline blocks and widgets so saving an inline block as a widget preserves its assets.
 

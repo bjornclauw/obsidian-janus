@@ -161,7 +161,7 @@ test("slugifyWidgetId produces a valid id", () => {
 test("uniqueWidgetId appends a number when the folder exists", async () => {
   const { app, vault } = makePlugin();
   assert.equal(H.uniqueWidgetId(app, "sales"), "sales");
-  await vault.createFolder("_UI/widgets/sales");
+  await vault.createFolder("Janus/widgets/sales");
   assert.equal(H.uniqueWidgetId(app, "sales"), "sales-2");
 });
 
@@ -179,10 +179,10 @@ test("saveInlineWidget writes index, style and script files", async () => {
   });
 
   assert.equal(result.id, "barcode");
-  assert.equal(result.path, "_UI/widgets/barcode");
-  const index = await vault.cachedRead(vault.getAbstractFileByPath("_UI/widgets/barcode/index.html"));
-  const css = await vault.cachedRead(vault.getAbstractFileByPath("_UI/widgets/barcode/style.css"));
-  const js = await vault.cachedRead(vault.getAbstractFileByPath("_UI/widgets/barcode/script.js"));
+  assert.equal(result.path, "Janus/widgets/barcode");
+  const index = await vault.cachedRead(vault.getAbstractFileByPath("Janus/widgets/barcode/index.html"));
+  const css = await vault.cachedRead(vault.getAbstractFileByPath("Janus/widgets/barcode/style.css"));
+  const js = await vault.cachedRead(vault.getAbstractFileByPath("Janus/widgets/barcode/script.js"));
   assert.match(index, /<title>Barcode<\/title>/);
   assert.match(index, /<meta name="description" content="Shows a barcode">/);
   assert.match(index, /<div id="barcode"><\/div>/);
@@ -196,7 +196,7 @@ test("saveInlineWidget refuses invalid or existing ids", async () => {
     H.saveInlineWidget(app, { id: "Bad ID", title: "Bad" }, { markup: "", css: "", js: "" }),
     /WIDGET_ID_INVALID/
   );
-  await vault.createFolder("_UI/widgets/taken");
+  await vault.createFolder("Janus/widgets/taken");
   await assert.rejects(
     H.saveInlineWidget(app, { id: "taken", title: "Taken" }, { markup: "", css: "", js: "" }),
     /WIDGET_EXISTS/
@@ -204,31 +204,31 @@ test("saveInlineWidget refuses invalid or existing ids", async () => {
 });
 
 test("assetPath accepts local classic assets and rejects unsafe paths", () => {
-  assert.equal(H.assetPath("_UI/lib/JsBarcode.all.js", "script"), "_UI/lib/JsBarcode.all.js");
+  assert.equal(H.assetPath("Janus/widgets/demo/assets/JsBarcode.all.js", "script"), "Janus/widgets/demo/assets/JsBarcode.all.js");
   assert.equal(H.assetPath("styles\\theme.CSS", "style"), "styles/theme.CSS");
   assert.equal(H.assetPath("./assets/icon.js", "script", "Janus/widgets/weather"), "Janus/widgets/weather/assets/icon.js");
-  assert.equal(H.assetPath("./assets/theme.css", "style", "_UI/widgets/weather"), "_UI/widgets/weather/assets/theme.css");
+  assert.equal(H.assetPath("./assets/theme.css", "style", "Janus/widgets/weather"), "Janus/widgets/weather/assets/theme.css");
   assert.throws(() => H.assetPath("./assets/icon.js", "script"), /relative asset/);
   assert.throws(() => H.assetPath("./../icon.js", "script", "Janus/widgets/weather"), /PATH_ESCAPE/);
   assert.throws(() => H.assetPath("https://cdn.example/x.js", "script"), /ASSET_REMOTE_UNSUPPORTED/);
-  assert.throws(() => H.assetPath("/_UI/lib/x.js", "script"), /ASSET_PATH_INVALID/);
-  assert.throws(() => H.assetPath("\\\\_UI\\\\lib\\\\x.js", "script"), /ASSET_PATH_INVALID/);
-  assert.throws(() => H.assetPath("_UI/lib/x.css", "script"), /ASSET_EXTENSION_INVALID/);
+  assert.throws(() => H.assetPath("/Janus/widgets/demo/assets/x.js", "script"), /ASSET_PATH_INVALID/);
+  assert.throws(() => H.assetPath("\\\\Janus\\\\widgets\\\\x.js", "script"), /ASSET_PATH_INVALID/);
+  assert.throws(() => H.assetPath("Janus/widgets/demo/assets/x.css", "script"), /ASSET_EXTENSION_INVALID/);
   assert.throws(() => H.assetPath(".hidden/x.js", "script"), /PATH_HIDDEN/);
   assert.throws(() => H.assetPath("../x.js", "script"), /PATH_ESCAPE/);
 });
 
 test("readLocalAsset reads a vault file and reports missing ones", async () => {
   const { app, vault } = makePlugin();
-  await vault.create("_UI/lib/barcode.js", "window.Barcode = {};\n");
-  const asset = await H.readLocalAsset(app, "_UI/lib/barcode.js", "script");
+  await vault.create("Janus/widgets/demo/assets/barcode.js", "window.Barcode = {};\n");
+  const asset = await H.readLocalAsset(app, "Janus/widgets/demo/assets/barcode.js", "script");
   assert.deepEqual(asset, {
-    path: "_UI/lib/barcode.js",
+    path: "Janus/widgets/demo/assets/barcode.js",
     kind: "script",
     content: "window.Barcode = {};\n"
   });
   await assert.rejects(
-    H.readLocalAsset(app, "_UI/lib/missing.js", "script"),
+    H.readLocalAsset(app, "Janus/widgets/demo/assets/missing.js", "script"),
     /ASSET_NOT_FOUND/
   );
 });
@@ -279,20 +279,20 @@ test("vault.create refuses to overwrite an existing file", async () => {
 
 test("vault.writeJSON and readJSON round-trip", async () => {
   const { api } = makePlugin();
-  await api.writeJson("_UI/data/x.json", { a: 1, list: [1, 2] }, {});
+  await api.writeJson("Janus/data/x.json", { a: 1, list: [1, 2] }, {});
   assert.deepEqual(
-    await api.readJson("_UI/data/x.json"),
+    await api.readJson("Janus/data/x.json"),
     { a: 1, list: [1, 2] }
   );
-  const raw = await api.readText("_UI/data/x.json");
+  const raw = await api.readText("Janus/data/x.json");
   assert.match(raw, /\n$/);
 });
 
 test("vault.createFolder creates nested folders", async () => {
   const { api } = makePlugin();
-  const result = await api.createFolder("_UI/data/state");
-  assert.equal(result.path, "_UI/data/state");
-  assert.equal((await api.statFile("_UI/data/state")).type, "folder");
+  const result = await api.createFolder("Janus/data/state");
+  assert.equal(result.path, "Janus/data/state");
+  assert.equal((await api.statFile("Janus/data/state")).type, "folder");
 });
 
 test("write folders are enforced for vault operations", async () => {
@@ -479,11 +479,11 @@ test("frontmatter get and update round-trip", async () => {
 test("read extensions gate vault reads", async () => {
   const { api, vault } = makePlugin({ readExtensions: ["md"] });
   vault.files.push(new FakeFile("journal/a.md", "hello"));
-  vault.files.push(new FakeFile("_UI/data/x.json", "{}"));
+  vault.files.push(new FakeFile("Janus/data/x.json", "{}"));
 
   assert.equal(await api.readText("journal/a.md"), "hello");
-  await assert.rejects(api.readText("_UI/data/x.json"), /READ_EXTENSION_DENIED/);
-  await assert.rejects(api.readJson("_UI/data/x.json"), /READ_EXTENSION_DENIED/);
+  await assert.rejects(api.readText("Janus/data/x.json"), /READ_EXTENSION_DENIED/);
+  await assert.rejects(api.readJson("Janus/data/x.json"), /READ_EXTENSION_DENIED/);
 });
 
 test("listFiles, stat and exists describe vault entries", async () => {

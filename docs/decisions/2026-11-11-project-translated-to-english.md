@@ -20,5 +20,5 @@ With it, the `listNotes` default `dateField` changed from `datum` to `date`, and
 ## Consequences
 
 - Notes that use the older Dutch frontmatter keys (`datum`, …) no longer match date filtering by default; they must pass `dateField: "datum"` explicitly in the `listNotes` options.
-- Widgets updated from an older copy of the demo vault keep their Dutch templates; copy the new `_UI` folder to get the English ones.
+- Widgets updated from an older copy of the demo vault keep their Dutch templates; copy the new `Janus` folder to get the English ones.
 - New text added to the project is English.

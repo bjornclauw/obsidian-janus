@@ -131,17 +131,15 @@ test("blockKind labels inline blocks and named widgets", () => {
   assert.equal(H.blockKind({ mode: "widget", widget: "section-header" }), "widget");
 });
 
-test("vaultPaths uses the Janus widgets, lib and data folders", () => {
+test("vaultPaths uses the Janus widgets and data folders", () => {
   assert.deepEqual(H.vaultPaths("Janus"), {
     root: "Janus",
     widgets: "Janus/widgets",
-    lib: "Janus/lib",
     data: "Janus/data"
   });
   assert.deepEqual(H.vaultPaths(""), {
     root: "Janus",
     widgets: "Janus/widgets",
-    lib: "Janus/lib",
     data: "Janus/data"
   });
 });
@@ -154,16 +152,11 @@ test("api.json matches the exported API version", () => {
   assert.equal(api.janusVersion, manifest.version);
 });
 
-test("effectiveVaultRoot prefers Janus but falls back to an existing _UI", () => {
-  const makeApp = paths => ({
-    vault: {
-      getAbstractFileByPath: path => (paths.includes(path) ? { path } : null)
-    }
-  });
-  assert.equal(H.effectiveVaultRoot(makeApp(["_UI/widgets"]), "Janus"), "_UI");
-  assert.equal(H.effectiveVaultRoot(makeApp(["Janus/widgets", "_UI/widgets"]), "Janus"), "Janus");
-  assert.equal(H.effectiveVaultRoot(makeApp([]), "Janus"), "Janus");
-  assert.equal(H.effectiveVaultRoot(makeApp(["_UI/widgets"]), "_UI"), "_UI");
+test("effectiveVaultRoot uses the configured root or Janus", () => {
+  assert.equal(H.effectiveVaultRoot(""), "Janus");
+  assert.equal(H.effectiveVaultRoot("Janus"), "Janus");
+  assert.equal(H.effectiveVaultRoot("Custom"), "Custom");
+  assert.equal(H.effectiveVaultRoot("  My Vault  "), "My Vault");
 });
 
 test("the shadow base CSS hides janus-no-print content in print", () => {
@@ -176,10 +169,10 @@ test("collectAssetPaths returns linked local assets in order and dedupes", () =>
   const parsed = {
     renderMarkup: "",
     saveMarkup: "",
-    styles: [{ content: "body{}" }, { src: "_UI/lib/a.css" }, { src: "_UI/lib/a.css" }],
-    scripts: [{ src: "_UI/lib/b.js" }, { content: "x" }]
+    styles: [{ content: "body{}" }, { src: "Janus/widgets/demo/assets/a.css" }, { src: "Janus/widgets/demo/assets/a.css" }],
+    scripts: [{ src: "Janus/widgets/demo/assets/b.js" }, { content: "x" }]
   };
-  assert.deepEqual(H.collectAssetPaths(parsed), ["_UI/lib/a.css", "_UI/lib/b.js"]);
+  assert.deepEqual(H.collectAssetPaths(parsed), ["Janus/widgets/demo/assets/a.css", "Janus/widgets/demo/assets/b.js"]);
   assert.deepEqual(H.collectAssetPaths({ ...parsed, styles: [], scripts: [] }), []);
   assert.deepEqual(H.collectAssetPaths({ ...parsed, styles: [{ content: "x" }], scripts: [] }), []);
 });
@@ -250,12 +243,12 @@ test("replaceUiBlock replaces a non-empty block and preserves CRLF and indentati
 test("inlineSaveFiles derives inline css/js and keeps saved markup", () => {
   const files = H.inlineSaveFiles({
     renderMarkup: "<div>x</div>",
-    saveMarkup: "<script src=\"_UI/lib/x.js\"></script>\n<div>x</div>",
-    styles: [{ content: ".x { color: red; }" }, { src: "_UI/lib/x.css" }],
-    scripts: [{ src: "_UI/lib/x.js" }, { content: "run();" }]
+    saveMarkup: "<script src=\"Janus/widgets/demo/assets/x.js\"></script>\n<div>x</div>",
+    styles: [{ content: ".x { color: red; }" }, { src: "Janus/widgets/demo/assets/x.css" }],
+    scripts: [{ src: "Janus/widgets/demo/assets/x.js" }, { content: "run();" }]
   });
   assert.deepEqual(files, {
-    markup: "<script src=\"_UI/lib/x.js\"></script>\n<div>x</div>",
+    markup: "<script src=\"Janus/widgets/demo/assets/x.js\"></script>\n<div>x</div>",
     css: ".x { color: red; }",
     js: "run();"
   });
@@ -320,7 +313,7 @@ test("safePath normalizes safe paths", () => {
   assert.equal(H.safePath("journal\\2026\\x.md"), "journal/2026/x.md");
   assert.equal(H.safePath("  journal/x.md  "), "journal/x.md");
   assert.equal(H.safePath("a//b"), "a/b");
-  assert.equal(H.safePath("_UI/data/state.json"), "_UI/data/state.json");
+  assert.equal(H.safePath("Janus/data/state.json"), "Janus/data/state.json");
 });
 
 test("safePath rejects escapes and hidden folders", () => {
@@ -351,7 +344,7 @@ test("parseExtensionList normalizes, dedupes and validates", () => {
 });
 
 test("parseFolderList normalizes, dedupes and rejects escapes", () => {
-  assert.deepEqual(H.parseFolderList("journal, _UI/data\ninbox, journal"), ["journal", "_UI/data", "inbox"]);
+  assert.deepEqual(H.parseFolderList("journal, Janus/data\ninbox, journal"), ["journal", "Janus/data", "inbox"]);
   assert.deepEqual(H.parseFolderList(""), []);
   assert.throws(() => H.parseFolderList("../x"), /PATH_ESCAPE/);
   assert.throws(() => H.parseFolderList(".obsidian"), /PATH_HIDDEN/);

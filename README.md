@@ -70,7 +70,7 @@ Through the `ui` object passed to every widget:
 - **Runtime data** — use `ui.state` for temporary UI state and note properties for durable runtime values. A small durable choice may instead live in block config when the widget explicitly updates it. `Janus/data/` is for files a widget creates, such as exports.
 - **Loading shell** — a static skeleton appears while widget files and local assets load. Janus measures the rendered widget and reuses that height the next time the block loads, so the note keeps its shape. The skeleton has no animation or delay timer.
 - **Conveniences** — today's date, a toast notification, a confirm dialog, and `ui.onUnload` for cleaning up timers and listeners.
-- **Local libraries** — shared classic `.js` and `.css` files from the vault. A named widget can keep its own assets in `./assets/` so the folder stays portable; shared libraries usually live in `Janus/lib/`. Remote URLs and ES modules are refused.
+- **Local assets** — classic `.js` and `.css` files in a widget's own `assets/` folder, loaded with `./assets/...`. Inline blocks may use a vault-relative path. Remote URLs and ES modules are refused.
 
 ## Editing support
 
@@ -95,11 +95,10 @@ User content lives in a visible vault folder, `Janus` by default:
 ```text
 Janus/
   widgets/    named widgets
-  lib/        shared local .js and .css
   data/       files widgets create
 ```
 
-The root is configurable in **Settings → Janus → Vault folder**, and **Create folders** creates all three. Existing vaults with `_UI/widgets` keep working as a legacy folder. The folder can be hidden from the File explorer without affecting links, search or the picker.
+The root is configurable in **Settings → Janus → Vault folder**, and **Create folders** creates both. The folder can be hidden from the File explorer without affecting links, search or the picker.
 
 The other settings control write folders, writable and readable extensions, maximum write size, delete confirmation, inline blocks and local assets. Each field shows the effective policy below it and reports invalid values inline. These settings guard actions through the `ui` API only; they are not a sandbox.
 
@@ -128,8 +127,6 @@ The other settings control write folders, writable and readable extensions, maxi
 6. Enable **Janus**.
 7. Open **Settings → Janus** and click **Create folders**. The first **Save as widget** also creates `Janus/widgets` when needed.
 
-`examples/vault` is the demo vault for development; production installs do not copy it.
-
 ### Developing
 
 - `npm run dev` — esbuild in watch mode, writes `main.js`.
@@ -142,10 +139,10 @@ During development you can use this repo as the plugin folder: clone or symlink 
 ## Documentation
 
 - New users: this README.
-- Widget authors and the full API: [examples/vault/_UI/README.md](examples/vault/_UI/README.md) — the demo vault uses the legacy `_UI` folder.
+- Widget authors and the full API: [Janus catalogue: widget guide](https://github.com/bjornclauw/janus-catalog/blob/main/docs/widget-api.md). New to widgets: [start here](https://github.com/bjornclauw/janus-catalog/blob/main/docs/start-here.md).
 - TypeScript definitions for widget code: [`types/janus-widgets.d.ts`](types/janus-widgets.d.ts). The widget API is version **1**; see [`api.json`](api.json).
-- Agents that support skills: [`skill/janus-quickstart`](skill/janus-quickstart/SKILL.md) for the one-page essentials, and [`skill/janus-widgets`](skill/janus-widgets/SKILL.md) for the full API reference.
-- Local models without skill support: [examples/vault/_UI/LLM-GUIDE.md](examples/vault/_UI/LLM-GUIDE.md).
+- Agents that support skills: [janus-quickstart](https://github.com/bjornclauw/janus-catalog/tree/main/skills/janus-quickstart) for the one-page essentials, and [janus-widgets](https://github.com/bjornclauw/janus-catalog/tree/main/skills/janus-widgets) for the full API reference.
+- Local models without skill support: [local-model guide](https://github.com/bjornclauw/janus-catalog/blob/main/docs/llm-guide.md).
 
 ## Publishing
 

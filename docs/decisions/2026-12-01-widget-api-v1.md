@@ -2,8 +2,9 @@
 title: Freeze the widget API at version 1
 summary: Version the widget contract, allow widget-relative assets, and add metadata, resource paths, safe edits, filtered events and top-level notifications
 status: accepted
-review_status: needs-review
+review_status: reviewed
 created: 2026-12-01
+last_reviewed: 2026-12-01
 ---
 
 # Freeze the widget API at version 1
@@ -26,7 +27,7 @@ Adding a method or compatible behaviour is a minor change. Removing or changing 
 
 The same change adds:
 
-- **Widget-relative assets.** A named widget may use `./assets/foo.js`; it resolves under the widget folder. `../` stays rejected. Inline blocks stay vault-relative. This makes a widget folder portable across `Janus`, `_UI` and a custom root.
+- **Widget-relative assets.** A named widget may use `./assets/foo.js`; it resolves under the widget folder. `../` stays rejected. Inline blocks stay vault-relative. This makes a widget folder portable across roots.
 - **`ui.metadata`** for tags, aliases, headings, outgoing links and backlinks.
 - **`ui.vault.getResourcePath`** for local images and attachments.
 - **`ui.vault.process`** for read-modify-write, and `expectedMtime` on `append`/`prepend`.
@@ -36,7 +37,7 @@ The same change adds:
 
 ## Reason
 
-The catalogue and the picker need a contract that is independent of plugin releases. A widget folder that depends on `Janus/lib/...` is not portable and cannot be installed from a catalogue into a `_UI` or custom root. Agents and authors need real option types and a small set of vault-native primitives instead of falling back to `app`.
+The catalogue and the picker need a contract that is independent of plugin releases. A widget folder that depends on a shared vault path is not portable and cannot be installed from a catalogue into a custom root. Agents and authors need real option types and a small set of vault-native primitives instead of falling back to `app`.
 
 The additions are additive or pre-1.0 corrections. Flattening `ui.ui` is a deliberate breaking change made before the API is frozen; it removes an awkward namespace and a no-op that agents would otherwise have to learn.
 

@@ -2,11 +2,11 @@
 
 These checks need a real Obsidian window and are not run by `npm test`. Run them on desktop and, before a release, on mobile.
 
-1. **Install** — enable Janus and click **Create folders**. `Janus/widgets`, `Janus/lib` and `Janus/data` exist.
+1. **Install** — enable Janus and click **Create folders**. `Janus/widgets` and `Janus/data` exist.
 2. **Inline block** — an `@inline` block renders HTML, CSS and a script; the script receives `ui`, `root`, `host`, `document`, `window`.
 3. **Named widget** — `weather` renders from `Janus/widgets/weather/` and appears in the picker with its title, description and icon.
 4. **Config** — `ui.block.setConfig` updates a key, the block re-renders once, and the loading shell keeps its height.
-5. **Relative assets** — a widget using `./assets/<file>.js` loads it after copying the whole widget folder to a `_UI` vault or a custom root.
+5. **Relative assets** — a widget using `./assets/<file>.js` loads it after copying the whole widget folder to a vault with a custom root.
 6. **Metadata** — tags, aliases, headings, links and backlinks return values from Obsidian's cache.
 7. **Attachments** — `ui.vault.getResourcePath` produces a URL that displays a local image.
 8. **Safe edits** — `ui.vault.process` changes a note; `append` with a stale `expectedMtime` returns `CONFLICT`.

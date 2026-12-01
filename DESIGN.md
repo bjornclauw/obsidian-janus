@@ -126,8 +126,8 @@ Use Obsidian's `--size-4-*` variables where one fits. The pixel values above are
 | Plugin chrome | `styles.css` | Picker, error box, block header, action icons and config modal |
 | Block header and actions | `src/block-chrome.ts`, `src/block-actions.ts`, `src/config-editor.ts` | Build the header outside the Shadow DOM; add controls through the action controller |
 | Block header structure and states | `work/block-chrome/sketches/01-header-compact.html` | Reference for spacing and states, not for colours |
-| Widget examples | `examples/vault/_UI/widgets/*/style.css` | Copy the pattern, not the fixed sizes |
-| Widget authoring rules | `examples/vault/_UI/README.md` ("Styling and DOM") | User-facing version of these rules |
+| Widget examples | https://github.com/bjornclauw/janus-catalog/tree/main/widgets | Copy the pattern, not the fixed sizes |
+| Widget authoring rules | https://github.com/bjornclauw/janus-catalog/blob/main/docs/widget-api.md ("Styling and DOM") | User-facing version of these rules |
 | Shadow DOM boundary | `src/renderer.ts` | CSS is scoped per widget; `:root` does not apply, `html`, `body` and `:host` do |
 
 ## Decisions

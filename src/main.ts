@@ -6,7 +6,6 @@ import { collectAssetPaths, inlineSaveFiles } from "./inline";
 import {
   DEFAULT_SETTINGS,
   DEFAULT_VAULT_ROOT,
-  WIDGET_ROOT,
   effectiveVaultRoot,
   extensionOf,
   hashString,
@@ -58,7 +57,7 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
   async onload(): Promise<void> {
     await this.loadSettings();
     this.save = new InlineSaveController(this.app, () =>
-      vaultPaths(effectiveVaultRoot(this.app, this.settings.vaultRoot)).widgets
+      vaultPaths(effectiveVaultRoot(this.settings.vaultRoot)).widgets
     );
     this.renderer = new WidgetRenderer(this.app, () => this.settings, this.save);
     this.addSettingTab(new JanusSettingTab(this.app, this));
@@ -101,17 +100,6 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, data ?? {});
     this.settings.vaultRoot = String(this.settings.vaultRoot || DEFAULT_VAULT_ROOT).trim() || DEFAULT_VAULT_ROOT;
 
-    // Existing vaults used _UI before the Janus root setting existed.
-    const explicitRoot = typeof data?.vaultRoot === "string" && data.vaultRoot.trim();
-    if (!explicitRoot && this.settings.vaultRoot === DEFAULT_VAULT_ROOT) {
-      const hasJanus = this.app.vault.getAbstractFileByPath(`${DEFAULT_VAULT_ROOT}/widgets`);
-      const hasLegacy = this.app.vault.getAbstractFileByPath(WIDGET_ROOT);
-      if (!hasJanus && hasLegacy) {
-        this.settings.vaultRoot = "_UI";
-        await this.saveData(this.settings);
-      }
-    }
-
     this.api = new JanusApi(this.app, parsePolicy(this.settings), this.stateStore);
     this.applyVaultFolderVisibility();
   }
@@ -127,7 +115,7 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
     document.getElementById(styleId)?.remove();
     if (!this.settings.hideVaultFolder) return;
 
-    const root = effectiveVaultRoot(this.app, this.settings.vaultRoot);
+    const root = effectiveVaultRoot(this.settings.vaultRoot);
     const escaped = `"${root.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
     const style = document.createElement("style");
     style.id = styleId;
@@ -137,12 +125,12 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
 
   async createVaultFolders(): Promise<void> {
     const paths = vaultPaths(this.settings.vaultRoot);
-    for (const path of [paths.root, paths.widgets, paths.lib, paths.data]) {
+    for (const path of [paths.root, paths.widgets, paths.data]) {
       if (!this.app.vault.getAbstractFileByPath(path)) {
         await this.app.vault.createFolder(path);
       }
     }
-    new Notice(`Janus: created ${paths.widgets}, ${paths.lib} and ${paths.data}.`);
+    new Notice(`Janus: created ${paths.widgets} and ${paths.data}.`);
   }
 }
 

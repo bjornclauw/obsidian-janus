@@ -193,7 +193,7 @@ export class WidgetRenderer {
     api: JanusApi
   ): Promise<void> {
     const block = parseUiBlock(source);
-    const widgetsRoot = vaultPaths(effectiveVaultRoot(this.app, this.getSettings().vaultRoot)).widgets;
+    const widgetsRoot = vaultPaths(effectiveVaultRoot(this.getSettings().vaultRoot)).widgets;
     if (block.mode === "picker") {
       await this.renderWidgetPicker(el, ctx, widgetsRoot);
       return;

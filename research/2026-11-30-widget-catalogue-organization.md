@@ -363,7 +363,7 @@ Today `manifest.json` has the plugin version (`0.6.0`) and no API version. The c
 
 ### 2. Support widget-relative local assets (must)
 
-Janus currently resolves `script src` and stylesheet links as vault-relative paths. `safePath` rejects `.` and `..` segments (`src/core.ts`), so a widget cannot say `./assets/weather-icons.js`. The weather widget uses an absolute `Janus/lib/weather-icons.js`, which breaks in a `_UI` vault or under a custom root.
+Janus currently resolves `script src` and stylesheet links as vault-relative paths. `safePath` rejects `.` and `..` segments (`src/core.ts`), so a widget cannot say `./assets/weather-icons.js`. This is why widget-relative assets are needed for the catalogue.
 
 For a self-contained catalogue widget, the folder must be portable. Add support for `./` paths relative to the widget folder:
 

@@ -85,7 +85,7 @@ export class JanusSettingTab extends PluginSettingTab {
     const setVaultHint = (value: string): void => {
       try {
         const path = safePath(value || DEFAULT_VAULT_ROOT);
-        applyHint(vaultHintEl, { text: `Folder: ${path}/widgets, ${path}/lib and ${path}/data` });
+        applyHint(vaultHintEl, { text: `Folder: ${path}/widgets and ${path}/data` });
       } catch (error) {
         applyHint(vaultHintEl, { text: errorMessage(error), error: true });
       }
@@ -93,7 +93,7 @@ export class JanusSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Vault folder")
-      .setDesc("Folder for widgets, shared assets and data. New installs use Janus. Existing _UI/widgets folders are detected until Janus/widgets exists. Use a visible folder; the hide option below keeps it out of the File explorer. Reload the note after changing this.")
+      .setDesc("Folder for widgets and data. New installs use Janus. Use a visible folder; the hide option below keeps it out of the File explorer. Reload the note after changing this.")
       .addText(text => text
         .setPlaceholder(DEFAULT_VAULT_ROOT)
         .setValue(String(this.host.settings.vaultRoot ?? DEFAULT_VAULT_ROOT))
@@ -101,7 +101,7 @@ export class JanusSettingTab extends PluginSettingTab {
           try {
             const path = safePath(value || DEFAULT_VAULT_ROOT);
             this.host.settings.vaultRoot = path;
-            applyHint(vaultHintEl, { text: `Folder: ${path}/widgets, ${path}/lib and ${path}/data` });
+            applyHint(vaultHintEl, { text: `Folder: ${path}/widgets and ${path}/data` });
             this.scheduleSave();
           } catch (error) {
             applyHint(vaultHintEl, { text: errorMessage(error), error: true });

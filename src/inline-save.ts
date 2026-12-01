@@ -1,6 +1,6 @@
 import { MarkdownView, Notice } from "obsidian";
 import type { App, MarkdownPostProcessorContext } from "obsidian";
-import { WIDGET_ROOT, errorMessage, isFile } from "./core";
+import { DEFAULT_VAULT_ROOT, errorMessage, isFile, vaultPaths } from "./core";
 import { inlineSaveFiles, parseInlineHtml } from "./inline";
 import { findInlineBlockAtLine, replaceUiBlock, widgetBlockSource } from "./ui-block";
 import { saveInlineWidget, slugifyWidgetId, uniqueWidgetId } from "./save-widget";
@@ -11,7 +11,7 @@ import type { WidgetConfig } from "./types";
 export class InlineSaveController {
   constructor(
     private readonly app: App,
-    private readonly getWidgetsRoot: () => string = () => WIDGET_ROOT
+    private readonly getWidgetsRoot: () => string = () => vaultPaths(DEFAULT_VAULT_ROOT).widgets
   ) {}
 
   saveWidget(

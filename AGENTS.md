@@ -26,5 +26,5 @@ Working state lives in Markdown files, not in chat. The dashboard reads them, so
 
 ## Conventions
 
-- Widget docs in `examples/vault/_UI/README.md` (API reference) and `LLM-GUIDE.md` (for local models) are user-facing; keep them in sync with `src/` changes.
+- Widget docs and skills live in the sibling `janus-catalog` repository (`docs/` and `skills/`); keep them in sync there, not in this repo.
 - All text in the project — docs, user-facing strings, code identifiers and comments — is English (agreed 2026-11-11; replaces the earlier Dutch strings convention). The default `dateField` is `date`; notes using older Dutch frontmatter keys must pass `dateField` explicitly.

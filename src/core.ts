@@ -1,18 +1,15 @@
-import type { App, TAbstractFile, TFile, TFolder } from "obsidian";
+import type { TAbstractFile, TFile, TFolder } from "obsidian";
 import type {
   PlainFrontmatter,
   JanusSettings
 } from "./types";
 
 export const DEFAULT_VAULT_ROOT = "Janus";
-/** Legacy location used by existing vaults. */
-export const WIDGET_ROOT = "_UI/widgets";
 export const ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
 
 export interface VaultPaths {
   root: string;
   widgets: string;
-  lib: string;
   data: string;
 }
 
@@ -22,18 +19,13 @@ export function vaultPaths(root: string): VaultPaths {
   return {
     root: clean,
     widgets: `${clean}/widgets`,
-    lib: `${clean}/lib`,
     data: `${clean}/data`
   };
 }
 
-/** Use `Janus` for new vaults, but keep an existing `_UI/widgets` working. */
-export function effectiveVaultRoot(app: App, root: string): string {
-  const configured = String(root ?? "").trim() || DEFAULT_VAULT_ROOT;
-  if (configured !== DEFAULT_VAULT_ROOT) return configured;
-  if (app.vault.getAbstractFileByPath(`${configured}/widgets`)) return configured;
-  if (app.vault.getAbstractFileByPath(WIDGET_ROOT)) return "_UI";
-  return configured;
+/** The user-selected root, or the default `Janus` folder. */
+export function effectiveVaultRoot(root: string): string {
+  return String(root ?? "").trim() || DEFAULT_VAULT_ROOT;
 }
 
 export function isFile(file: TAbstractFile): file is TFile {
