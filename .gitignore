@@ -6,5 +6,4 @@ data.json
 .DS_Store
 .vscode/
 .idea/
-examples/vault/.obsidian/
-local-widgets/
+*.log
