@@ -27,15 +27,15 @@ import {
 import {
   blockStateSeed,
   findInlineBlockAtLine,
-  findUiBlockAtLine,
+  findBlockAtLine,
   insertInlineMarker,
   insertWidgetName,
   parseConfig,
-  parseUiBlock,
-  replaceUiBlock,
-  updateUiConfig,
+  parseBlock,
+  replaceBlock,
+  updateConfig,
   widgetBlockSource
-} from "./ui-block";
+} from "./janus-block";
 import { WidgetRenderer } from "./renderer";
 import { InlineSaveController } from "./inline-save";
 import { blockKind, blockLabel, chromeEnabled } from "./block-chrome";
@@ -62,7 +62,7 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
     this.renderer = new WidgetRenderer(this.app, () => this.settings, this.save);
     this.addSettingTab(new JanusSettingTab(this.app, this));
 
-    this.registerMarkdownCodeBlockProcessor("ui", (source, el, ctx) => {
+    this.registerMarkdownCodeBlockProcessor("janus", (source, el, ctx) => {
       void this.renderer.renderWidget(source, el, ctx, this.api);
     });
 
@@ -152,16 +152,16 @@ export const _internals = {
   parseDateValue,
   parseFileNameDate,
   findInlineBlockAtLine,
-  findUiBlockAtLine,
+  findBlockAtLine,
   humanizeWidgetId,
   insertInlineMarker,
   insertWidgetName,
   localIsoDate,
-  replaceUiBlock,
+  replaceBlock,
   blockStateSeed,
   DEFAULT_SETTINGS,
   parseMaxWriteBytes,
-  parseUiBlock,
+  parseBlock,
   blockLabel,
   blockKind,
   chromeEnabled,
@@ -176,7 +176,7 @@ export const _internals = {
   saveInlineWidget,
   slugifyWidgetId,
   uniqueWidgetId,
-  updateUiConfig,
+  updateConfig,
   widgetBlockSource,
   JanusApi
 };

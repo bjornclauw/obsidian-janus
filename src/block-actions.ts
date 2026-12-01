@@ -4,7 +4,7 @@ import type { BlockChrome } from "./block-chrome";
 import { ConfigEditorModal, hasInlineConfig } from "./config-editor";
 import { isFolder } from "./core";
 import type { InlineSaveController } from "./inline-save";
-import type { UiConfigPatch } from "./ui-block";
+import type { ConfigPatch } from "./janus-block";
 import type { WidgetConfig } from "./types";
 
 type ActionBlock =
@@ -19,7 +19,7 @@ export interface BlockActionsContext {
   block: ActionBlock;
   widgetsRoot: string;
   save: InlineSaveController;
-  setConfig: (patch: UiConfigPatch) => Promise<boolean>;
+  setConfig: (patch: ConfigPatch) => Promise<boolean>;
 }
 
 function iconButton(

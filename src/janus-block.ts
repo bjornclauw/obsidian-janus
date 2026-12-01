@@ -22,13 +22,13 @@ function parseConfigLines(lines: string[]): WidgetConfig {
   return config;
 }
 
-export type ParsedUiBlock =
+export type ParsedBlock =
   | { mode: "picker" }
   | { mode: "inline"; content: string; config: WidgetConfig }
   | { mode: "widget"; widget: string; config: WidgetConfig }
   | { mode: "invalid"; widget: string };
 
-export function parseUiBlock(source: string): ParsedUiBlock {
+export function parseBlock(source: string): ParsedBlock {
   const text = String(source ?? "");
   if (!text.trim()) return { mode: "picker" };
 
@@ -54,13 +54,13 @@ export function parseUiBlock(source: string): ParsedUiBlock {
 }
 
 /** Stable seed for per-instance state: widget id or inline content, never config. */
-export function blockStateSeed(block: ParsedUiBlock): string {
+export function blockStateSeed(block: ParsedBlock): string {
   if (block.mode === "inline") return `inline\n${block.content}`;
   if (block.mode === "widget") return `widget\n${block.widget}`;
   return "";
 }
 
-interface UiBlockRange {
+interface BlockRange {
   open: number;
   close: number;
 }
@@ -72,13 +72,13 @@ function findOpeningFence(lines: string[], nearLine: number, mode: OpenMode): nu
 
   if (mode === "near") {
     for (let index = Math.max(0, start - 3); index <= Math.min(lines.length - 1, start + 3); index++) {
-      if (/^\s*```+\s*ui\s*$/i.test(lines[index])) return index;
+      if (/^\s*```+\s*janus\s*$/i.test(lines[index])) return index;
     }
     return -1;
   }
 
   for (let index = start; index >= 0; index--) {
-    if (/^\s*```+\s*ui\s*$/i.test(lines[index])) return index;
+    if (/^\s*```+\s*janus\s*$/i.test(lines[index])) return index;
     if (/^\s*```+\s*$/.test(lines[index])) break;
   }
   return -1;
@@ -91,16 +91,16 @@ function findClosingFence(lines: string[], open: number): number {
   return -1;
 }
 
-function findUiBlockRange(lines: string[], nearLine: number, mode: OpenMode = "near"): UiBlockRange | null {
+function findBlockRange(lines: string[], nearLine: number, mode: OpenMode = "near"): BlockRange | null {
   const open = findOpeningFence(lines, nearLine, mode);
   if (open === -1) return null;
   const close = findClosingFence(lines, open);
   return close === -1 ? null : { open, close };
 }
 
-export function findUiBlockAtLine(content: string, nearLine: number): { source: string; lineStart: number } | null {
+export function findBlockAtLine(content: string, nearLine: number): { source: string; lineStart: number } | null {
   const lines = content.split(/\r?\n/);
-  const range = findUiBlockRange(lines, nearLine, "enclosing");
+  const range = findBlockRange(lines, nearLine, "enclosing");
   if (!range) return null;
   return {
     source: lines.slice(range.open + 1, range.close).join("\n"),
@@ -120,9 +120,9 @@ export function findInlineBlockAtLine(
   content: string,
   nearLine: number
 ): { content: string; config: WidgetConfig; lineStart: number } | null {
-  const found = findUiBlockAtLine(content, nearLine);
+  const found = findBlockAtLine(content, nearLine);
   if (!found) return null;
-  const parsed = parseUiBlock(found.source);
+  const parsed = parseBlock(found.source);
   if (parsed.mode !== "inline") return null;
   return {
     content: parsed.content,
@@ -131,10 +131,10 @@ export function findInlineBlockAtLine(
   };
 }
 
-export function replaceUiBlock(content: string, nearLine: number, replacement: string): string | null {
+export function replaceBlock(content: string, nearLine: number, replacement: string): string | null {
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/);
-  const range = findUiBlockRange(lines, nearLine);
+  const range = findBlockRange(lines, nearLine);
   if (!range) return null;
 
   const indent = lines[range.open].match(/^\s*/)?.[0] ?? "";
@@ -146,7 +146,7 @@ export function replaceUiBlock(content: string, nearLine: number, replacement: s
 export function insertWidgetName(content: string, nearLine: number, widget: string): string | null {
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/);
-  const range = findUiBlockRange(lines, nearLine);
+  const range = findBlockRange(lines, nearLine);
   if (!range) return null;
 
   const inner = lines.slice(range.open + 1, range.close);
@@ -160,7 +160,7 @@ export function insertWidgetName(content: string, nearLine: number, widget: stri
 export function insertInlineMarker(content: string, nearLine: number): string | null {
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/);
-  const range = findUiBlockRange(lines, nearLine);
+  const range = findBlockRange(lines, nearLine);
   if (!range) return null;
 
   const inner = lines.slice(range.open + 1, range.close);
@@ -171,19 +171,19 @@ export function insertInlineMarker(content: string, nearLine: number): string | 
   return lines.join(eol);
 }
 
-export type UiConfigPatch = Record<string, string | number | boolean | null>;
+export type ConfigPatch = Record<string, string | number | boolean | null>;
 
 function serializeConfigValue(value: string | number | boolean): string {
   if (typeof value === "string") return value.replace(/[\r\n]+/g, " ").trim();
   return String(value);
 }
 
-export function updateUiConfig(content: string, lineStart: number, patch: UiConfigPatch): string | null {
+export function updateConfig(content: string, lineStart: number, patch: ConfigPatch): string | null {
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/);
   const start = Math.max(0, Math.min(lines.length - 1, Math.trunc(Number(lineStart) || 0)));
 
-  if (!/^\s*```+\s*ui\s*$/i.test(lines[start])) return null;
+  if (!/^\s*```+\s*janus\s*$/i.test(lines[start])) return null;
   const close = findClosingFence(lines, start);
   if (close === -1) return null;
 

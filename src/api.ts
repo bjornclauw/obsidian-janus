@@ -35,18 +35,18 @@ import type {
   WidgetApi,
   WidgetEventPayload
 } from "./widget-api";
-import type { UiConfigPatch } from "./ui-block";
+import type { ConfigPatch } from "./janus-block";
 export interface StateEntry {
   value: unknown;
 }
 
 type EventPayload = Record<string, unknown>;
 
-function normalizeConfigPatch(value: unknown): UiConfigPatch {
+function normalizeConfigPatch(value: unknown): ConfigPatch {
   if (!isRecord(value)) throw new Error("ARGS_INVALID: block config expects an object.");
   const entries = Object.entries(value);
   if (entries.length > 20) throw new Error("ARGS_INVALID: too many block config fields.");
-  const patch: UiConfigPatch = {};
+  const patch: ConfigPatch = {};
   for (const [key, item] of entries) {
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key) || key === "__proto__" || key === "constructor" || key === "prototype") {
       throw new Error(`ARGS_INVALID: invalid config key: ${key}`);

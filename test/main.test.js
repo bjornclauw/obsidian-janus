@@ -53,62 +53,62 @@ test("parseConfig reads the widget name and typed options", () => {
   });
 });
 
-test("parseUiBlock classifies picker, widget and marker-only inline blocks", () => {
-  assert.deepEqual(H.parseUiBlock("  \n\t"), { mode: "picker" });
-  assert.deepEqual(H.parseUiBlock("weekview\nheight: 340"), {
+test("parseBlock classifies picker, widget and marker-only inline blocks", () => {
+  assert.deepEqual(H.parseBlock("  \n\t"), { mode: "picker" });
+  assert.deepEqual(H.parseBlock("weekview\nheight: 340"), {
     mode: "widget",
     widget: "weekview",
     config: { height: 340 }
   });
-  assert.deepEqual(H.parseUiBlock("@inline\n<div>Hello</div>"), {
+  assert.deepEqual(H.parseBlock("@inline\n<div>Hello</div>"), {
     mode: "inline",
     content: "<div>Hello</div>",
     config: {}
   });
-  assert.deepEqual(H.parseUiBlock("  @INLINE  \n<script>1</script>"), {
+  assert.deepEqual(H.parseBlock("  @INLINE  \n<script>1</script>"), {
     mode: "inline",
     content: "<script>1</script>",
     config: {}
   });
-  assert.deepEqual(H.parseUiBlock("@inline"), { mode: "inline", content: "", config: {} });
-  assert.deepEqual(H.parseUiBlock("@inline\n<div>x</div>\n@config\nnumber: 2\ntitle: Root cause"), {
+  assert.deepEqual(H.parseBlock("@inline"), { mode: "inline", content: "", config: {} });
+  assert.deepEqual(H.parseBlock("@inline\n<div>x</div>\n@config\nnumber: 2\ntitle: Root cause"), {
     mode: "inline",
     content: "<div>x</div>",
     config: { number: 2, title: "Root cause" }
   });
 });
 
-test("parseUiBlock keeps widget blocks even with non-config lines", () => {
-  assert.deepEqual(H.parseUiBlock("weather\ncity: Gent\nthis line is ignored"), {
+test("parseBlock keeps widget blocks even with non-config lines", () => {
+  assert.deepEqual(H.parseBlock("weather\ncity: Gent\nthis line is ignored"), {
     mode: "widget",
     widget: "weather",
     config: { city: "Gent" }
   });
-  assert.deepEqual(H.parseUiBlock("weather\nlabel: <b>Gent</b>"), {
+  assert.deepEqual(H.parseBlock("weather\nlabel: <b>Gent</b>"), {
     mode: "widget",
     widget: "weather",
     config: { label: "<b>Gent</b>" }
   });
 });
 
-test("parseUiBlock reports an invalid widget name instead of sniffing HTML", () => {
-  assert.deepEqual(H.parseUiBlock("<div>Hello</div>"), {
+test("parseBlock reports an invalid widget name instead of sniffing HTML", () => {
+  assert.deepEqual(H.parseBlock("<div>Hello</div>"), {
     mode: "invalid",
     widget: "<div>Hello</div>"
   });
-  assert.deepEqual(H.parseUiBlock("Here is the dashboard:\n<div>Hello</div>"), {
+  assert.deepEqual(H.parseBlock("Here is the dashboard:\n<div>Hello</div>"), {
     mode: "invalid",
     widget: "Here is the dashboard:"
   });
 });
 
 test("blockStateSeed ignores config so state survives a config-only edit", () => {
-  const before = H.parseUiBlock("weather\ncity: Gent");
-  const after = H.parseUiBlock("weather\ncity: Antwerp");
+  const before = H.parseBlock("weather\ncity: Gent");
+  const after = H.parseBlock("weather\ncity: Antwerp");
   assert.equal(H.blockStateSeed(before), H.blockStateSeed(after));
   assert.notEqual(
-    H.blockStateSeed(H.parseUiBlock("@inline\n<div>x</div>")),
-    H.blockStateSeed(H.parseUiBlock("@inline\n<div>y</div>"))
+    H.blockStateSeed(H.parseBlock("@inline\n<div>x</div>")),
+    H.blockStateSeed(H.parseBlock("@inline\n<div>y</div>"))
   );
 });
 
@@ -195,48 +195,48 @@ test("diffConfig returns only changed, added and removed entries", () => {
 
 test("insertInlineMarker adds the marker on top and preserves CRLF and indentation", () => {
   assert.equal(
-    H.insertInlineMarker("```ui\n<div>x</div>\n```\n", 0),
-    "```ui\n@inline\n<div>x</div>\n```\n"
+    H.insertInlineMarker("```janus\n<div>x</div>\n```\n", 0),
+    "```janus\n@inline\n<div>x</div>\n```\n"
   );
   assert.equal(
-    H.insertInlineMarker("- item\r\n\r\n  ```ui\r\n  <div>x</div>\r\n  ```\r\n", 3),
-    "- item\r\n\r\n  ```ui\r\n  @inline\r\n  <div>x</div>\r\n  ```\r\n"
+    H.insertInlineMarker("- item\r\n\r\n  ```janus\r\n  <div>x</div>\r\n  ```\r\n", 3),
+    "- item\r\n\r\n  ```janus\r\n  @inline\r\n  <div>x</div>\r\n  ```\r\n"
   );
 });
 
-test("insertInlineMarker is idempotent and refuses a block without a ui fence", () => {
-  const already = "```ui\n@inline\n<div>x</div>\n```\n";
+test("insertInlineMarker is idempotent and refuses a block without a janus fence", () => {
+  const already = "```janus\n@inline\n<div>x</div>\n```\n";
   assert.equal(H.insertInlineMarker(already, 0), already);
   assert.equal(H.insertInlineMarker("# Note\n", 0), null);
 });
 
-test("findUiBlockAtLine returns the source of the surrounding ui block", () => {
-  const content = "# Note\n\n```ui\n@inline\n<div>x</div>\n```\n";
-  assert.deepEqual(H.findUiBlockAtLine(content, 3), {
+test("findBlockAtLine returns the source of the surrounding janus block", () => {
+  const content = "# Note\n\n```janus\n@inline\n<div>x</div>\n```\n";
+  assert.deepEqual(H.findBlockAtLine(content, 3), {
     source: "@inline\n<div>x</div>",
     lineStart: 2
   });
-  assert.equal(H.findUiBlockAtLine("```js\nx\n```\n", 0), null);
-  const deep = "```ui\n@inline\n<div>\n<span>x</span>\n</div>\n<script>1</script>\n```\n";
-  assert.deepEqual(H.findUiBlockAtLine(deep, 5), {
+  assert.equal(H.findBlockAtLine("```js\nx\n```\n", 0), null);
+  const deep = "```janus\n@inline\n<div>\n<span>x</span>\n</div>\n<script>1</script>\n```\n";
+  assert.deepEqual(H.findBlockAtLine(deep, 5), {
     source: "@inline\n<div>\n<span>x</span>\n</div>\n<script>1</script>",
     lineStart: 0
   });
 });
 
-test("replaceUiBlock replaces a non-empty block and preserves CRLF and indentation", () => {
+test("replaceBlock replaces a non-empty block and preserves CRLF and indentation", () => {
   assert.equal(
-    H.replaceUiBlock("```ui\n@inline\n<div>x</div>\n```\n", 0, "barcode"),
-    "```ui\nbarcode\n```\n"
+    H.replaceBlock("```janus\n@inline\n<div>x</div>\n```\n", 0, "barcode"),
+    "```janus\nbarcode\n```\n"
   );
   assert.equal(
-    H.replaceUiBlock("- item\r\n\r\n  ```ui\r\n  @inline\r\n  <div>x</div>\r\n  ```\r\n", 3, "barcode"),
-    "- item\r\n\r\n  ```ui\r\n  barcode\r\n  ```\r\n"
+    H.replaceBlock("- item\r\n\r\n  ```janus\r\n  @inline\r\n  <div>x</div>\r\n  ```\r\n", 3, "barcode"),
+    "- item\r\n\r\n  ```janus\r\n  barcode\r\n  ```\r\n"
   );
-  assert.equal(H.replaceUiBlock("# Note\n", 0, "barcode"), null);
+  assert.equal(H.replaceBlock("# Note\n", 0, "barcode"), null);
   assert.equal(
-    H.replaceUiBlock("```ui\n@inline\n<div>x</div>\n@config\nnumber: 1\n```\n", 0, "section-header\nnumber: 1\ntitle: Root cause"),
-    "```ui\nsection-header\nnumber: 1\ntitle: Root cause\n```\n"
+    H.replaceBlock("```janus\n@inline\n<div>x</div>\n@config\nnumber: 1\n```\n", 0, "section-header\nnumber: 1\ntitle: Root cause"),
+    "```janus\nsection-header\nnumber: 1\ntitle: Root cause\n```\n"
   );
 });
 
@@ -255,13 +255,13 @@ test("inlineSaveFiles derives inline css/js and keeps saved markup", () => {
 });
 
 test("findInlineBlockAtLine returns save content without @config", () => {
-  const content = "# Note\n\n```ui\n@inline\n<div>x</div>\n@config\nnumber: 2\ntitle: Root cause\n```\n";
+  const content = "# Note\n\n```janus\n@inline\n<div>x</div>\n@config\nnumber: 2\ntitle: Root cause\n```\n";
   assert.deepEqual(H.findInlineBlockAtLine(content, 4), {
     content: "<div>x</div>",
     config: { number: 2, title: "Root cause" },
     lineStart: 2
   });
-  assert.equal(H.findInlineBlockAtLine("```ui\nsection-header\nnumber: 1\n```\n", 1), null);
+  assert.equal(H.findInlineBlockAtLine("```janus\nsection-header\nnumber: 1\n```\n", 1), null);
 });
 
 test("widgetBlockSource keeps the inline config lines for the saved widget", () => {
@@ -271,36 +271,36 @@ test("widgetBlockSource keeps the inline config lines for the saved widget", () 
   );
 });
 
-test("updateUiConfig replaces, appends and removes widget config lines", () => {
-  const source = "```ui\nsection-header\nnumber: 1\ntitle: Old\n```\n";
+test("updateConfig replaces, appends and removes widget config lines", () => {
+  const source = "```janus\nsection-header\nnumber: 1\ntitle: Old\n```\n";
   assert.equal(
-    H.updateUiConfig(source, 0, { title: "New", subtitle: "More" }),
-    "```ui\nsection-header\nnumber: 1\ntitle: New\nsubtitle: More\n```\n"
+    H.updateConfig(source, 0, { title: "New", subtitle: "More" }),
+    "```janus\nsection-header\nnumber: 1\ntitle: New\nsubtitle: More\n```\n"
   );
   assert.equal(
-    H.updateUiConfig(source, 0, { number: null }),
-    "```ui\nsection-header\ntitle: Old\n```\n"
-  );
-});
-
-test("updateUiConfig preserves CRLF and indentation", () => {
-  const source = "- item\r\n\r\n  ```ui\r\n  section-header\r\n  number: 1\r\n  ```\r\n";
-  assert.equal(
-    H.updateUiConfig(source, 2, { title: "Root cause" }),
-    "- item\r\n\r\n  ```ui\r\n  section-header\r\n  number: 1\r\n  title: Root cause\r\n  ```\r\n"
+    H.updateConfig(source, 0, { number: null }),
+    "```janus\nsection-header\ntitle: Old\n```\n"
   );
 });
 
-test("updateUiConfig writes inline config after @config and refuses blocks without it", () => {
+test("updateConfig preserves CRLF and indentation", () => {
+  const source = "- item\r\n\r\n  ```janus\r\n  section-header\r\n  number: 1\r\n  ```\r\n";
   assert.equal(
-    H.updateUiConfig("```ui\n@inline\n<div>x</div>\n@config\nnumber: 1\n```\n", 0, { title: "Root cause" }),
-    "```ui\n@inline\n<div>x</div>\n@config\nnumber: 1\ntitle: Root cause\n```\n"
+    H.updateConfig(source, 2, { title: "Root cause" }),
+    "- item\r\n\r\n  ```janus\r\n  section-header\r\n  number: 1\r\n  title: Root cause\r\n  ```\r\n"
+  );
+});
+
+test("updateConfig writes inline config after @config and refuses blocks without it", () => {
+  assert.equal(
+    H.updateConfig("```janus\n@inline\n<div>x</div>\n@config\nnumber: 1\n```\n", 0, { title: "Root cause" }),
+    "```janus\n@inline\n<div>x</div>\n@config\nnumber: 1\ntitle: Root cause\n```\n"
   );
   assert.throws(
-    () => H.updateUiConfig("```ui\n@inline\n<div>x</div>\n```\n", 0, { title: "X" }),
+    () => H.updateConfig("```janus\n@inline\n<div>x</div>\n```\n", 0, { title: "X" }),
     /CONFIG_UNSUPPORTED/
   );
-  assert.equal(H.updateUiConfig("# Note\n", 0, { title: "X" }), null);
+  assert.equal(H.updateConfig("# Note\n", 0, { title: "X" }), null);
 });
 
 test("inline blocks are enabled by default", () => {
@@ -415,31 +415,31 @@ test("humanizeWidgetId produces a readable title", () => {
   assert.equal(H.humanizeWidgetId("weekview"), "Weekview");
 });
 
-test("insertWidgetName fills an empty ui block", () => {
-  const content = "# Note\n\n```ui\n```\n";
+test("insertWidgetName fills an empty janus block", () => {
+  const content = "# Note\n\n```janus\n```\n";
   assert.equal(
     H.insertWidgetName(content, 3, "weekview"),
-    "# Note\n\n```ui\nweekview\n```\n"
+    "# Note\n\n```janus\nweekview\n```\n"
   );
 });
 
 test("insertWidgetName preserves the indentation of the fence", () => {
-  const content = "- item\n\n  ```ui\n  ```\n";
+  const content = "- item\n\n  ```janus\n  ```\n";
   assert.equal(
     H.insertWidgetName(content, 3, "weather"),
-    "- item\n\n  ```ui\n  weather\n  ```\n"
+    "- item\n\n  ```janus\n  weather\n  ```\n"
   );
 });
 
 test("insertWidgetName refuses non-empty or missing blocks", () => {
-  assert.equal(H.insertWidgetName("```ui\nheight: 1\n```\n", 0, "x"), null);
+  assert.equal(H.insertWidgetName("```janus\nheight: 1\n```\n", 0, "x"), null);
   assert.equal(H.insertWidgetName("# Note\n", 0, "x"), null);
 });
 
 test("insertWidgetName preserves CRLF", () => {
   assert.equal(
-    H.insertWidgetName("```ui\r\n```\r\n", 0, "x"),
-    "```ui\r\nx\r\n```\r\n"
+    H.insertWidgetName("```janus\r\n```\r\n", 0, "x"),
+    "```janus\r\nx\r\n```\r\n"
   );
 });
 

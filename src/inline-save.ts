@@ -2,7 +2,7 @@ import { MarkdownView, Notice } from "obsidian";
 import type { App, MarkdownPostProcessorContext } from "obsidian";
 import { DEFAULT_VAULT_ROOT, errorMessage, isFile, vaultPaths } from "./core";
 import { inlineSaveFiles, parseInlineHtml } from "./inline";
-import { findInlineBlockAtLine, replaceUiBlock, widgetBlockSource } from "./ui-block";
+import { findInlineBlockAtLine, replaceBlock, widgetBlockSource } from "./janus-block";
 import { saveInlineWidget, slugifyWidgetId, uniqueWidgetId } from "./save-widget";
 import type { InlineWidgetMeta } from "./save-widget";
 import { SaveWidgetModal } from "./save-widget-modal";
@@ -37,7 +37,7 @@ export class InlineSaveController {
 
     const found = findInlineBlockAtLine(view.editor.getValue(), view.editor.getCursor().line);
     if (!found) {
-      new Notice("Janus: place the cursor in an inline ui block.");
+      new Notice("Janus: place the cursor in an inline janus block.");
       return;
     }
 
@@ -98,7 +98,7 @@ export class InlineSaveController {
     }
     const replacement = widgetBlockSource(id, config);
     await this.app.vault.process(file, content => {
-      const next = replaceUiBlock(content, lineStart, replacement);
+      const next = replaceBlock(content, lineStart, replacement);
       if (next === null) throw new Error("BLOCK_NOT_FOUND");
       return next;
     });

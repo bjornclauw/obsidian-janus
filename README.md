@@ -1,12 +1,12 @@
 # Obsidian Janus
 
-An Obsidian plugin that turns a `ui` code block into live HTML, CSS and JavaScript inside the note. Widgets are plain web code rendered in a Shadow DOM: no iframe, no `postMessage`, no build step. It exists so you and local models can build dashboards, panels and forms without DataviewJS.
+An Obsidian plugin that turns a `janus` code block into live HTML, CSS and JavaScript inside the note. Widgets are plain web code rendered in a Shadow DOM: no iframe, no `postMessage`, no build step. It exists so you and local models can build dashboards, panels and forms without DataviewJS.
 
 > **Important:** widgets and inline blocks run with full Obsidian/Electron privileges, like DataviewJS. The Shadow DOM isolates CSS and DOM, not JavaScript. Only run code you trust.
 
 ## What it is
 
-A note stays readable text. A `ui` block either carries the UI itself or names a widget, and Janus renders it in place, styled with Obsidian's theme variables. There is no separate app, server or compilation step: saving the widget files is enough.
+A note stays readable text. A `janus` block either carries the UI itself or names a widget, and Janus renders it in place, styled with Obsidian's theme variables. There is no separate app, server or compilation step: saving the widget files is enough.
 
 ## Ways to use it
 
@@ -15,14 +15,14 @@ A note stays readable text. A `ui` block either carries the UI itself or names a
 For a one-off panel, write the HTML, CSS and JavaScript in the note:
 
 ````markdown
-```ui
+```janus
 @inline
 <div id="app"></div>
 <style>
   #app { padding: 12px; }
 </style>
 <script>
-  document.getElementById("app").textContent = `Today: ${ui.dates.today()}`;
+  document.getElementById("app").textContent = `Today: ${janus.dates.today()}`;
 </script>
 ```
 ````
@@ -41,7 +41,7 @@ Janus/widgets/<id>/
 and a block in the note that names it:
 
 ````markdown
-```ui
+```janus
 new-note
 folder: Notes/Projects
 ```
@@ -51,26 +51,27 @@ Optional `<title>`, `<meta name="description">` and `<meta name="icon">` in `ind
 
 ### Picker
 
-An empty `ui` block lists the available widgets; click a card to fill in the widget id.
+An empty `janus` block lists the available widgets; click a card to fill in the widget id.
 
 ## What a block can do
 
-Through the `ui` object passed to every widget:
+Through the `janus` object passed to every widget:
 
 - **Read the vault** — list notes in a folder (optionally by date range), list any files with size and modified time, read text, read JSON, read up to 200 files in one call, check whether a path exists, inspect a file.
 - **Write the vault** — create, overwrite, append, prepend, write JSON, create folders, move, delete to the trash. Writes can carry `expectedMtime`, so a widget refuses to overwrite a file that changed underneath it.
 - **Frontmatter** — read a note's properties and update or delete individual keys; updates default to the note the widget lives in.
 - **Metadata** — tags, aliases, headings, outgoing links and backlinks from Obsidian's metadata cache.
-- **Attachments** — a local resource URL for images and PDFs (`ui.vault.getResourcePath`).
-- **Safe edits** — `ui.vault.process` for read-modify-write, and `expectedMtime` on `append`/`prepend`.
+- **Attachments** — a local resource URL for images and PDFs (`janus.vault.getResourcePath`).
+- **Safe edits** — `janus.vault.process` for read-modify-write, and `expectedMtime` on `append`/`prepend`.
 - **Open notes** — navigate to a note in the same pane or a split.
 - **Live updates** — subscribe to vault events (`modify`, `create`, `delete`, `rename`) and metadata changes, optionally filtered by path or folder.
 - **Per-widget state** — small in-memory values that survive re-renders and closing/reopening a note while Janus stays loaded. State is scoped by note, block position and identity: widget id for named widgets, inline content for inline blocks.
-- **Config** — read the `key: value` lines (after the widget id, or after a trailing `@config` line in an inline block) through `ui.context.config`. Config is author-controlled by default; an explicit `ui.block.setConfig` call can update the current block and follows Obsidian's normal render lifecycle.
-- **Runtime data** — use `ui.state` for temporary UI state and note properties for durable runtime values. A small durable choice may instead live in block config when the widget explicitly updates it. `Janus/data/` is for files a widget creates, such as exports.
+- **Config** — read the `key: value` lines (after the widget id, or after a trailing `@config` line in an inline block) through `janus.context.config`. Config is author-controlled by default; an explicit `janus.block.setConfig` call can update the current block and follows Obsidian's normal render lifecycle.
+- **Runtime data** — use `janus.state` for temporary UI state and note properties for durable runtime values. A small durable choice may instead live in block config when the widget explicitly updates it. `Janus/data/` is for files a widget creates, such as exports.
 - **Loading shell** — a static skeleton appears while widget files and local assets load. Janus measures the rendered widget and reuses that height the next time the block loads, so the note keeps its shape. The skeleton has no animation or delay timer.
-- **Conveniences** — today's date, a toast notification, a confirm dialog, and `ui.onUnload` for cleaning up timers and listeners.
+- **Conveniences** — today's date, a toast notification, a confirm dialog, and `janus.onUnload` for cleaning up timers and listeners.
 - **Local assets** — classic `.js` and `.css` files in a widget's own `assets/` folder, loaded with `./assets/...`. Inline blocks may use a vault-relative path. Remote URLs and ES modules are refused.
+- **Floating layers** — mark a menu `role="menu"` and a panel `role="dialog"` or `role="alertdialog"`; Janus moves it out of the widget while visible, closes it on outside click, Escape and resize (menus also when the note scrolls), and returns focus. A `popover` is left to the browser. Show and hide with normal `hidden`; handlers keep working.
 
 ## Editing support
 
@@ -82,8 +83,8 @@ Through the `ui` object passed to every widget:
 ## Things to know
 
 - Deleting goes to the trash, never permanent.
-- Obsidian owns the code-block render lifecycle. A note re-render rebuilds the widget; Janus does not move an old Shadow DOM host into a new render container. Use `ui.onUnload` for cleanup and restore temporary state from `ui.state` and durable state from its source (usually frontmatter, sometimes block config).
-- Most durable runtime changes belong in note properties and may trigger a normal note re-render. A small durable choice may live in block config when the widget explicitly updates it. Keep high-frequency/transient UI state in `ui.state`; use `Janus/data/` for files a widget creates, not its settings.
+- Obsidian owns the code-block render lifecycle. A note re-render rebuilds the widget; Janus does not move an old Shadow DOM host into a new render container. Use `janus.onUnload` for cleanup and restore temporary state from `janus.state` and durable state from its source (usually frontmatter, sometimes block config).
+- Most durable runtime changes belong in note properties and may trigger a normal note re-render. A small durable choice may live in block config when the widget explicitly updates it. Keep high-frequency/transient UI state in `janus.state`; use `Janus/data/` for files a widget creates, not its settings.
 - A block does not re-run when properties are edited in the Properties panel; subscribe to the metadata and modify events if the UI shows frontmatter.
 - Inline blocks run as soon as the note is previewed.
 - Janus remembers the last measured height of each block for the loading shell, so a re-render does not collapse it. The first render after a reload uses a small `4rem` minimum; `min-height` in the block config is an optional override for async or unusually tall widgets.
@@ -100,7 +101,7 @@ Janus/
 
 The root is configurable in **Settings → Janus → Vault folder**, and **Create folders** creates both. The folder can be hidden from the File explorer without affecting links, search or the picker.
 
-The other settings control write folders, writable and readable extensions, maximum write size, delete confirmation, inline blocks and local assets. Each field shows the effective policy below it and reports invalid values inline. These settings guard actions through the `ui` API only; they are not a sandbox.
+The other settings control write folders, writable and readable extensions, maximum write size, delete confirmation, inline blocks and local assets. Each field shows the effective policy below it and reports invalid values inline. These settings guard actions through the `janus` API only; they are not a sandbox.
 
 ## What it deliberately does not do
 

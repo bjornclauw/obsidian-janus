@@ -21,19 +21,19 @@ A self-contained piece of HTML, CSS and JavaScript in `<vault root>/widgets/<id>
 
 ## Inline block
 
-A `ui` code block whose content is HTML, CSS and JavaScript rendered directly by Janus instead of naming a widget. Detected by an `@inline` first line (case-insensitive). It uses the same Shadow DOM, `ui` API and trust model as a widget, has no `key: value` configuration, and can be saved as a widget.
+A `janus` code block whose content is HTML, CSS and JavaScript rendered directly by Janus instead of naming a widget. Detected by an `@inline` first line (case-insensitive). It uses the same Shadow DOM, `janus` API and trust model as a widget, has no `key: value` configuration, and can be saved as a widget.
 
 ## Local asset
 
 A `.js` or `.css` file in the vault loaded by an inline block or widget through `script src` or `link rel="stylesheet"`. Assets are vault-local and classic scripts only; remote URLs and ES modules are not local assets.
 
-## ui code block
+## janus code block
 
-A fenced ` ```ui ` code block in a note that names a widget and passes optional `key: value` configuration lines to it. An empty block shows the picker.
+A fenced ` ```janus ` code block in a note that names a widget and passes optional `key: value` configuration lines to it. An empty block shows the picker.
 
 ## Picker
 
-The card grid an empty `ui` code block renders, listing available widgets read from `<vault root>/widgets` (via `<title>` and `<meta name="description">`/`<meta name="icon">`).
+The card grid an empty `janus` code block renders, listing available widgets read from `<vault root>/widgets` (via `<title>` and `<meta name="description">`/`<meta name="icon">`).
 
 ## Print-safe controls
 

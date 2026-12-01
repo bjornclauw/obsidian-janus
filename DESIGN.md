@@ -105,7 +105,7 @@ Use Obsidian's `--size-4-*` variables where one fits. The pixel values above are
 ## Content
 
 - Buttons are verbs that say what happens: "Save as widget", "Show folder", "Reload note".
-- Use the glossary terms: widget, inline block, local asset, picker, `ui` code block.
+- Use the glossary terms: widget, inline block, local asset, picker, `janus` code block.
 - Errors say what failed and what to do. A code such as `ASSET_NOT_FOUND` may follow that sentence, never replace it.
 - Sentence case for labels; uppercase only for small-caps eyebrow labels.
 - Never show internal status names or state enum values to the user.
@@ -136,9 +136,11 @@ Use Obsidian's `--size-4-*` variables where one fits. The pixel values above are
 - Borrow Obsidian's theme instead of a Janus palette: `docs/decisions/2026-11-29-borrow-obsidian-theme.md`.
 - Hide the vault folder in the File explorer with an opt-in, scoped rule: `docs/decisions/2026-11-29-hide-vault-folder.md`.
 - Keep controls out of print with the opt-in `.janus-no-print` class: `docs/decisions/2026-11-30-print-safe-controls.md`.
-- Keep block config author-controlled by default; use `ui.block.setConfig` sparingly for a small durable choice that belongs there, and follow Obsidian's normal render lifecycle: `docs/decisions/2026-11-30-static-block-config-and-normal-render-lifecycle.md`.
+- Keep block config author-controlled by default; use `janus.block.setConfig` sparingly for a small durable choice that belongs there, and follow Obsidian's normal render lifecycle: `docs/decisions/2026-11-30-static-block-config-and-normal-render-lifecycle.md`.
 - Reuse the measured widget height for the loading shell; `min-height` is only an override: `docs/decisions/2026-11-30-measured-widget-height.md`.
 - Inline blocks may be saved as widgets from the block header: `docs/decisions/2026-11-28-inline-ui-blocks.md`.
+- Rename the widget API and block fence to `janus`, with no `ui` alias: `docs/decisions/2026-12-01-rename-ui-to-janus.md`.
+- Float standard roles (`menu`, `dialog`, `alertdialog`) and leave `popover` and native `<dialog>` to the browser: `docs/decisions/2026-12-01-floating-layer-model.md`.
 
 ## Not decided yet
 

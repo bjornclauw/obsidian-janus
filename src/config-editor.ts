@@ -1,11 +1,11 @@
 import { Modal, Notice, setIcon, Setting } from "obsidian";
 import type { App } from "obsidian";
-import type { UiConfigPatch } from "./ui-block";
+import type { ConfigPatch } from "./janus-block";
 import type { WidgetConfig } from "./types";
 
 export interface ConfigEditorOptions {
   config: WidgetConfig;
-  onSave: (patch: UiConfigPatch) => Promise<boolean>;
+  onSave: (patch: ConfigPatch) => Promise<boolean>;
 }
 
 interface ConfigRow {
@@ -23,8 +23,8 @@ export function hasInlineConfig(source: string): boolean {
 }
 
 /** Only the entries that differ, with null for removed keys. */
-export function diffConfig(before: WidgetConfig, after: Record<string, string>): UiConfigPatch {
-  const patch: UiConfigPatch = {};
+export function diffConfig(before: WidgetConfig, after: Record<string, string>): ConfigPatch {
+  const patch: ConfigPatch = {};
   for (const [key, value] of Object.entries(after)) {
     if (!(key in before) || String(before[key]) !== value) patch[key] = value;
   }

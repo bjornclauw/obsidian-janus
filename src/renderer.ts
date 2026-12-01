@@ -2,6 +2,7 @@ import { MarkdownRenderChild } from "obsidian";
 import type { App, MarkdownPostProcessorContext } from "obsidian";
 import type { JanusApi } from "./api";
 import type { WidgetApi } from "./widget-api";
+import { WidgetPortal } from "./portal";
 import {
   ID_RE,
   SHADOW_BASE_CSS,
@@ -17,10 +18,10 @@ import {
   blockStateSeed,
   insertInlineMarker,
   insertWidgetName,
-  parseUiBlock,
-  updateUiConfig
-} from "./ui-block";
-import type { UiConfigPatch } from "./ui-block";
+  parseBlock,
+  updateConfig
+} from "./janus-block";
+import type { ConfigPatch } from "./janus-block";
 import { InlineSaveController } from "./inline-save";
 import { blockKind, blockLabel, chromeEnabled, createBlockChrome } from "./block-chrome";
 import { addBlockActions } from "./block-actions";
@@ -138,7 +139,7 @@ function createScopedWindow(
   return new Proxy(window, {
     get: (target, property) => {
       if (property === "document") return scopedDocument;
-      if (property === "ui") return api;
+      if (property === "janus") return api;
       if (property === "parent" || property === "top") return target;
       if (property === "addEventListener") {
         return (
@@ -170,7 +171,12 @@ function createScopedWindow(
       return typeof value === "function" ? value.bind(target) : value;
     },
     set: (target, property, value) => {
-      if (property === "document" || property === "ui" || property === "parent" || property === "top") return true;
+      if (
+        property === "document" ||
+        property === "janus" ||
+        property === "parent" ||
+        property === "top"
+      ) return true;
       return Reflect.set(target, property, value, target);
     }
   }) as Window;
@@ -192,7 +198,7 @@ export class WidgetRenderer {
     ctx: MarkdownPostProcessorContext,
     api: JanusApi
   ): Promise<void> {
-    const block = parseUiBlock(source);
+    const block = parseBlock(source);
     const widgetsRoot = vaultPaths(effectiveVaultRoot(this.getSettings().vaultRoot)).widgets;
     if (block.mode === "picker") {
       await this.renderWidgetPicker(el, ctx, widgetsRoot);
@@ -311,7 +317,7 @@ export class WidgetRenderer {
     options: {
       instanceKey: string;
       heightKey: string | null;
-      updateBlockConfig: (patch: UiConfigPatch) => Promise<boolean>;
+      updateBlockConfig: (patch: ConfigPatch) => Promise<boolean>;
     }
   ): string | null {
     const { host, child } = shell;
@@ -346,6 +352,27 @@ export class WidgetRenderer {
     const windowListeners = new Set<WindowListenerEntry>();
     const unloadCallbacks = new Set<() => void>();
     let observer: ResizeObserver | null = null;
+
+    const portal = new WidgetPortal(host, htmlEl, shadow, styleEl.textContent ?? "");
+    unloadCallbacks.add(() => portal.destroy());
+
+    const scopedRoot = new Proxy(shadow, {
+      get: (target, property) => {
+        if (property === "activeElement") return portal.activeElement() ?? target.activeElement;
+        if (property === "querySelector") {
+          return (selector: string) => target.querySelector(selector) ?? portal.query(selector);
+        }
+        if (property === "querySelectorAll") {
+          return (selector: string) => {
+            const found = new Set<Element>(target.querySelectorAll(selector));
+            for (const el of portal.queryAll(selector)) found.add(el);
+            return Array.from(found);
+          };
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+    });
 
     const entry: MountedWidget = {
       host,
@@ -398,8 +425,8 @@ export class WidgetRenderer {
     child.onunload = () => this.unloadInstance(entry);
 
     try {
-      const runner = new Function("ui", "root", "host", "document", "window", js);
-      runner(widgetApi, shadow, host, scopedDocument, scopedWindow);
+      const runner = new Function("janus", "root", "host", "document", "window", js);
+      runner(widgetApi, scopedRoot, host, scopedDocument, scopedWindow);
       return null;
     } catch (error) {
       host.createEl("div", {
@@ -474,7 +501,7 @@ export class WidgetRenderer {
   private async setBlockConfig(
     el: HTMLElement,
     ctx: MarkdownPostProcessorContext,
-    patch: UiConfigPatch
+    patch: ConfigPatch
   ): Promise<boolean> {
     const info = ctx.getSectionInfo(el);
     if (!info) throw new Error("BLOCK_NOT_FOUND: could not locate the code block.");
@@ -486,7 +513,7 @@ export class WidgetRenderer {
 
     let changed = false;
     await this.app.vault.process(file, content => {
-      const next = updateUiConfig(content, info.lineStart, patch);
+      const next = updateConfig(content, info.lineStart, patch);
       if (next === null) throw new Error("BLOCK_NOT_FOUND: could not locate the code block.");
       changed = next !== content;
       return next;

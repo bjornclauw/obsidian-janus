@@ -76,7 +76,7 @@ export class JanusSettingTab extends PluginSettingTab {
     containerEl.empty();
 
     containerEl.createEl("p", {
-      text: "Widgets and inline blocks run with full Obsidian privileges, like DataviewJS. These settings restrict only actions made through the ui API."
+      text: "Widgets and inline blocks run with full Obsidian privileges, like DataviewJS. These settings restrict only actions made through the janus API."
     });
 
     new Setting(containerEl).setName("Vault files").setHeading();
@@ -142,7 +142,7 @@ export class JanusSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Writable extensions")
-      .setDesc("File types widgets may create or change through the ui API.")
+      .setDesc("File types widgets may create or change through the janus API.")
       .addText(text => text
         .setPlaceholder("md, txt, json, csv")
         .setValue(String(this.host.settings.writeExtensions ?? ""))
@@ -156,7 +156,7 @@ export class JanusSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Max. write size (KB)")
-      .setDesc(`Per write action through the ui API. ${MIN_WRITE_KB}–${MAX_WRITE_KB} KB; default ${DEFAULT_SETTINGS.maxWriteBytes / 1024} KB.`)
+      .setDesc(`Per write action through the janus API. ${MIN_WRITE_KB}–${MAX_WRITE_KB} KB; default ${DEFAULT_SETTINGS.maxWriteBytes / 1024} KB.`)
       .addText(text => {
         text.inputEl.type = "number";
         text.inputEl.min = String(MIN_WRITE_KB);
@@ -207,7 +207,7 @@ export class JanusSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Enable inline blocks")
-      .setDesc("Render ui blocks that start with @inline. When off, no inline HTML, CSS or JavaScript runs; named widgets are unaffected.")
+      .setDesc("Render janus blocks that start with @inline. When off, no inline HTML, CSS or JavaScript runs; named widgets are unaffected.")
       .addToggle(toggle => toggle
         .setValue(this.host.settings.enableInline !== false)
         .onChange(async value => {
@@ -230,7 +230,7 @@ export class JanusSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("Safety").setHeading();
 
     containerEl.createEl("p", {
-      text: "Not a sandbox. Widget and inline code can use app, require, the network and your filesystem directly; the settings above only guard the ui API. Only run code you wrote or fully reviewed."
+      text: "Not a sandbox. Widget and inline code can use app, require, the network and your filesystem directly; the settings above only guard the janus API. Only run code you wrote or fully reviewed."
     });
     const paths = vaultPaths(this.host.settings.vaultRoot);
     containerEl.createEl("p", {
