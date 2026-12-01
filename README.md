@@ -142,7 +142,7 @@ During development you can use this repo as the plugin folder: clone or symlink 
 - Widget authors and the full API: [Janus catalogue: widget guide](https://github.com/bjornclauw/janus-catalog/blob/main/docs/widget-api.md). New to widgets: [start here](https://github.com/bjornclauw/janus-catalog/blob/main/docs/start-here.md).
 - TypeScript definitions for widget code: [`types/janus-widgets.d.ts`](types/janus-widgets.d.ts). The widget API is version **1**; see [`api.json`](api.json).
 - Agents that support skills: [janus-quickstart](https://github.com/bjornclauw/janus-catalog/tree/main/skills/janus-quickstart) for the one-page essentials, and [janus-widgets](https://github.com/bjornclauw/janus-catalog/tree/main/skills/janus-widgets) for the full API reference.
-- Local models without skill support: [local-model guide](https://github.com/bjornclauw/janus-catalog/blob/main/docs/llm-guide.md).
+- Local models: [janus-local-models](https://github.com/bjornclauw/janus-catalog/tree/main/skills/janus-local-models).
 
 ## Publishing
 
