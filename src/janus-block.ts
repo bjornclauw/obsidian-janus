@@ -68,6 +68,18 @@ export function parseBlock(source: string): ParsedBlock {
   return { mode: "widget", widget, config };
 }
 
+/**
+ * A canonical string for what a block means: its mode, widget or content, and
+ * parsed config. Two sources with the same signature render the same widget,
+ * whatever their whitespace, line endings or key order.
+ */
+export function blockSignature(block: ParsedBlock): string {
+  const config = "config" in block ? block.config : {};
+  const entries = Object.keys(config).sort().map(key => [key, typeof config[key], config[key]]);
+  const body = block.mode === "inline" ? block.content : block.mode === "widget" ? block.widget : "";
+  return JSON.stringify([block.mode, body, entries]);
+}
+
 /** Stable seed for per-instance state: widget id or inline content, never config. */
 export function blockStateSeed(block: ParsedBlock): string {
   if (block.mode === "inline") return `inline\n${block.content}`;

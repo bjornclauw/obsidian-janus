@@ -26,6 +26,7 @@ import {
 } from "./core";
 import {
   blockStateSeed,
+  blockSignature,
   findInlineBlockAtLine,
   findBlockAtLine,
   insertInlineMarker,
@@ -159,6 +160,7 @@ export const _internals = {
   localIsoDate,
   replaceBlock,
   blockStateSeed,
+  blockSignature,
   DEFAULT_SETTINGS,
   parseMaxWriteBytes,
   parseBlock,

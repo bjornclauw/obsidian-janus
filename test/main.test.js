@@ -513,3 +513,30 @@ test("state is scoped per widget instance and supports delete/clear", () => {
   assert.equal(api.stateClear(first), 1);
   assert.equal(api.stateGet("b", second), 2);
 });
+
+test("blockSignature ignores whitespace, key order and line endings but not values", () => {
+  const sig = source => H.blockSignature(H.parseBlock(source));
+  assert.equal(sig("w\na: 1\nb: x"), sig("w\r\nb:   x  \r\na: 1"));
+  assert.notEqual(sig("w\na: 1"), sig("w\na: 2"));
+  assert.notEqual(sig("w\na: 1"), sig("w\na: \"1\""));
+  assert.notEqual(sig("w\na: 1"), sig("other\na: 1"));
+  assert.notEqual(sig("w\na: true"), sig("w\na: false"));
+  assert.notEqual(sig("@inline\n<b>x</b>"), sig("@inline\n<b>y</b>"));
+  assert.equal(
+    sig("w\ntext: @json \"a\\nb\""),
+    H.blockSignature({ mode: "widget", widget: "w", config: { text: "a\nb" } })
+  );
+});
+
+test("a config write produces the signature the widget expects to see rendered", () => {
+  const note = "intro\n\n```janus\nvertical-cards\ncard1: {\"width\":50}\n```\n";
+  const next = H.updateConfig(note, 2, { card1: "{\"width\":60}", card2: "line one\nline two" });
+  const written = H.findBlockAtLine(next, 2);
+  const block = H.parseBlock(written.source);
+  assert.equal(block.config.card1, "{\"width\":60}");
+  assert.equal(block.config.card2, "line one\nline two");
+  assert.equal(
+    H.blockSignature(block),
+    H.blockSignature({ mode: "widget", widget: "vertical-cards", config: { card1: "{\"width\":60}", card2: "line one\nline two" } })
+  );
+});

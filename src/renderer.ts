@@ -15,13 +15,15 @@ import {
   vaultPaths
 } from "./core";
 import {
+  blockSignature,
   blockStateSeed,
+  findBlockAtLine,
   insertInlineMarker,
   insertWidgetName,
   parseBlock,
   updateConfig
 } from "./janus-block";
-import type { ConfigPatch } from "./janus-block";
+import type { ConfigPatch, ParsedBlock } from "./janus-block";
 import { InlineSaveController } from "./inline-save";
 import { blockKind, blockLabel, chromeEnabled, createBlockChrome } from "./block-chrome";
 import { addBlockActions } from "./block-actions";
@@ -41,10 +43,34 @@ interface WindowListenerEntry {
   options?: boolean | AddEventListenerOptions;
 }
 
+/** The container Obsidian currently renders a mounted widget into. */
+interface BlockBinding {
+  el: HTMLElement;
+  ctx: MarkdownPostProcessorContext;
+}
+
+/** A config write this widget made itself, and the block it should produce. */
+interface PendingWrite {
+  signature: string;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+/** How long a widget waits for Obsidian to re-render after its own write. */
+const WRITE_WAIT_MS = 4000;
+/** How long a detached widget waits to be re-attached before it is cleaned up. */
+const PARK_WAIT_MS = 2500;
+
 interface MountedWidget {
   host: HTMLElement;
   cleanup: () => void;
   done: boolean;
+  key: string;
+  owner: MarkdownRenderChild;
+  binding: BlockBinding;
+  liveConfig: WidgetConfig;
+  pending: PendingWrite[];
+  parkTimer: ReturnType<typeof setTimeout> | null;
+  assets: string[];
 }
 
 interface LoadingShell {
@@ -233,6 +259,9 @@ export class WidgetRenderer {
       ctx.addChild(chromeChild);
     }
 
+    const adopted = this.adoptLive(instanceKey, block, { el, ctx }, chrome);
+    if (adopted) return;
+
     if (block.mode === "inline") {
       if (this.getSettings().enableInline === false) {
         chrome?.setError("Inline blocks are disabled in settings.");
@@ -256,7 +285,8 @@ export class WidgetRenderer {
         const mountError = this.mount(shell, "inline", block.config, resolved.markup, resolved.css, resolved.js, ctx, api, {
           instanceKey,
           heightKey,
-          updateBlockConfig: patch => this.setBlockConfig(el, ctx, patch)
+          binding: { el, ctx },
+          assets
         });
         if (mountError) chrome?.setError(mountError);
         else chrome?.setStatus("ok");
@@ -293,7 +323,8 @@ export class WidgetRenderer {
       const mountError = this.mount(shell, widget, config, resolved.markup, combinedCss, combinedJs, ctx, api, {
         instanceKey,
         heightKey,
-        updateBlockConfig: patch => this.setBlockConfig(el, ctx, patch)
+        binding: { el, ctx },
+        assets
       });
       if (mountError) chrome?.setError(mountError);
       else chrome?.setStatus("ok");
@@ -317,7 +348,8 @@ export class WidgetRenderer {
     options: {
       instanceKey: string;
       heightKey: string | null;
-      updateBlockConfig: (patch: ConfigPatch) => Promise<boolean>;
+      binding: BlockBinding;
+      assets: string[];
     }
   ): string | null {
     const { host, child } = shell;
@@ -346,7 +378,7 @@ export class WidgetRenderer {
     const apiContext: ApiContext = {
       sourcePath: ctx.sourcePath,
       instanceKey: options.instanceKey,
-      updateBlockConfig: options.updateBlockConfig
+      updateBlockConfig: patch => this.writeOwnConfig(entry, patch)
     };
     const activeEvents = new Set<EventRegistration>();
     const windowListeners = new Set<WindowListenerEntry>();
@@ -377,7 +409,18 @@ export class WidgetRenderer {
     const entry: MountedWidget = {
       host,
       done: false,
+      key: options.instanceKey,
+      owner: child,
+      binding: options.binding,
+      liveConfig,
+      pending: [],
+      parkTimer: null,
+      assets: options.assets,
       cleanup: () => {
+        for (const item of entry.pending) clearTimeout(item.timer);
+        entry.pending = [];
+        if (entry.parkTimer) clearTimeout(entry.parkTimer);
+        entry.parkTimer = null;
         observer?.disconnect();
         observer = null;
         for (const callback of unloadCallbacks) {
@@ -422,7 +465,7 @@ export class WidgetRenderer {
     const scopedDocument = createScopedDocument(shadow, htmlEl, headEl, bodyEl);
     const scopedWindow = createScopedWindow(scopedDocument, widgetApi, windowListeners);
 
-    child.onunload = () => this.unloadInstance(entry);
+    child.onunload = () => this.releaseOwner(entry, child);
 
     try {
       const runner = new Function("janus", "root", "host", "document", "window", js);
@@ -481,9 +524,109 @@ export class WidgetRenderer {
     host.createDiv({ text: message, cls: "janus-error" });
   }
 
-  private unloadInstance(entry: MountedWidget): void {
-    if (entry.done) return;
-    this.cleanEntry(entry);
+  /**
+   * Obsidian removed the container this widget was rendered into. Normally the
+   * widget goes with it. If the widget just wrote its own config, the block is
+   * about to be rendered again; keep the widget alive so that render can adopt it.
+   */
+  private releaseOwner(entry: MountedWidget, child: MarkdownRenderChild): void {
+    if (entry.done || entry.owner !== child) return;
+    if (!entry.pending.length) {
+      this.cleanEntry(entry);
+      return;
+    }
+    if (entry.parkTimer) clearTimeout(entry.parkTimer);
+    entry.parkTimer = setTimeout(() => {
+      entry.parkTimer = null;
+      this.cleanEntry(entry);
+    }, PARK_WAIT_MS);
+  }
+
+  /**
+   * A block was rendered. If a live widget wrote exactly this block, move that
+   * widget into the new container instead of mounting a second copy. The
+   * script does not run again, so DOM, focus, timers, open menus and dialogs
+   * all survive the note rewrite.
+   */
+  private adoptLive(
+    key: string,
+    block: ParsedBlock,
+    binding: BlockBinding,
+    chrome: { setStatus: (status: "ok") => void; setAssets: (paths: string[]) => void } | null
+  ): boolean {
+    if (block.mode !== "widget" && block.mode !== "inline") return false;
+    const signature = blockSignature(block);
+    for (const entry of this.mounted) {
+      if (entry.done || entry.key !== key) continue;
+      const at = entry.pending.findIndex(item => item.signature === signature);
+      if (at === -1) continue;
+      for (const item of entry.pending.splice(0, at + 1)) clearTimeout(item.timer);
+      this.attach(entry, block.config, binding, chrome);
+      return true;
+    }
+    return false;
+  }
+
+  private attach(
+    entry: MountedWidget,
+    config: WidgetConfig,
+    binding: BlockBinding,
+    chrome: { setStatus: (status: "ok") => void; setAssets: (paths: string[]) => void } | null
+  ): void {
+    // Hold the old container open until it is removed, so the note never shrinks.
+    const previous = entry.host.parentElement;
+    if (previous && previous !== binding.el) {
+      const height = previous.getBoundingClientRect().height;
+      if (height > 0) previous.style.minHeight = `${height}px`;
+    }
+
+    for (const name of Object.keys(entry.liveConfig)) {
+      if (!(name in config)) delete entry.liveConfig[name];
+    }
+    Object.assign(entry.liveConfig, config);
+
+    if (entry.parkTimer) clearTimeout(entry.parkTimer);
+    entry.parkTimer = null;
+    entry.binding = binding;
+
+    const owner = new MarkdownRenderChild(binding.el);
+    owner.onunload = () => this.releaseOwner(entry, owner);
+    entry.owner = owner;
+    binding.ctx.addChild(owner);
+
+    this.placeWhenConnected(entry, binding.el);
+    chrome?.setAssets(entry.assets);
+    chrome?.setStatus("ok");
+  }
+
+  /**
+   * Move the live widget into its new container, but only once that container
+   * is in the document. Until then the widget stays visible where it is, so
+   * there is no frame in which the block is empty.
+   */
+  private placeWhenConnected(entry: MountedWidget, el: HTMLElement): void {
+    const place = (): boolean => {
+      if (entry.done || entry.binding.el !== el) return true;
+      if (!el.isConnected) return false;
+      el.append(entry.host);
+      return true;
+    };
+    if (place()) return;
+    const observer = new MutationObserver(() => {
+      if (!place()) return;
+      observer.disconnect();
+      clearTimeout(giveUp);
+    });
+    const giveUp = setTimeout(() => {
+      observer.disconnect();
+      if (!entry.done && entry.binding.el === el) el.append(entry.host);
+    }, 1000);
+    observer.observe(el.ownerDocument.body, { childList: true, subtree: true });
+  }
+
+  /** A config write made by the widget itself, as opposed to the config editor. */
+  private writeOwnConfig(entry: MountedWidget, patch: ConfigPatch): Promise<boolean> {
+    return this.setBlockConfig(entry.binding.el, entry.binding.ctx, patch, entry);
   }
 
   private cleanEntry(entry: MountedWidget): void {
@@ -501,7 +644,8 @@ export class WidgetRenderer {
   private async setBlockConfig(
     el: HTMLElement,
     ctx: MarkdownPostProcessorContext,
-    patch: ConfigPatch
+    patch: ConfigPatch,
+    author?: MountedWidget
   ): Promise<boolean> {
     const info = ctx.getSectionInfo(el);
     if (!info) throw new Error("BLOCK_NOT_FOUND: could not locate the code block.");
@@ -512,12 +656,36 @@ export class WidgetRenderer {
     }
 
     let changed = false;
-    await this.app.vault.process(file, content => {
-      const next = updateConfig(content, info.lineStart, patch);
-      if (next === null) throw new Error("BLOCK_NOT_FOUND: could not locate the code block.");
-      changed = next !== content;
-      return next;
-    });
+    let expected: PendingWrite | null = null;
+    try {
+      await this.app.vault.process(file, content => {
+        const next = updateConfig(content, info.lineStart, patch);
+        if (next === null) throw new Error("BLOCK_NOT_FOUND: could not locate the code block.");
+        changed = next !== content;
+        // Register before the write lands: Obsidian may re-render at once.
+        if (changed && author && !author.done) {
+          const written = findBlockAtLine(next, info.lineStart);
+          if (written) {
+            const item: PendingWrite = {
+              signature: blockSignature(parseBlock(written.source)),
+              timer: setTimeout(() => {
+                author.pending = author.pending.filter(other => other !== item);
+              }, WRITE_WAIT_MS)
+            };
+            author.pending.push(item);
+            expected = item;
+          }
+        }
+        return next;
+      });
+    } catch (error) {
+      const failed = expected as PendingWrite | null;
+      if (author && failed) {
+        clearTimeout(failed.timer);
+        author.pending = author.pending.filter(other => other !== failed);
+      }
+      throw error;
+    }
     return changed;
   }
 
