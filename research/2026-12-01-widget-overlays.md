@@ -89,7 +89,7 @@ This keeps the agent's markup and handlers: the element is the same node, so its
 
 ## Recommendation
 
-Primary: **automatic portal for standard HTML elements**. Do not require a new `ui.menu` call for menus the agent already writes.
+Primary: **automatic portal for standard HTML elements**. Do not require a new `janus.menu` call for menus the agent already writes.
 
 ### The convention
 
@@ -112,7 +112,7 @@ Exactly what the cards do now:
 - position it relative to the widget;
 - use normal click, keyboard and outside-click handlers.
 
-No `ui.menu` call, no new item schema. The only change in the cards is removing the `box.style.minHeight` workaround; the form needs `role="dialog"` on its panel.
+No `janus.menu` call, no new item schema. The only change in the cards is removing the `box.style.minHeight` workaround; the form needs `role="dialog"` on its panel.
 
 ### Why this is better for agents
 
@@ -135,8 +135,8 @@ No `ui.menu` call, no new item schema. The only change in the cards is removing 
 
 Keep these as escape hatches, not the required path:
 
-- `ui.menu` — native Obsidian `Menu` for an agent that wants the OS look and does not want to write menu HTML.
-- `ui.overlay` — a custom panel host for an agent that wants Janus to create and position the panel instead of writing a `role="dialog"` element.
+- `janus.menu` — native Obsidian `Menu` for an agent that wants the OS look and does not want to write menu HTML.
+- `janus.overlay` — a custom panel host for an agent that wants Janus to create and position the panel instead of writing a `role="dialog"` element.
 
 ## Prototype
 

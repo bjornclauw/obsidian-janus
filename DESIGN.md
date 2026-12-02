@@ -141,6 +141,7 @@ Use Obsidian's `--size-4-*` variables where one fits. The pixel values above are
 - Inline blocks may be saved as widgets from the block header: `docs/decisions/2026-11-28-inline-ui-blocks.md`.
 - Rename the widget API and block fence to `janus`, with no `ui` alias: `docs/decisions/2026-12-01-rename-ui-to-janus.md`.
 - Float standard roles (`menu`, `dialog`, `alertdialog`) and leave `popover` and native `<dialog>` to the browser: `docs/decisions/2026-12-01-floating-layer-model.md`.
+- Encode multiline or whitespace-sensitive config values as `@json "..."`, decoded on read: `docs/decisions/2026-12-02-config-value-encoding.md`.
 
 ## Not decided yet
 

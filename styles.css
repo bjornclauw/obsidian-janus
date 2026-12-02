@@ -325,9 +325,21 @@
   align-items: center;
   gap: 6px;
 }
-.janus-config-row input {
+.janus-config-row input,
+.janus-config-row textarea {
   min-width: 0;
   font-size: var(--font-ui-small);
+}
+
+.janus-config-row.is-multiline {
+  align-items: flex-start;
+}
+
+.janus-config-textarea {
+  flex: 1 1 auto;
+  min-height: 64px;
+  font-family: var(--font-monospace);
+  resize: vertical;
 }
 .janus-config-key {
   flex: 0 0 150px;

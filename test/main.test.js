@@ -303,6 +303,30 @@ test("updateConfig writes inline config after @config and refuses blocks without
   assert.equal(H.updateConfig("# Note\n", 0, { title: "X" }), null);
 });
 
+test("config values round-trip newlines and literal quotes through @json", () => {
+  const multiline = "line one\nline two";
+  const written = H.updateConfig("```janus\nweather\n```\n", 0, { text: multiline });
+  assert.equal(written, '```janus\nweather\ntext: @json "line one\\nline two"\n```\n');
+  assert.deepEqual(H.parseConfig('weather\ntext: @json "line one\\nline two"').config, { text: multiline });
+
+  assert.deepEqual(H.parseConfig('weather\ntext: "Hello"').config, { text: '"Hello"' });
+
+  const literal = '@json "not a marker"';
+  const source = H.widgetBlockSource("weather", { text: literal });
+  assert.equal(source, 'weather\ntext: @json "@json \\"not a marker\\""');
+  assert.deepEqual(H.parseConfig(source).config, { text: literal });
+
+  const padded = "  padded  ";
+  const paddedSource = H.widgetBlockSource("weather", { text: padded });
+  assert.equal(paddedSource, 'weather\ntext: @json "  padded  "');
+  assert.deepEqual(H.parseConfig(paddedSource).config, { text: padded });
+
+  assert.equal(
+    H.widgetBlockSource("weather", { height: 180, flag: true }),
+    "weather\nheight: 180\nflag: true"
+  );
+});
+
 test("inline blocks are enabled by default", () => {
   assert.equal(H.DEFAULT_SETTINGS.enableInline, true);
   assert.equal(H.DEFAULT_SETTINGS.allowLocalAssets, true);

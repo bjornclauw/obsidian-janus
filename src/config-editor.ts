@@ -11,7 +11,7 @@ export interface ConfigEditorOptions {
 interface ConfigRow {
   el: HTMLElement;
   key: HTMLInputElement;
-  value: HTMLInputElement;
+  value: HTMLInputElement | HTMLTextAreaElement;
 }
 
 /** True when an inline block has an `@config` marker after the `@inline` line. */
@@ -103,9 +103,19 @@ export class ConfigEditorModal extends Modal {
     keyInput.setAttribute("aria-label", lockKey ? "Config key (read-only)" : "Config key");
     if (lockKey) keyInput.classList.add("is-locked");
 
-    const valueInput = document.createElement("input");
-    valueInput.type = "text";
-    valueInput.className = "janus-config-value";
+    const multiline = value.includes("\n") || value.includes("\r");
+    let valueInput: HTMLInputElement | HTMLTextAreaElement;
+    if (multiline) {
+      const area = document.createElement("textarea");
+      area.rows = 3;
+      el.classList.add("is-multiline");
+      valueInput = area;
+    } else {
+      const input = document.createElement("input");
+      input.type = "text";
+      valueInput = input;
+    }
+    valueInput.className = multiline ? "janus-config-value janus-config-textarea" : "janus-config-value";
     valueInput.placeholder = "value";
     valueInput.value = value;
     valueInput.setAttribute("aria-label", "Config value");

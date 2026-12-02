@@ -1,10 +1,22 @@
 import { ID_RE } from "./core";
 import type { WidgetConfig } from "./types";
 
+const JSON_MARKER = "@json ";
+
 export function parseConfig(source: string): { widget: string; config: WidgetConfig } {
   const lines = String(source || "").split(/\r?\n/);
   const widget = (lines.shift() || "").trim();
   return { widget, config: parseConfigLines(lines) };
+}
+
+function decodeConfigValue(raw: string): string | null {
+  if (!raw.startsWith(JSON_MARKER)) return null;
+  try {
+    const parsed = JSON.parse(raw.slice(JSON_MARKER.length));
+    return typeof parsed === "string" ? parsed : null;
+  } catch (error) {
+    return null;
+  }
 }
 
 function parseConfigLines(lines: string[]): WidgetConfig {
@@ -13,10 +25,13 @@ function parseConfigLines(lines: string[]): WidgetConfig {
     const match = line.match(/^\s*([a-zA-Z0-9_-]+)\s*:\s*(.*?)\s*$/);
     if (!match) continue;
     const raw = match[2];
-    let value: string | number | boolean = raw;
-    if (raw === "true") value = true;
-    else if (raw === "false") value = false;
-    else if (/^-?\d+(\.\d+)?$/.test(raw)) value = Number(raw);
+    const decoded = decodeConfigValue(raw);
+    let value: string | number | boolean = decoded ?? raw;
+    if (decoded === null) {
+      if (raw === "true") value = true;
+      else if (raw === "false") value = false;
+      else if (/^-?\d+(\.\d+)?$/.test(raw)) value = Number(raw);
+    }
     config[match[1]] = value;
   }
   return config;
@@ -174,8 +189,12 @@ export function insertInlineMarker(content: string, nearLine: number): string | 
 export type ConfigPatch = Record<string, string | number | boolean | null>;
 
 function serializeConfigValue(value: string | number | boolean): string {
-  if (typeof value === "string") return value.replace(/[\r\n]+/g, " ").trim();
-  return String(value);
+  if (typeof value !== "string") return String(value);
+  const needsJson =
+    /[\u0000-\u001f]/.test(value) ||
+    value !== value.trim() ||
+    value.startsWith(JSON_MARKER);
+  return needsJson ? `${JSON_MARKER}${JSON.stringify(value)}` : value;
 }
 
 export function updateConfig(content: string, lineStart: number, patch: ConfigPatch): string | null {
