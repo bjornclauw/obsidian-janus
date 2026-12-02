@@ -2,7 +2,8 @@
 title: Keep a widget mounted after its own config write
 summary: When a widget writes its own block config, Janus moves the live widget into the re-rendered block instead of mounting a copy; the script does not run again
 status: accepted
-review_status: draft
+review_status: reviewed
+last_reviewed: 2026-12-02
 created: 2026-12-02
 supersedes_in_part: 2026-11-30-static-block-config-and-normal-render-lifecycle.md
 ---

@@ -53,9 +53,11 @@ That is a suggestion list, not a picker: no thumbnails, no folder filter, no rec
 
 ### 1. Saving re-renders the widget
 
-`janus.block.setConfig` updates the block config and Obsidian re-renders the note; the widget is rebuilt and `script.js` runs again (`docs/decisions/2026-11-30-static-block-config-and-normal-render-lifecycle.md:14-36`, `janus-widgets/references/lifecycle.md:40-77`). There is no focus or caret preservation across that rebuild.
+`janus.block.setConfig` updates the block config and Obsidian re-renders the note; the widget is rebuilt and `script.js` runs again (`docs/decisions/2026-11-30-static-block-config-and-normal-render-lifecycle.md:14-36`, `janus-widgets/references/lifecycle.md:40-77`). There is no focus or caret preservation across that rebuild. **(Superseded on 2026-12-02: a widget's own `setConfig` write keeps the widget mounted; see the update below.)**
 
 **Consequence:** saving per keystroke or per field blur is not acceptable. Typing in the title, then tabbing to the text, would save and rebuild the widget between the two fields. Save once, on an explicit action.
+
+**Update (2026-12-02):** a widget's own `janus.block.setConfig` write no longer rebuilds it. Janus moves the live widget into the re-rendered block and `script.js` does not run (`docs/decisions/2026-12-02-keep-widget-mounted-after-its-own-write.md`), so focus, open menus and in-memory state survive. The widget still has to redraw what it changed. The prototype keeps one save on Done and the outside-click commit; per-field saving is now possible but is not needed for correctness.
 
 ### 2. Drafting needs `janus.state`
 

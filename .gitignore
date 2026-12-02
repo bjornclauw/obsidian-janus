@@ -7,3 +7,4 @@ data.json
 .vscode/
 .idea/
 *.log
+test/browser/.build/

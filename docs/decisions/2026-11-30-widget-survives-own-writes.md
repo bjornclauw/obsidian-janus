@@ -11,6 +11,8 @@ last_reviewed: 2026-11-30
 # Keep a widget mounted across its own writes
 
 > Superseded on 2026-11-30 by [Static block config and normal render lifecycle](2026-11-30-static-block-config-and-normal-render-lifecycle.md). Host adoption has been removed.
+>
+> **Update 2026-12-02:** host adoption is back for one case: the widget's own `janus.block.setConfig` write. It matches the exact block that write produces and does not cover frontmatter or vault writes; see [Keep a widget mounted after its own config write](2026-12-02-keep-widget-mounted-after-its-own-write.md).
 
 ## Choice
 

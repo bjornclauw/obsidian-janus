@@ -11,6 +11,8 @@ created: 2026-11-28
 # Widgets can edit their own block config
 
 > Superseded on 2026-11-30 by [Static block config and normal render lifecycle](2026-11-30-static-block-config-and-normal-render-lifecycle.md). This record describes the earlier API and behavior for historical context.
+>
+> **Update 2026-12-02:** a widget's own `janus.block.setConfig` write keeps the widget mounted again, in the narrower form described in [Keep a widget mounted after its own config write](2026-12-02-keep-widget-mounted-after-its-own-write.md).
 
 ## Choice
 
