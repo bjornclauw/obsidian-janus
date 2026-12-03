@@ -16,6 +16,8 @@ export interface JanusSettings {
   confirmDelete: boolean;
   enableInline: boolean;
   allowLocalAssets: boolean;
+  closeMenusOnScroll: boolean;
+  closeDialogsOnScroll: boolean;
 }
 
 export interface PlainFrontmatter {

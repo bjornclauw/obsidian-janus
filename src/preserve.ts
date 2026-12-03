@@ -1,9 +1,17 @@
-/** Focus, selection and inner scroll captured before the note re-renders. */
+/** A browser-owned layer (popover or dialog) that was open. */
+export interface OpenLayer {
+  el: HTMLElement;
+  kind: "popover" | "modal" | "dialog";
+}
+
+/** Focus, selection, inner scroll and native layers captured before the note re-renders. */
 export interface InteractionState {
   active: HTMLElement | null;
   selection: { start: number; end: number; direction: "forward" | "backward" | "none" } | null;
   range: Range | null;
   scroll: Array<{ el: HTMLElement; top: number; left: number }>;
+  /** Native popovers and dialogs that were open. A detach closes them; they are opened again. */
+  layers: OpenLayer[];
   capturedAt: number;
   /** The user deliberately moved focus away while the write was pending. */
   left: boolean;
@@ -43,6 +51,24 @@ function allElements(root: ShadowRoot | Element, out: Element[] = []): Element[]
   for (const element of Array.from(root.querySelectorAll("*"))) {
     out.push(element);
     if (element.shadowRoot) allElements(element.shadowRoot, out);
+  }
+  return out;
+}
+
+/** Popovers and dialogs that are open right now, in document order. */
+export function captureLayers(host: HTMLElement): OpenLayer[] {
+  const out: OpenLayer[] = [];
+  const root = host.shadowRoot;
+  if (!root) return out;
+  for (const element of allElements(root)) {
+    if (!(element instanceof HTMLElement)) continue;
+    if (element.tagName === "DIALOG") {
+      if (element.hasAttribute("open")) {
+        out.push({ el: element, kind: element.matches(":modal") ? "modal" : "dialog" });
+      }
+    } else if (element.hasAttribute("popover") && element.matches(":popover-open")) {
+      out.push({ el: element, kind: "popover" });
+    }
   }
   return out;
 }
@@ -91,15 +117,48 @@ export function captureInteraction(host: HTMLElement): InteractionState | null {
     if (scroll.length >= MAX_SCROLL_REGIONS) break;
   }
 
-  if (!active && !scroll.length) return null;
+  const layers = captureLayers(host);
+  if (!active && !scroll.length && !layers.length) return null;
   return {
     active,
     selection,
     range,
     scroll,
+    layers,
     capturedAt: Date.now(),
     left: false
   };
+}
+
+/**
+ * A move that detaches the host closes its popovers and modal dialogs. Open
+ * them again, in the same task, so no frame is painted without them.
+ */
+function reopenLayers(layers: OpenLayer[]): boolean {
+  let reopened = false;
+  for (const { el, kind } of layers) {
+    if (!el.isConnected) continue;
+    try {
+      if (kind === "popover") {
+        if (!el.matches(":popover-open")) {
+          (el as HTMLElement & { showPopover(): void }).showPopover();
+          reopened = true;
+        }
+      } else if (kind === "modal") {
+        // A removed dialog keeps its `open` attribute but is no longer modal.
+        const dialog = el as HTMLDialogElement;
+        if (!dialog.matches(":modal")) {
+          dialog.removeAttribute("open");
+          dialog.showModal();
+          reopened = true;
+        }
+      }
+      // A non-modal dialog is an ordinary open element and survives the move.
+    } catch {
+      // The element changed under us (for example it can no longer open).
+    }
+  }
+  return reopened;
 }
 
 function restoreSelection(active: HTMLElement, root: ShadowRoot, state: InteractionState): void {
@@ -136,6 +195,7 @@ export function restoreInteraction(host: HTMLElement, state: InteractionState | 
   const root = host.shadowRoot;
   if (!root) return;
 
+  const reopened = reopenLayers(state.layers);
   for (const item of state.scroll) {
     if (!item.el.isConnected || !insideHost(item.el, host)) continue;
     try {
@@ -153,7 +213,8 @@ export function restoreInteraction(host: HTMLElement, state: InteractionState | 
   const doc = hostDocument(host);
   const current = deepActive(host);
   const documentActive = doc.activeElement;
-  const focusLost = !current && (!documentActive || documentActive === doc.body || documentActive === host);
+  // Reopening a modal moves focus into it; the tracked field wins.
+  const focusLost = reopened || (!current && (!documentActive || documentActive === doc.body || documentActive === host));
   if (focusLost) {
     try {
       active.focus({ preventScroll: true });

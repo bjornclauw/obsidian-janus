@@ -59,7 +59,9 @@ export const DEFAULT_SETTINGS: JanusSettings = {
   maxWriteBytes: 524288,
   confirmDelete: true,
   enableInline: true,
-  allowLocalAssets: true
+  allowLocalAssets: true,
+  closeMenusOnScroll: true,
+  closeDialogsOnScroll: false
 };
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

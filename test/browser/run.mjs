@@ -24,8 +24,13 @@ const CHECKS = {
   menuOpenDuringSave: { adopted: true, scriptRuns: 0, menu: true },
   dialogOpenDuringSave: { adopted: true, scriptRuns: 0, dialog: true },
   stateDuringSave: { adopted: true, scriptRuns: 0, focus: true, selection: true, scroll: true },
+  nativePopoverDuringSave: { adopted: true, scriptRuns: 0, native: true },
+  nativeDialogDuringSave: { adopted: true, scriptRuns: 0, nativeDialog: true },
+  nativeScrollSettings: { adopted: true, scriptRuns: 0, nativeSettings: true, stableFrames: false },
+  portalScrollSettings: { adopted: true, scriptRuns: 0, portalSettings: true, stableFrames: false },
   contenteditableDuringSave: { adopted: true, scriptRuns: 0, focus: true, selection: true },
   clickAwayDuringSave: { adopted: true, scriptRuns: 0, focusLost: true },
+  twoPortals: { adopted: true, scriptRuns: 1, content: 2, hosts: 2, stableFrames: false },
   externalEdit: { adopted: false, scriptRuns: 1, content: 2 }
 };
 
@@ -270,6 +275,176 @@ const actions = {
     result.scrollKept = state.scrollTop === 120;
     result.probeScroll = state.scrollTop;
   },
+  async nativePopoverDuringSave(page, result) {
+    await page.evaluate(() => {
+      const shadow = document.querySelector(".janus-widget").shadowRoot;
+      const body = shadow.querySelector("body");
+      const pop = document.createElement("div");
+      pop.id = "native-pop";
+      pop.setAttribute("popover", "manual");
+      pop.setAttribute("role", "dialog");
+      pop.style.cssText = "position:fixed;left:40px;top:80px;padding:8px;background:#333;color:#fff;";
+      const input = document.createElement("input");
+      input.id = "native-input";
+      input.value = "native field";
+      pop.append(input);
+      body.append(pop);
+      pop.showPopover();
+      input.focus();
+      input.setSelectionRange(2, 7);
+      window.resetFrames();
+    });
+    await page.waitForTimeout(50);
+    await page.evaluate(() => {
+      const handle = window.deepAll(".cr-handle")[0];
+      handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    await page.waitForTimeout(1200);
+    result.nativeKept = await page.evaluate(() => {
+      const shadow = document.querySelector(".janus-widget").shadowRoot;
+      const pop = shadow.getElementById("native-pop");
+      const input = shadow.getElementById("native-input");
+      return {
+        open: !!pop && pop.matches(":popover-open"),
+        connected: !!pop && pop.isConnected,
+        focused: !!input && shadow.activeElement === input,
+        selection: input ? [input.selectionStart, input.selectionEnd] : null
+      };
+    });
+  },
+  async nativeDialogDuringSave(page, result) {
+    await page.evaluate(() => {
+      const shadow = document.querySelector(".janus-widget").shadowRoot;
+      const body = shadow.querySelector("body");
+      const dialog = document.createElement("dialog");
+      dialog.id = "native-dialog";
+      dialog.style.cssText = "padding:8px;background:#333;color:#fff;";
+      const input = document.createElement("input");
+      input.id = "native-dialog-input";
+      input.value = "dialog field";
+      dialog.append(input);
+      body.append(dialog);
+      dialog.showModal();
+      input.focus();
+      input.setSelectionRange(3, 8);
+      window.resetFrames();
+    });
+    await page.waitForTimeout(50);
+    await page.evaluate(() => {
+      const handle = window.deepAll(".cr-handle")[0];
+      handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    await page.waitForTimeout(1200);
+    result.nativeDialogKept = await page.evaluate(() => {
+      const shadow = document.querySelector(".janus-widget").shadowRoot;
+      const dialog = shadow.getElementById("native-dialog");
+      const input = shadow.getElementById("native-dialog-input");
+      return {
+        open: !!dialog && dialog.hasAttribute("open"),
+        modal: !!dialog && dialog.matches(":modal"),
+        focused: !!input && shadow.activeElement === input,
+        selection: input ? [input.selectionStart, input.selectionEnd] : null
+      };
+    });
+  },
+  async nativeScrollSettings(page, result) {
+    await page.evaluate(() => {
+      const shadow = document.querySelector(".janus-widget").shadowRoot;
+      const body = shadow.querySelector("body");
+      const menu = document.createElement("div");
+      menu.id = "native-menu";
+      menu.setAttribute("popover", "manual");
+      menu.setAttribute("role", "menu");
+      menu.textContent = "native menu";
+      const dialog = document.createElement("div");
+      dialog.id = "native-dialog";
+      dialog.setAttribute("popover", "manual");
+      dialog.setAttribute("role", "dialog");
+      dialog.textContent = "native dialog";
+      for (const pop of [menu, dialog]) {
+        pop.style.cssText = "position:fixed;left:40px;top:80px;padding:8px;background:#333;color:#fff;";
+        body.append(pop);
+      }
+      menu.showPopover();
+      dialog.showPopover();
+      document.body.style.minHeight = "3000px";
+      window.scrollTo(0, 100);
+      window.__nativeMenu = menu;
+      window.__nativeDialog = dialog;
+    });
+    await page.waitForTimeout(80);
+    const first = await page.evaluate(() => ({
+      menu: window.__nativeMenu.matches(":popover-open"),
+      dialog: window.__nativeDialog.matches(":popover-open")
+    }));
+
+    await page.evaluate(() => {
+      window.plugin.settings.closeDialogsOnScroll = true;
+      if (!window.__nativeDialog.matches(":popover-open")) window.__nativeDialog.showPopover();
+      window.scrollTo(0, 200);
+    });
+    await page.waitForTimeout(80);
+    const second = await page.evaluate(() => ({
+      dialog: window.__nativeDialog.matches(":popover-open")
+    }));
+
+    await page.evaluate(() => {
+      window.plugin.settings.closeMenusOnScroll = false;
+      window.__nativeMenu.showPopover();
+      window.scrollTo(0, 300);
+    });
+    await page.waitForTimeout(80);
+    const third = await page.evaluate(() => ({
+      menu: window.__nativeMenu.matches(":popover-open")
+    }));
+
+    result.nativeSettingsOk = !first.menu && first.dialog && !second.dialog && third.menu;
+    result.nativeSettings = { first, second, third };
+  },
+  async portalScrollSettings(page, result) {
+    await page.locator(".janus-widget").first().locator(".cr-card").first()
+      .dblclick({ position: { x: 40, y: 30 } });
+    await page.waitForSelector(".cr-form");
+    await page.evaluate(() => {
+      document.body.style.minHeight = "3000px";
+      window.scrollTo(0, 100);
+    });
+    await page.waitForTimeout(80);
+    const dialogDefault = await page.evaluate(() =>
+      window.deepAll(".cr-form").some(form => form.offsetHeight > 0)
+    );
+
+    await page.evaluate(() => {
+      window.plugin.settings.closeDialogsOnScroll = true;
+      window.scrollTo(0, 200);
+    });
+    await page.waitForTimeout(80);
+    const dialogClosed = await page.evaluate(() =>
+      window.deepAll(".cr-form").some(form => form.offsetHeight > 0)
+    );
+
+    await page.locator(".janus-widget").first().locator(".cr-card").first()
+      .click({ button: "right", position: { x: 30, y: 30 } });
+    await page.waitForSelector(".cr-menu:not([hidden])");
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await page.waitForTimeout(80);
+    const menuClosed = await page.evaluate(() =>
+      window.deepAll(".cr-menu").filter(menu => !menu.hidden).length
+    );
+
+    await page.evaluate(() => { window.plugin.settings.closeMenusOnScroll = false; });
+    await page.locator(".janus-widget").first().locator(".cr-card").first()
+      .click({ button: "right", position: { x: 30, y: 30 } });
+    await page.waitForSelector(".cr-menu:not([hidden])");
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await page.waitForTimeout(80);
+    const menuKept = await page.evaluate(() =>
+      window.deepAll(".cr-menu").filter(menu => !menu.hidden).length
+    );
+
+    result.portalSettingsOk = dialogDefault && !dialogClosed && menuClosed === 0 && menuKept === 1;
+    result.portalSettings = { dialogDefault, dialogClosed, menuClosed, menuKept };
+  },
   async contenteditableDuringSave(page, result) {
     await page.evaluate(() => {
       const shadow = document.querySelector(".janus-widget").shadowRoot;
@@ -339,6 +514,68 @@ const actions = {
     result.focusKept = state.focused;
     result.hosts = state.hosts;
   },
+  async twoPortals(page, result) {
+    await page.evaluate(() => {
+      const second = document.createElement("div");
+      second.className = "block-language-janus";
+      document.getElementById("slot").append(second);
+      const ctx = {
+        sourcePath: "note.md",
+        children: [],
+        getSectionInfo: () => ({ lineStart: 200, lineEnd: 205, text: "" }),
+        addChild(child) { this.children.push(child); }
+      };
+      second.__ctx = ctx;
+      window.__processor(
+        'vertical-cards\ncard1: {"title":"Alpha","text":"first","width":50}\ncard2: {"title":"Beta","text":"second","width":50}',
+        second,
+        ctx
+      );
+    });
+    await page.waitForFunction(() =>
+      document.querySelectorAll(".janus-widget").length === 2 &&
+      window.deepAll(".cr-card").length === 4
+    );
+    result.portalLayersIdle = await page.evaluate(() => document.querySelectorAll(".janus-portal-layer").length);
+    if (result.portalLayersIdle !== 0) throw new Error(`idle portal layers ${result.portalLayersIdle}`);
+
+    await page.locator(".janus-widget").first().locator(".cr-card").first()
+      .click({ button: "right", position: { x: 30, y: 30 } });
+    await page.waitForSelector(".cr-menu:not([hidden])");
+    await page.evaluate(() => {
+      const card = document.querySelectorAll(".janus-widget")[1].shadowRoot.querySelector(".cr-card");
+      card.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, composed: true }));
+    });
+    await page.waitForSelector(".cr-form");
+    await page.waitForFunction(() => document.querySelectorAll(".janus-portal-layer").length === 2);
+    result.portalLayersOpen = await page.evaluate(() => document.querySelectorAll(".janus-portal-layer").length);
+    if (result.portalLayersOpen !== 2) throw new Error(`open portal layers ${result.portalLayersOpen}`);
+
+    await page.evaluate(() => {
+      document.body.style.minHeight = "1600px";
+      window.scrollTo(0, 60);
+    });
+    await page.waitForTimeout(120);
+    result.afterScroll = await page.evaluate(() => ({
+      openMenus: window.deepAll(".cr-menu").filter(menu => !menu.hidden).length,
+      dialogVisible: window.deepAll(".cr-form").some(form => form.offsetHeight > 0)
+    }));
+    if (result.afterScroll.openMenus !== 0) throw new Error("menu stayed open after scroll");
+    if (!result.afterScroll.dialogVisible) throw new Error("dialog closed on scroll");
+
+    await page.locator(".cr-form").click({ position: { x: 40, y: 20 } });
+    await page.waitForTimeout(100);
+    if (!(await page.locator(".cr-form").isVisible())) throw new Error("dialog closed on inside click");
+
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    result.afterEscape = await page.evaluate(() => ({
+      openForms: window.deepAll(".cr-form").filter(form => form.offsetHeight > 0).length,
+      layers: document.querySelectorAll(".janus-portal-layer").length
+    }));
+    if (result.afterEscape.openForms !== 0) throw new Error("dialog stayed open after Escape");
+    if (result.afterEscape.layers !== 0) throw new Error(`portal layers remain ${result.afterEscape.layers}`);
+  },
   async externalEdit(page) {
     await page.evaluate(() => {
       const file = window.plugin.app.vault.getAbstractFileByPath("note.md");
@@ -359,7 +596,8 @@ async function runCase(variant, name) {
   const problems = [];
   if (result.errors.length) problems.push(`console: ${result.errors[0]}`);
   if (result.interrupted) problems.push(`interrupted: ${result.interrupted}`);
-  if (result.hosts !== 1) problems.push(`hosts ${result.hosts}`);
+  const expectedHosts = expected.hosts ?? 1;
+  if (result.hosts !== expectedHosts) problems.push(`hosts ${result.hosts}`);
   if (result.sameHost !== expected.adopted) problems.push(`sameHost ${result.sameHost}`);
   if (expected.scriptRuns !== undefined && result.scriptRuns !== expected.scriptRuns) problems.push(`scriptRuns ${result.scriptRuns}`);
   if (expected.content !== undefined && result.content !== expected.content) problems.push(`content ${result.content}`);
@@ -367,6 +605,24 @@ async function runCase(variant, name) {
   if (expected.dialog && !result.dialogKept) problems.push("dialog lost");
   if (expected.focus && !result.focusKept) problems.push("focus lost");
   if (expected.focusLost && result.focusKept) problems.push("focus restored after click-away");
+  if (expected.native) {
+    const kept = result.nativeKept;
+    if (!kept?.open || !kept.focused || kept.selection?.[0] !== 2 || kept.selection?.[1] !== 7) {
+      problems.push(`native popover ${JSON.stringify(kept)}`);
+    }
+  }
+  if (expected.nativeDialog) {
+    const kept = result.nativeDialogKept;
+    if (!kept?.open || !kept.modal || !kept.focused || kept.selection?.[0] !== 3 || kept.selection?.[1] !== 8) {
+      problems.push(`native dialog ${JSON.stringify(kept)}`);
+    }
+  }
+  if (expected.nativeSettings && !result.nativeSettingsOk) {
+    problems.push(`native scroll settings ${JSON.stringify(result.nativeSettings)}`);
+  }
+  if (expected.portalSettings && !result.portalSettingsOk) {
+    problems.push(`portal scroll settings ${JSON.stringify(result.portalSettings)}`);
+  }
   if (expected.selection && !result.selectionKept) problems.push("selection lost");
   if (expected.scroll && !result.scrollKept) problems.push(`scroll ${result.probeScroll}`);
   if (expected.stableFrames !== false && (variant === "atomic" || variant === "detached")) {

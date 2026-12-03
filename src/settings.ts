@@ -227,6 +227,28 @@ export class JanusSettingTab extends PluginSettingTab {
           await this.host.saveSettings();
         }));
 
+    new Setting(containerEl).setName("Floating panels").setHeading();
+
+    new Setting(containerEl)
+      .setName("Close menus on scroll")
+      .setDesc("Close open menus, including native popovers with a menu role, when the note scrolls. Dialogs are unaffected by this switch.")
+      .addToggle(toggle => toggle
+        .setValue(this.host.settings.closeMenusOnScroll !== false)
+        .onChange(async value => {
+          this.host.settings.closeMenusOnScroll = value;
+          await this.host.saveSettings();
+        }));
+
+    new Setting(containerEl)
+      .setName("Close dialogs on scroll")
+      .setDesc("Also close dialog-role panels when the note scrolls. Off keeps dialogs open, which matches the previous behavior.")
+      .addToggle(toggle => toggle
+        .setValue(this.host.settings.closeDialogsOnScroll === true)
+        .onChange(async value => {
+          this.host.settings.closeDialogsOnScroll = value;
+          await this.host.saveSettings();
+        }));
+
     new Setting(containerEl).setName("Safety").setHeading();
 
     containerEl.createEl("p", {

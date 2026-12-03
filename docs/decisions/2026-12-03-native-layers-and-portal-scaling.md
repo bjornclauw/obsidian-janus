@@ -1,0 +1,65 @@
+---
+title: Reopen native layers and share portal listeners
+summary: Let native popovers and dialogs survive a widget's own write by reopening them after a detaching move, and keep one lazy portal manager per document
+status: accepted
+review_status: needs-review
+created: 2026-12-03
+---
+
+# Reopen native layers and share portal listeners
+
+Builds on the live-adoption and focus-preservation decisions. Supersedes the parking-layer
+decision, which was tried on `improvement/janus-v4`.
+
+## Requirements
+
+1. A widget can use the browser's own `popover` and `<dialog>` and they survive the widget's own config write.
+2. Notes with many widgets stay cheap: no fixed layer and no document listeners per idle widget.
+3. Closing menus and closing dialogs on note scroll are two separate settings.
+
+## Decisions
+
+**Reopen, do not park.** Moving a host out of the document closes its popovers and modal dialogs (a
+removed dialog keeps its `open` attribute but is no longer modal). `moveBefore` keeps them. When
+the move has to detach the host, the layers that were open are opened again in the same task, so
+no frame is painted without them. Nothing is parked, no extra layer is created and the host is not
+moved an extra time. Considered and rejected: parking the host in a connected fixed layer on every
+write. It moves the host twice per save, takes the block out of the note flow (so the old block can
+collapse) and needs typography copied into the layer.
+
+What the widget sees: a removed popover does not fire its own `toggle` event, and the reopen is not
+reported as a user open either. A modal dialog is reopened with `removeAttribute("open")` then
+`showModal()`, so no `close` event is fired. Focus inside a reopened layer is restored from the
+tracked state.
+
+What is captured: open layers and inner scroll are captured when the widget writes
+(`captureInteraction`) and again at move time if the host is still in the document. Scroll events
+from a detached host are ignored.
+
+**One manager per document.** `PortalManager` attaches one scroll, pointerdown, keydown and resize
+listener set, and only while some widget has a portalled menu/dialog or an open native layer. Each
+`WidgetPortal` creates its fixed layer on first use and gives it back when the last portalled
+element is restored. The layer stays per widget so widget CSS stays isolated.
+
+**Two settings.** `closeMenusOnScroll` (default on) and `closeDialogsOnScroll` (default off). They
+apply to portalled `role=menu` / `role=dialog` elements and to native popovers and dialogs by role
+(no role on a native dialog counts as a dialog). A scroll inside an open panel never closes it.
+Pointerdown outside and Escape close portalled layers as before; native `popover="auto"` brings its
+own light dismiss.
+
+## Verified
+
+Headless Chromium, simulated Obsidian re-render, in the atomic, detached, old-first and
+unload-first orders. Popover, modal dialog, focus and selection inside a layer survive a write.
+Also: idle widgets have no layer; two open portals use two layers; portal layers are released and
+listeners detach when everything closes; scroll settings behave as above; the existing lifecycle
+suite still passes.
+
+## Not covered
+
+- Real Obsidian: the outer block box and the Janus header are rebuilt by Obsidian and are not covered by the simulation. Use `janus-probe.js` and `localStorage.setItem("janus-trace","1")`.
+- The old-first layout gap (see the focus decision).
+- Native layers inside nested shadow roots are found for reopening but not for scroll-closing.
+- A widget that keeps its own open/closed state from `toggle` events will not see an event for the reopen.
+
+Decided 2026-12-03 to keep native panels across a widget's own write without parking the host.

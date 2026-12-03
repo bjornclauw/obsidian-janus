@@ -1,0 +1,76 @@
+---
+title: Reopen native layers instead of parking
+summary: Keep native popovers and dialogs open across a widget's own write by reopening them after a detaching move, with one lazy portal manager and two scroll settings
+status: active
+review_status: needs-review
+created: 2026-12-03
+---
+
+# Reopen native layers instead of parking
+
+## Goal
+
+Keep native `popover` and `<dialog>` panels alive across a widget's own config write without the
+parking layer that v4 introduced. The v5 branch starts from the smooth v2 live-adoption path, not
+from v4.
+
+## Current behavior
+
+- v2 moves the live host into the re-rendered block and restores focus, selection and inner scroll.
+- Native popovers and dialogs close when the move has to detach the host.
+- The portal layer and its document listeners exist per widget from mount.
+
+## Desired behavior
+
+- Capture open native layers and inner scroll at write time; if the host is still connected at
+  move time, refresh the snapshot from the live DOM.
+- Move with `moveBefore` when possible. When the move detaches, reopen the captured popovers and
+  modal dialogs in the same task, then restore focus, selection and scroll.
+- Use one `PortalManager` per document, attached only while a portalled panel or native layer is
+  open. Create each widget's portal layer on first use and release it when empty.
+- Add `closeMenusOnScroll` (default on) and `closeDialogsOnScroll` (default off) under
+  **Settings → Janus → Floating panels**; apply them to portalled and native panels.
+- Cover native popover, native modal dialog, focus/selection inside the layer, both scroll
+  settings and two simultaneous portals in the browser suite.
+
+## Tasks
+
+- [x] [Task 01: Reopen native layers and share the portal manager](tasks/01-native-layers.md)
+- [x] [Task 02: Extend the browser suite](tasks/02-browser-tests.md)
+- [x] [Task 03: Record the decision and results](tasks/03-docs-and-review.md)
+
+## Acceptance checks
+
+- [x] A native popover with a focused field survives a widget's own write in all four fast render orders.
+- [x] A native modal `<dialog>` survives the same write and is modal again.
+- [x] Menus close on scroll by default; dialogs stay by default.
+- [x] Turning on close-dialogs closes native and portalled dialogs on scroll.
+- [x] Turning off close-menus keeps native and portalled menus open on scroll.
+- [x] Idle widgets have no portal layer; two open portals use two layers and one manager.
+- [x] `npm test` and `npm run test:browser` pass.
+
+## Testing notes
+
+- `nativePopoverDuringSave`, `nativeDialogDuringSave`, `nativeScrollSettings`,
+  `portalScrollSettings` and `twoPortals` in `test/browser/run.mjs`.
+- The existing lifecycle checks still run in the same suite.
+
+## Implementation notes
+
+- `src/portal.ts` owns the shared manager, lazy layer and native open/close tracking.
+- `src/preserve.ts` captures `OpenLayer[]`, reopens them after the move and then restores focus,
+  selection and scroll.
+- `src/renderer.ts` passes the settings to the portal and traces the captured layer count.
+
+## Out of scope
+
+- Parking the host; v4 is superseded.
+- The old-first/unload-first note height gap.
+- Native layers inside nested shadow roots for scroll-closing (they are found for reopening).
+- Installing `vertical-cards-v3` in the vault; the widget source stays vault-only.
+
+## Comments
+
+- 2026-12-03 Implemented on `improvement/janus-v5`, branched from
+  `improvement/live-adoption-state-v2`. `npm test` 76/76; `npm run test:browser` 49/49. The
+  v4 parking branch is not used.

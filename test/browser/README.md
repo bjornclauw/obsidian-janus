@@ -5,7 +5,9 @@ live-adoption path: a widget's own `janus.block.setConfig` write moves the live 
 re-rendered block, keeps open menus and dialogs, restores focus/caret/selection and inner
 scroll, and does not run `script.js` again. A deliberate click-away or Tab out cancels focus
 restore; contenteditable selection is covered too. An external edit still remounts and runs the
-script once.
+script once. Native popovers and modal dialogs are captured before the write and opened again
+after a detaching move. Portal layers are lazy and one listener manager per document routes
+their events.
 
 The simulated host follows the render orders Obsidian can produce (atomic, detached,
 old-block-first, unload-first); see `sim.changed()` in `run.mjs`.
@@ -19,8 +21,10 @@ npm run test:browser
 ```
 
 Set `CHROME` to use an existing Chromium binary instead of Playwright's download. Narrow a run
-with `ONLY=stateDuringSave` or `ONLY=contenteditableDuringSave`, and choose render orders with
-`VARIANTS=atomic,detached`. The click-away check runs on its own slow old-first variant.
+with `ONLY=stateDuringSave`, `ONLY=contenteditableDuringSave`, `ONLY=nativePopoverDuringSave`,
+`ONLY=nativeDialogDuringSave`, `ONLY=nativeScrollSettings`, `ONLY=portalScrollSettings` or
+`ONLY=twoPortals`, and choose render orders with `VARIANTS=atomic,detached`. The click-away check
+runs on its own slow old-first variant.
 
 This suite is not part of `npm test`; CI runs it in a separate job.
 
@@ -33,6 +37,15 @@ after the save; **External edit** shows a real remount. The render-order selecto
 slow 1-second gap to make the old-first collapse visible; production old-first is about 60 ms.
 During that gap, click outside the widget — focus should stay outside. **Log render order**
 turns on the `janus-trace` console entries.
+
+## Native layers and portal scaling
+
+`nativePopoverDuringSave` opens a native popover with a focused field, triggers the widget's own
+write, and checks the popover, focus and selection are still there. `nativeDialogDuringSave` does
+the same for a modal `<dialog>`. `nativeScrollSettings` and `portalScrollSettings` cover the two
+scroll switches for native panels and portalled menus/dialogs. `twoPortals` mounts a second
+widget, checks idle widgets have no portal layer, opens a menu in one and a dialog in the other,
+and checks scroll/inside-click/Escape routing.
 
 ## Files
 

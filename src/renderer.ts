@@ -401,7 +401,7 @@ export class WidgetRenderer {
     const unloadCallbacks = new Set<() => void>();
     let observer: ResizeObserver | null = null;
 
-    const portal = new WidgetPortal(host, htmlEl, shadow, styleEl.textContent ?? "");
+    const portal = new WidgetPortal(host, htmlEl, shadow, styleEl.textContent ?? "", this.getSettings);
     unloadCallbacks.add(() => portal.destroy());
 
     const scopedRoot = new Proxy(shadow, {
@@ -586,6 +586,7 @@ export class WidgetRenderer {
       trace("render arrived", {
         sinceWriteMs: Math.round(performance.now() - pending.at),
         hostStillInDocument: entry.host.isConnected,
+        layers: pending.state?.layers.length ?? 0,
         order: entry.host.isConnected ? "old block still present" : "host already detached at render"
       });
       for (const item of entry.pending.splice(0, at + 1)) {
@@ -660,7 +661,10 @@ export class WidgetRenderer {
   /** Move the host, then restore what the move may have dropped. */
   private moveEntry(entry: MountedWidget, el: HTMLElement, state: InteractionState | null): void {
     const fresh = entry.host.isConnected ? captureInteraction(entry.host) : null;
-    const effective = fresh ? { ...fresh, left: state?.left ?? false } : state;
+    const layers = fresh?.layers.length ? fresh.layers : state?.layers ?? [];
+    const effective = fresh
+      ? { ...fresh, layers, left: state?.left ?? false }
+      : state;
     const how = moveHost(entry.host, el);
     restoreInteraction(entry.host, effective);
     trace("moved", {

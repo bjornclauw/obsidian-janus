@@ -4,6 +4,11 @@ const OBSERVE_ATTRIBUTES = ["hidden", "style", "class", "role"];
 const isNode = (value: unknown): value is Node =>
   typeof value === "object" && value !== null && "nodeType" in value;
 
+export interface PortalSettings {
+  closeMenusOnScroll: boolean;
+  closeDialogsOnScroll: boolean;
+}
+
 interface PortalState {
   parent: Node;
   next: Node | null;
@@ -13,42 +18,95 @@ interface PortalState {
 }
 
 /**
+ * One listener set per document, attached only while a widget has a menu,
+ * dialog or native panel open. It routes scroll, pointerdown, Escape and resize
+ * to the portals that are active, so an idle note pays for none of it.
+ */
+class PortalManager {
+  private readonly portals = new Set<WidgetPortal>();
+  private listening = false;
+
+  private readonly onScroll = (event: Event): void => {
+    for (const portal of [...this.portals]) portal.handleScroll(event);
+  };
+
+  private readonly onResize = (): void => {
+    for (const portal of [...this.portals]) portal.closeAll();
+  };
+
+  private readonly onPointerDown = (event: Event): void => {
+    for (const portal of [...this.portals]) portal.handlePointerDown(event);
+  };
+
+  private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    for (const portal of [...this.portals]) portal.handleEscape();
+  };
+
+  constructor(private readonly doc: Document) {}
+
+  activate(portal: WidgetPortal): void {
+    this.portals.add(portal);
+    if (this.listening) return;
+    this.listening = true;
+    this.doc.addEventListener("scroll", this.onScroll, true);
+    this.doc.addEventListener("pointerdown", this.onPointerDown, true);
+    this.doc.addEventListener("keydown", this.onKeyDown);
+    this.doc.defaultView?.addEventListener("resize", this.onResize);
+  }
+
+  deactivate(portal: WidgetPortal): void {
+    this.portals.delete(portal);
+    if (!this.listening || this.portals.size) return;
+    this.listening = false;
+    this.doc.removeEventListener("scroll", this.onScroll, true);
+    this.doc.removeEventListener("pointerdown", this.onPointerDown, true);
+    this.doc.removeEventListener("keydown", this.onKeyDown);
+    this.doc.defaultView?.removeEventListener("resize", this.onResize);
+  }
+}
+
+const managers = new WeakMap<Document, PortalManager>();
+
+function portalManager(doc: Document): PortalManager {
+  let manager = managers.get(doc);
+  if (!manager) {
+    manager = new PortalManager(doc);
+    managers.set(doc, manager);
+  }
+  return manager;
+}
+
+/**
  * Moves opt-in elements out of the widget's Shadow DOM while they are visible.
  * The element itself is moved, so its listeners and handlers keep working.
+ * The layer and its listeners exist only while something is open.
  */
 export class WidgetPortal {
   private readonly doc: Document;
-  private readonly layer: HTMLDivElement;
-  private readonly layerRoot: HTMLDivElement;
+  private readonly manager: PortalManager;
   private readonly observer: MutationObserver;
   private readonly states = new Map<HTMLElement, PortalState>();
-  private readonly onScroll: (event: Event) => void;
-  private readonly onResize: () => void;
-  private readonly onPointerDown: (event: Event) => void;
-  private readonly onKeyDown: (event: KeyboardEvent) => void;
+  private layer: HTMLDivElement | null = null;
+  private layerRoot: HTMLDivElement | null = null;
+  private layerObserver: MutationObserver | null = null;
   private scheduled = false;
   private closed = false;
+  private nativeOpen = false;
+  private readonly onToggle = (): void => {
+    this.refreshNative();
+    this.updateActive();
+  };
 
   constructor(
     host: HTMLElement,
     private readonly htmlEl: HTMLElement,
     private readonly shadow: ShadowRoot,
-    css: string
+    private readonly css: string,
+    private readonly getSettings: () => PortalSettings
   ) {
     this.doc = host.ownerDocument;
-    this.layer = this.doc.createElement("div");
-    this.layer.className = "janus-portal-layer";
-    this.layer.style.cssText = "position:fixed;inset:0;z-index:1000;pointer-events:none;overflow:visible;";
-
-    const layerShadow = this.layer.attachShadow({ mode: "open" });
-    const style = this.doc.createElement("style");
-    style.textContent = css;
-    layerShadow.append(style);
-    this.layerRoot = this.doc.createElement("div");
-    this.layerRoot.className = "janus-portal-root";
-    layerShadow.append(this.layerRoot);
-    (this.doc.body ?? this.doc.documentElement).append(this.layer);
-
+    this.manager = portalManager(this.doc);
     this.observer = new MutationObserver(() => this.schedule());
     this.observer.observe(this.htmlEl, {
       subtree: true,
@@ -56,33 +114,10 @@ export class WidgetPortal {
       attributes: true,
       attributeFilter: OBSERVE_ATTRIBUTES
     });
-    this.observer.observe(this.layerRoot, {
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["hidden", "style", "class"]
-    });
-
-    this.onScroll = event => {
-      const target = event.target;
-      if (isNode(target) && (this.layer.contains(target) || this.layerRoot.contains(target))) return;
-      this.closeMenus();
-    };
-    this.onResize = () => this.closeAll();
-    this.onPointerDown = event => {
-      const path = event.composedPath();
-      if (path.includes(this.layerRoot)) return;
-      if (isNode(event.target) && this.layer.contains(event.target)) return;
-      this.closeAll();
-    };
-    this.onKeyDown = event => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (!this.states.size) return;
-      this.closeAll();
-    };
-    this.doc.addEventListener("scroll", this.onScroll, true);
-    this.doc.addEventListener("pointerdown", this.onPointerDown, true);
-    this.doc.addEventListener("keydown", this.onKeyDown);
-    this.doc.defaultView?.addEventListener("resize", this.onResize);
+    // The browser owns native popovers and dialogs; Janus only tracks whether
+    // one is open so a note scroll can close it according to the settings.
+    shadow.addEventListener("toggle", this.onToggle, true);
+    shadow.addEventListener("close", this.onToggle, true);
     this.schedule();
   }
 
@@ -90,26 +125,88 @@ export class WidgetPortal {
     if (this.closed) return;
     this.closed = true;
     this.observer.disconnect();
-    this.doc.removeEventListener("scroll", this.onScroll, true);
-    this.doc.removeEventListener("pointerdown", this.onPointerDown, true);
-    this.doc.removeEventListener("keydown", this.onKeyDown);
-    this.doc.defaultView?.removeEventListener("resize", this.onResize);
+    this.shadow.removeEventListener("toggle", this.onToggle, true);
+    this.shadow.removeEventListener("close", this.onToggle, true);
     for (const el of Array.from(this.states.keys())) this.restore(el);
-    this.layer.remove();
+    this.releaseLayer();
+    this.manager.deactivate(this);
   }
 
   /** The focused element inside the portal layer, for the widget's scoped root. */
   activeElement(): Element | null {
-    return this.layer.shadowRoot?.activeElement ?? null;
+    return this.layer?.shadowRoot?.activeElement ?? null;
   }
 
   /** A moved element, for widget lookups that still use the scoped root. */
   query(selector: string): Element | null {
-    return this.layerRoot.querySelector(selector);
+    return this.layerRoot?.querySelector(selector) ?? null;
   }
 
   queryAll(selector: string): Element[] {
-    return Array.from(this.layerRoot.querySelectorAll(selector));
+    return this.layerRoot ? Array.from(this.layerRoot.querySelectorAll(selector)) : [];
+  }
+
+  handleScroll(event: Event): void {
+    const target = event.target;
+    if (isNode(target) && this.layer && this.layer.contains(target)) return;
+    if (isNode(target) && this.layerRoot?.contains(target)) return;
+    // A panel scrolling inside itself is not the note scrolling.
+    if (event.composedPath().some(node => node instanceof HTMLElement && this.isOpenLayer(node))) return;
+
+    const settings = this.getSettings();
+    if (settings.closeMenusOnScroll) this.closeByRole(role => role === "menu");
+    if (settings.closeDialogsOnScroll) this.closeByRole(role => role !== "menu");
+  }
+
+  handlePointerDown(event: Event): void {
+    if (this.insideLayers(event)) return;
+    this.closeAll();
+  }
+
+  handleEscape(): void {
+    if (!this.states.size) return;
+    this.closeAll();
+  }
+
+  closeAll(): void {
+    for (const el of Array.from(this.states.keys())) {
+      el.hidden = true;
+      this.restore(el);
+    }
+    this.afterChange();
+  }
+
+  private insideLayers(event: Event): boolean {
+    const path = event.composedPath();
+    if (this.layerRoot && path.includes(this.layerRoot)) return true;
+    if (this.layer && path.includes(this.layer)) return true;
+    return false;
+  }
+
+  private isOpenLayer(el: HTMLElement): boolean {
+    if (this.states.has(el)) return true;
+    if (el.tagName === "DIALOG") return el.hasAttribute("open");
+    return el.hasAttribute("popover") && el.matches(":popover-open");
+  }
+
+  /** Close what is open and whose role matches: portalled and native panels. */
+  private closeByRole(match: (role: string) => boolean): void {
+    for (const el of Array.from(this.states.keys())) {
+      if (!match(el.getAttribute("role") ?? "")) continue;
+      el.hidden = true;
+      this.restore(el);
+    }
+    for (const el of this.openNative()) {
+      const role = el.getAttribute("role") ?? (el.tagName === "DIALOG" ? "dialog" : "");
+      if (!match(role)) continue;
+      try {
+        if (el.tagName === "DIALOG") (el as HTMLDialogElement).close();
+        else (el as HTMLElement & { hidePopover(): void }).hidePopover();
+      } catch {
+        // The panel closed between the check and the call.
+      }
+    }
+    this.afterChange();
   }
 
   private schedule(): void {
@@ -119,6 +216,70 @@ export class WidgetPortal {
       this.scheduled = false;
       this.sync();
     });
+  }
+
+  private ensureLayer(): HTMLDivElement {
+    if (this.layerRoot && this.layer) return this.layerRoot;
+
+    const layer = this.doc.createElement("div");
+    layer.className = "janus-portal-layer";
+    layer.style.cssText = "position:fixed;inset:0;z-index:1000;pointer-events:none;overflow:visible;";
+
+    const layerShadow = layer.attachShadow({ mode: "open" });
+    const style = this.doc.createElement("style");
+    style.textContent = this.css;
+    layerShadow.append(style);
+    const root = this.doc.createElement("div");
+    root.className = "janus-portal-root";
+    layerShadow.append(root);
+    (this.doc.body ?? this.doc.documentElement).append(layer);
+
+    this.layer = layer;
+    this.layerRoot = root;
+    this.layerObserver = new MutationObserver(() => this.schedule());
+    this.layerObserver.observe(root, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["hidden", "style", "class"]
+    });
+    return root;
+  }
+
+  private releaseLayer(): void {
+    this.layerObserver?.disconnect();
+    this.layerObserver = null;
+    this.layer?.remove();
+    this.layer = null;
+    this.layerRoot = null;
+  }
+
+  private releaseLayerIfEmpty(): void {
+    if (!this.layer || this.states.size) return;
+    this.releaseLayer();
+  }
+
+  private openNative(): HTMLElement[] {
+    const found: HTMLElement[] = [];
+    for (const el of Array.from(this.htmlEl.querySelectorAll<HTMLElement>("[popover], dialog"))) {
+      if (el.tagName === "DIALOG" ? el.hasAttribute("open") : el.matches(":popover-open")) found.push(el);
+    }
+    return found;
+  }
+
+  private refreshNative(): void {
+    this.nativeOpen = this.openNative().length > 0;
+  }
+
+  /** Listen to the document only while something is open. */
+  private updateActive(): void {
+    if (!this.closed && (this.states.size > 0 || this.nativeOpen)) this.manager.activate(this);
+    else this.manager.deactivate(this);
+  }
+
+  private afterChange(): void {
+    this.refreshNative();
+    this.releaseLayerIfEmpty();
+    this.updateActive();
   }
 
   private visible(el: HTMLElement): boolean {
@@ -140,7 +301,7 @@ export class WidgetPortal {
     if (this.closed) return;
 
     for (const el of Array.from(this.htmlEl.querySelectorAll<HTMLElement>(CANDIDATE_SELECTOR))) {
-      if (this.layerRoot.contains(el)) continue;
+      if (this.layerRoot?.contains(el)) continue;
       if (this.isBrowserLayer(el)) continue;
       if (this.states.has(el)) {
         if (!this.visible(el)) this.restore(el);
@@ -156,6 +317,8 @@ export class WidgetPortal {
         this.restore(el);
       }
     }
+
+    this.afterChange();
   }
 
   private portal(el: HTMLElement): void {
@@ -163,6 +326,7 @@ export class WidgetPortal {
     const rect = el.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) return;
 
+    const layerRoot = this.ensureLayer();
     const active = this.shadow.activeElement;
     const activeElement = active && typeof (active as HTMLElement).focus === "function"
       ? active as HTMLElement
@@ -177,7 +341,7 @@ export class WidgetPortal {
     };
     this.states.set(el, state);
 
-    this.layerRoot.append(el);
+    layerRoot.append(el);
     el.style.position = "fixed";
     el.style.margin = "0";
     el.style.width = `${rect.width}px`;
@@ -203,6 +367,7 @@ export class WidgetPortal {
     el.style.top = `${Math.min(Math.max(margin, rect.top), maxTop)}px`;
 
     state.active?.focus({ preventScroll: true });
+    this.updateActive();
   }
 
   private restore(el: HTMLElement): void {
@@ -222,24 +387,8 @@ export class WidgetPortal {
     const target = state.returnFocus;
     if (target && target.isConnected) {
       const active = this.doc.activeElement;
-      const lost = !active || active === this.doc.body || active === this.layer || this.layer.contains(active);
+      const lost = !active || active === this.doc.body || active === this.layer || !!this.layer?.contains(active);
       if (lost) target.focus({ preventScroll: true });
-    }
-  }
-
-  /** Menus are anchored to a trigger, so scrolling the note dismisses them. Dialogs stay. */
-  private closeMenus(): void {
-    for (const el of Array.from(this.states.keys())) {
-      if (el.getAttribute("role") !== "menu") continue;
-      el.hidden = true;
-      this.restore(el);
-    }
-  }
-
-  private closeAll(): void {
-    for (const el of Array.from(this.states.keys())) {
-      el.hidden = true;
-      this.restore(el);
     }
   }
 }
