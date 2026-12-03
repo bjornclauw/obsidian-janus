@@ -528,6 +528,14 @@ test("blockSignature ignores whitespace, key order and line endings but not valu
   );
 });
 
+test("widget hover selectors gain the Janus hover class without changing media queries", () => {
+  const css = ".a:hover .b, .c:not(:hover) { color: red } @media (hover: hover) { .d:hover { color: blue } }";
+  assert.equal(
+    H.rewriteHoverSelectors(css),
+    ".a:is(:hover, .janus-hover) .b, .c:not(:is(:hover, .janus-hover)) { color: red } @media (hover: hover) { .d:is(:hover, .janus-hover) { color: blue } }"
+  );
+});
+
 test("a config write produces the signature the widget expects to see rendered", () => {
   const note = "intro\n\n```janus\nvertical-cards\ncard1: {\"width\":50}\n```\n";
   const next = H.updateConfig(note, 2, { card1: "{\"width\":60}", card2: "line one\nline two" });

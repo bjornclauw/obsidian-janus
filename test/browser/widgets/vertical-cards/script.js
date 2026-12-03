@@ -268,6 +268,16 @@
         body.append(text);
       }
       node.append(body);
+
+      const tools = el("div", "cr-tools janus-no-print");
+      const add = el("button", "", "+ Card");
+      add.type = "button";
+      add.addEventListener("click", event => {
+        event.stopPropagation();
+        insert(index + 1, newCard());
+      });
+      tools.append(add);
+      node.append(tools);
     }
 
     const more = el("button", "cr-more janus-no-print", "\u22EF");

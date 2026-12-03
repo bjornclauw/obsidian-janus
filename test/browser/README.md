@@ -24,9 +24,10 @@ npm run test:browser
 Set `CHROME` to use an existing Chromium binary instead of Playwright's download. Narrow a run
 with `ONLY=stateDuringSave`, `ONLY=contenteditableDuringSave`, `ONLY=nativePopoverDuringSave`,
 `ONLY=nativeDialogDuringSave`, `ONLY=nativeScrollSettings`, `ONLY=portalScrollSettings`,
-`ONLY=twoPortals`, `ONLY=manyWidgets` or `ONLY=headerDuringSave`, and choose render orders with
-`VARIANTS=atomic,detached,old-first,unload-first`. The header check always runs in all five orders
-(including `overlap`); the click-away and 100-widget checks run on their own single variant.
+`ONLY=twoPortals`, `ONLY=manyWidgets`, `ONLY=headerDuringSave` or `ONLY=hoverDuringSave`, and
+choose render orders with `VARIANTS=atomic,detached,old-first,unload-first`. The header check
+always runs in all five orders (including `overlap`); the click-away, hover and 100-widget checks
+run on their own single variant.
 
 This suite is not part of `npm test`; CI runs it in a separate job.
 
@@ -48,7 +49,12 @@ the same for a modal `<dialog>`. `nativeScrollSettings` and `portalScrollSetting
 scroll switches for native panels and portalled menus/dialogs. `twoPortals` mounts a second
 widget, checks idle widgets have no portal layer, opens a menu in one and a dialog in the other,
 and checks scroll/inside-click/Escape routing. `manyWidgets` mounts 100 widgets and checks that
-idle widgets have no portal layer and no active portal/focus document listeners.
+idle widgets have no portal layer and only the shared hover listener pair.
+
+## Hover controls
+
+`hoverDuringSave` hovers a card, triggers the widget's own full re-render, and checks the new card
+has `.janus-hover` and its tools stay at opacity 1 instead of fading in again.
 
 ## Header reuse
 

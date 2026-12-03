@@ -51,6 +51,8 @@ button { cursor: pointer; background: var(--interactive-normal, var(--background
 button:disabled { opacity: .45; cursor: default; }
 button:focus-visible { outline: 2px solid var(--interactive-accent); }
 
+.cr-tools { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; border-top: 1px dashed var(--background-modifier-border); opacity: 0; transition: opacity .5s; }
+.cr-card:hover .cr-tools, .cr-card:focus-within .cr-tools { opacity: 1; }
 .cr-more { position: absolute; top: 3px; right: 6px; z-index: 3; line-height: 1; padding: 2px 6px; opacity: 0; background: var(--background-primary); }
 .cr-card:hover .cr-more, .cr-card:focus-within .cr-more { opacity: 1; }
 @media (hover: none) { .cr-more { opacity: .85; } }

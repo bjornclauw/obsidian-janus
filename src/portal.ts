@@ -1,3 +1,5 @@
+import { HoverManager } from "./hover";
+
 const CANDIDATE_SELECTOR = '[role="menu"],[role="dialog"],[role="alertdialog"]';
 const OBSERVE_ATTRIBUTES = ["hidden", "style", "class", "role"];
 
@@ -85,12 +87,14 @@ function portalManager(doc: Document): PortalManager {
 export class WidgetPortal {
   private readonly doc: Document;
   private readonly manager: PortalManager;
+  private readonly hover: HoverManager;
   private readonly observer: MutationObserver;
   private readonly states = new Map<HTMLElement, PortalState>();
   private layer: HTMLDivElement | null = null;
   private layerRoot: HTMLDivElement | null = null;
   private layerObserver: MutationObserver | null = null;
   private scheduled = false;
+  private hoverPending = false;
   private closed = false;
   private nativeOpen = false;
   private readonly onToggle = (): void => {
@@ -99,7 +103,7 @@ export class WidgetPortal {
   };
 
   constructor(
-    host: HTMLElement,
+    private readonly host: HTMLElement,
     private readonly htmlEl: HTMLElement,
     private readonly shadow: ShadowRoot,
     private readonly css: string,
@@ -107,7 +111,12 @@ export class WidgetPortal {
   ) {
     this.doc = host.ownerDocument;
     this.manager = portalManager(this.doc);
-    this.observer = new MutationObserver(() => this.schedule());
+    this.hover = HoverManager.for(this.doc);
+    this.hover.register(host, shadow);
+    this.observer = new MutationObserver(records => {
+      if (records.some(record => record.type === "childList")) this.hoverPending = true;
+      this.schedule();
+    });
     this.observer.observe(this.htmlEl, {
       subtree: true,
       childList: true,
@@ -129,7 +138,13 @@ export class WidgetPortal {
     this.shadow.removeEventListener("close", this.onToggle, true);
     for (const el of Array.from(this.states.keys())) this.restore(el);
     this.releaseLayer();
+    this.hover.unregister(this.host, this.shadow);
     this.manager.deactivate(this);
+  }
+
+  /** Reapply the hovered state after the host is moved or its content changes. */
+  refreshHover(): void {
+    this.hover.refresh();
   }
 
   /** The focused element inside the portal layer, for the widget's scoped root. */
@@ -319,6 +334,10 @@ export class WidgetPortal {
     }
 
     this.afterChange();
+    if (this.hoverPending) {
+      this.hoverPending = false;
+      this.hover.refresh();
+    }
   }
 
   private portal(el: HTMLElement): void {

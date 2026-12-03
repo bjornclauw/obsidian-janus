@@ -3,6 +3,7 @@ import type { App, MarkdownPostProcessorContext } from "obsidian";
 import type { JanusApi } from "./api";
 import type { WidgetApi } from "./widget-api";
 import { WidgetPortal } from "./portal";
+import { rewriteHoverSelectors } from "./hover";
 import { captureInteraction, moveHost, restoreInteraction, watchForFocusLeave } from "./preserve";
 import type { InteractionState } from "./preserve";
 import {
@@ -90,6 +91,7 @@ interface MountedWidget {
   assets: string[];
   chrome: ChromeHandle | null;
   chromeHold: ChromeHold | null;
+  portal: WidgetPortal;
 }
 
 interface LoadingShell {
@@ -432,7 +434,7 @@ export class WidgetRenderer {
     const shadow = host.attachShadow({ mode: "open" });
 
     const styleEl = document.createElement("style");
-    styleEl.textContent = SHADOW_BASE_CSS + css;
+    styleEl.textContent = SHADOW_BASE_CSS + rewriteHoverSelectors(css);
     shadow.append(styleEl);
 
     const htmlEl = document.createElement("html");
@@ -492,6 +494,7 @@ export class WidgetRenderer {
       assets: options.assets,
       chrome: options.chrome,
       chromeHold: null,
+      portal,
       cleanup: () => {
         for (const item of entry.pending) {
           clearTimeout(item.timer);
@@ -968,6 +971,7 @@ export class WidgetRenderer {
     if (entry.chrome) this.placeChrome(entry, el);
     const how = moveHost(entry.host, el);
     restoreInteraction(entry.host, effective);
+    entry.portal.refreshHover();
     trace("moved", {
       how,
       gapMs: entry.releasedAt ? Math.round(performance.now() - entry.releasedAt) : 0

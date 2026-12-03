@@ -52,6 +52,15 @@ pointer moves again (or a 2 s fallback), because rebuilding the block can briefl
 and fade the header even though the node survived. The new block gets the same node when it
 connects. This is a header-only hold, not host parking.
 
+**Keep CSS hover across a move.** At mount, widget CSS has every `:hover` rewritten to
+`:is(:hover, .janus-hover)`. One `HoverManager` per document tracks the pointer with a shared
+pointerdown/pointermove/scroll set, adds `.janus-hover` to the elements under the pointer inside
+registered widget roots, and reapplies it before paint after a host move or a child-list mutation.
+The class is cleared when the pointer leaves or moves away. This keeps hover buttons visible while
+the host moves and while the widget recreates its own card DOM. The rewrite preserves
+`:hover` specificity because `:is()` takes the most specific argument. Raw widget CSS stays plain;
+Janus applies the rewrite when it builds the shadow style.
+
 **One manager per document.** `PortalManager` attaches one scroll, pointerdown, keydown and resize
 listener set, and only while some widget has a portalled menu/dialog or an open native layer. Each
 `WidgetPortal` creates its fixed layer on first use and gives it back when the last portalled
@@ -70,18 +79,19 @@ the focus-watch hub both attach their document listeners only while something is
 pending. Focus watches for simultaneous writes share one `pointerdown`/`keydown` pair per document
 through `FocusWatchHub` instead of adding a pair per widget.
 
-A browser check mounts 100 widgets in one note and asserts 0 portal layers and 0 active
-portal/focus document listeners at idle. Per widget it still keeps one portal `MutationObserver`,
-one height `ResizeObserver` and its own shadow-root listeners; those only fire for events inside
-that widget.
+A browser check mounts 100 widgets in one note and asserts 0 portal layers and only one shared
+hover `pointerdown`/`scroll` listener pair at idle. Per widget it still keeps one portal
+`MutationObserver`, one height `ResizeObserver` and its own shadow-root listeners; those only fire
+for events inside that widget.
 
 ## Verified
 
 Headless Chromium, simulated Obsidian re-render, in the atomic, detached, overlap, old-first and
-unload-first orders. Popover, modal dialog, focus and selection inside a layer survive a write, and
-the same Janus header node survives adoption. Also: idle widgets have no layer; two open portals
-use two layers; portal layers are released and listeners detach when everything closes; scroll
-settings behave as above; the existing lifecycle suite still passes.
+unload-first orders. Popover, modal dialog, focus and selection inside a layer survive a write, the
+same Janus header node survives adoption, and hovered card controls stay at opacity 1 across a
+full card re-render. Also: idle widgets have no layer; two open portals use two layers; portal
+layers are released and listeners detach when everything closes; scroll settings behave as above;
+the existing lifecycle suite still passes.
 
 ## Not covered
 

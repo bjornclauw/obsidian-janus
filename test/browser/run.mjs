@@ -23,6 +23,7 @@ const MANY_WIDGETS = 100;
 const CHECKS = {
   resize: { adopted: true, scriptRuns: 0 },
   headerDuringSave: { adopted: true, scriptRuns: 0, header: true },
+  hoverDuringSave: { adopted: true, scriptRuns: 0, hover: true, stableFrames: false },
   addCard: { adopted: true, scriptRuns: 0, content: 3 },
   menuOpenDuringSave: { adopted: true, scriptRuns: 0, menu: true },
   dialogOpenDuringSave: { adopted: true, scriptRuns: 0, dialog: true },
@@ -244,6 +245,38 @@ const actions = {
         gaps: window.frames.filter(frame => frame.headerConnected === 0).length
       };
     });
+  },
+  async hoverDuringSave(page, result) {
+    await page.locator(".janus-widget").first().locator(".cr-card").first().hover();
+    await page.waitForTimeout(700);
+    const before = await page.evaluate(() => {
+      const root = document.querySelector(".janus-widget").shadowRoot;
+      const card = root.querySelector(".cr-card");
+      const tools = card.querySelector(".cr-tools");
+      return {
+        opacity: tools ? getComputedStyle(tools).opacity : null,
+        janus: card.classList.contains("janus-hover")
+      };
+    });
+    await page.evaluate(() => {
+      const root = document.querySelector(".janus-widget").shadowRoot;
+      const card = root.querySelector(".cr-card");
+      const button = [...card.querySelectorAll(".cr-tools button")].find(item => item.textContent === "+ Card");
+      button.click();
+    });
+    await page.waitForTimeout(150);
+    const after = await page.evaluate(() => {
+      const root = document.querySelector(".janus-widget").shadowRoot;
+      const card = root.querySelector(".cr-card");
+      const tools = card.querySelector(".cr-tools");
+      return {
+        opacity: tools ? getComputedStyle(tools).opacity : null,
+        janus: card.classList.contains("janus-hover"),
+        cards: root.querySelectorAll(".cr-card").length
+      };
+    });
+    result.hoverKept = before.opacity === "1" && after.opacity === "1" && after.janus === true;
+    result.hover = { before, after };
   },
   async addCard(page) {
     await page.locator(".cr-card").first().click({ button: "right", position: { x: 30, y: 30 } });
@@ -688,6 +721,7 @@ async function runCase(variant, name) {
   if (expected.header && (!result.headerKept?.same || result.headerKept.state !== "ok" || result.headerKept.gaps !== 0)) {
     problems.push(`header ${JSON.stringify(result.headerKept)}`);
   }
+  if (expected.hover && !result.hoverKept) problems.push(`hover ${JSON.stringify(result.hover)}`);
   if (expected.focus && !result.focusKept) problems.push("focus lost");
   if (expected.focusLost && result.focusKept) problems.push("focus restored after click-away");
   if (expected.native) {
@@ -710,9 +744,15 @@ async function runCase(variant, name) {
   }
   if (expected.manyWidgets) {
     const info = result.manyWidgets;
-    const listeners = Object.values(info?.listeners ?? {}).reduce((total, count) => total + count, 0);
+    const listeners = info?.listeners ?? {};
+    const sharedHover = listeners.pointerdown === 1 && listeners.scroll === 1;
+    const unexpected = Object.entries(listeners).filter(([type, count]) =>
+      !(sharedHover && (type === "pointerdown" || type === "scroll") && count === 1)
+    );
     if (info?.layers !== 0) problems.push(`idle portal layers ${info?.layers}`);
-    if (listeners !== 0) problems.push(`idle document listeners ${JSON.stringify(info?.listeners)}`);
+    if (!sharedHover || unexpected.length) {
+      problems.push(`idle document listeners ${JSON.stringify(info?.listeners)}`);
+    }
   }
   if (expected.selection && !result.selectionKept) problems.push("selection lost");
   if (expected.scroll && !result.scrollKept) problems.push(`scroll ${result.probeScroll}`);
@@ -742,7 +782,8 @@ async function runCase(variant, name) {
 
 const singleCases = {
   clickAwayDuringSave: "old-first-slow",
-  manyWidgets: "atomic"
+  manyWidgets: "atomic",
+  hoverDuringSave: "atomic"
 };
 
 try {

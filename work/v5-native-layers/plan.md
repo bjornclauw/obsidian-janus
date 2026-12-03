@@ -49,7 +49,7 @@ from v4.
 - [x] Turning on close-dialogs closes native and portalled dialogs on scroll.
 - [x] Turning off close-menus keeps native and portalled menus open on scroll.
 - [x] Idle widgets have no portal layer; two open portals use two layers and one manager.
-- [x] 100 widgets in one note keep no idle portal layer and no active portal/focus document listeners.
+- [x] 100 widgets in one note keep no idle portal layer and only one shared hover pointerdown/scroll listener pair.
 - [x] The same Janus header node survives a widget's own write in all five render orders.
 - [x] The header stays connected across every sampled frame in all five render orders.
 - [x] `npm test` and `npm run test:browser` pass.
@@ -86,8 +86,8 @@ from v4.
   v4 parking branch is not used. After the many-widget fix the browser suite is 50/50.
 - 2026-12-03 Added the many-widget scaling fix: the portal manager was already lazy, and
   `FocusWatchHub` now shares one pointerdown/keydown pair per document across pending focus
-  watches. A 100-widget browser check confirms no idle portal layer and no active portal/focus
-  document listeners.
+  watches. A 100-widget browser check confirms no idle portal layer and only the shared hover
+  pointerdown/scroll listener pair.
 - 2026-12-03 Added header reuse for adoption on `improvement/janus-v6`, branched from v5.
   `headerDuringSave` failed in all five render orders before the change (`same: false`). Reuse
   alone still left 4 missing frames in old-first and 1 in
