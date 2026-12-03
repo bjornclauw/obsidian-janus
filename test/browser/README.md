@@ -9,8 +9,9 @@ script once. Native popovers and modal dialogs are captured before the write and
 after a detaching move. Portal layers are lazy and one listener manager per document routes
 their events.
 
-The simulated host follows the render orders Obsidian can produce (atomic, detached,
-old-block-first, unload-first); see `sim.changed()` in `run.mjs`.
+The simulated host follows the render orders Obsidian can produce (atomic, detached, overlap,
+old-block-first, unload-first); see `sim.changed()` in `run.mjs`. The default lifecycle run uses
+atomic, detached, old-block-first and unload-first; the header check adds overlap.
 
 ## Run
 
@@ -23,8 +24,9 @@ npm run test:browser
 Set `CHROME` to use an existing Chromium binary instead of Playwright's download. Narrow a run
 with `ONLY=stateDuringSave`, `ONLY=contenteditableDuringSave`, `ONLY=nativePopoverDuringSave`,
 `ONLY=nativeDialogDuringSave`, `ONLY=nativeScrollSettings`, `ONLY=portalScrollSettings`,
-`ONLY=twoPortals` or `ONLY=manyWidgets`, and choose render orders with `VARIANTS=atomic,detached`.
-The click-away and 100-widget checks run on their own single variant.
+`ONLY=twoPortals`, `ONLY=manyWidgets` or `ONLY=headerDuringSave`, and choose render orders with
+`VARIANTS=atomic,detached,old-first,unload-first`. The header check always runs in all five orders
+(including `overlap`); the click-away and 100-widget checks run on their own single variant.
 
 This suite is not part of `npm test`; CI runs it in a separate job.
 
@@ -48,11 +50,20 @@ widget, checks idle widgets have no portal layer, opens a menu in one and a dial
 and checks scroll/inside-click/Escape routing. `manyWidgets` mounts 100 widgets and checks that
 idle widgets have no portal layer and no active portal/focus document listeners.
 
+## Header reuse
+
+`headerDuringSave` marks the current `.janus-block-chrome` node, triggers a widget config write,
+and checks the same node is still connected and in the `ok` state after adoption. It also samples
+every animation frame and fails if the header is disconnected for any frame. The header is held
+from the start of the write with a hidden placeholder keeping its height and margins, so the
+layout cannot nudge. The suite loads the plugin `styles.css` so the real header spacing is
+covered. It runs in all five fast render orders.
+
 ## Files
 
 - `run.mjs` - mounts a note and a widget, performs one action, and asserts the result.
 - `build.mjs` - bundles `src/main.ts` against `obsidian-stub.js` into `.build/`.
 - `demo.mjs`, `demo.html`, `demo.js` - the live, interactive version of the same harness.
-- `page.html` - the note host and the Obsidian theme variables the widget needs.
+- `page.html` - the note host and the Obsidian theme variables the widget needs; `run.mjs` also loads the plugin `styles.css`.
 - `widgets/vertical-cards/` - frozen copy of the widget used as the realistic case (menu,
   dialog, resize handle). It is a fixture, not a distributable widget.

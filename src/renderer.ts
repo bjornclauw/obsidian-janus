@@ -28,6 +28,7 @@ import {
 import type { ConfigPatch, ParsedBlock } from "./janus-block";
 import { InlineSaveController } from "./inline-save";
 import { blockKind, blockLabel, chromeEnabled, createBlockChrome } from "./block-chrome";
+import type { BlockChrome } from "./block-chrome";
 import { addBlockActions } from "./block-actions";
 import { parseInlineHtml, resolveInlineAssets, resolveWidgetAssets, collectAssetPaths } from "./inline";
 import type { ApiContext, EventRegistration, JanusSettings, WidgetConfig } from "./types";
@@ -87,6 +88,8 @@ interface MountedWidget {
   parkTimer: ReturnType<typeof setTimeout> | null;
   releasedAt: number;
   assets: string[];
+  chrome: ChromeHandle | null;
+  chromeHold: ChromeHold | null;
 }
 
 interface LoadingShell {
@@ -94,6 +97,28 @@ interface LoadingShell {
   child: MarkdownRenderChild;
   canceled: boolean;
 }
+
+interface ChromeHandle {
+  chrome: BlockChrome;
+  child: MarkdownRenderChild;
+  /** Keep the header when the old block unloads during the widget's own write. */
+  protect: boolean;
+  /** Cancel the temporary opacity hold after adoption. */
+  revealCleanup: (() => void) | null;
+  discard: () => void;
+}
+
+/** The header held at its old position while the old block is removed. */
+interface ChromeHold {
+  layer: HTMLDivElement;
+  placeholder: HTMLDivElement;
+  style: string;
+  opacity: string;
+}
+
+type RenderBlock =
+  | Extract<ParsedBlock, { mode: "inline" }>
+  | Extract<ParsedBlock, { mode: "widget" }>;
 
 /** Explicit `min-height` from block config, or null. */
 function configMinHeight(config: WidgetConfig): string | null {
@@ -113,6 +138,10 @@ function fireWhenReady(target: EventTarget, listener: EventListenerOrEventListen
 
 function truncate(value: string, max: number): string {
   return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
 function createScopedDocument(
@@ -256,27 +285,13 @@ export class WidgetRenderer {
     const instanceKey = `${ctx.sourcePath}::${info ? info.lineStart : ""}::${hashString(blockStateSeed(block))}`;
     const heightKey = info ? `${ctx.sourcePath}::${info.lineStart}` : null;
 
-    const chrome = chromeEnabled(block.config)
-      ? createBlockChrome(el, blockLabel(block), blockKind(block))
+    const newChrome = chromeEnabled(block.config)
+      ? this.createChrome(el, ctx, source, block, widgetsRoot)
       : null;
-    if (chrome) {
-      addBlockActions(chrome, {
-        app: this.app,
-        el,
-        ctx,
-        source,
-        block,
-        widgetsRoot,
-        save: this.save,
-        setConfig: patch => this.setBlockConfig(el, ctx, patch)
-      });
-      const chromeChild = new MarkdownRenderChild(el);
-      chromeChild.onunload = () => chrome.root.remove();
-      ctx.addChild(chromeChild);
-    }
 
-    const adopted = this.adoptLive(instanceKey, block, { el, ctx }, chrome);
+    const adopted = this.adoptLive(instanceKey, block, { el, ctx }, newChrome);
     if (adopted) return;
+    const chrome = newChrome?.chrome ?? null;
 
     if (block.mode === "inline") {
       if (this.getSettings().enableInline === false) {
@@ -302,7 +317,8 @@ export class WidgetRenderer {
           instanceKey,
           heightKey,
           binding: { el, ctx },
-          assets
+          assets,
+          chrome: newChrome
         });
         if (mountError) chrome?.setError(mountError);
         else chrome?.setStatus("ok");
@@ -340,7 +356,8 @@ export class WidgetRenderer {
         instanceKey,
         heightKey,
         binding: { el, ctx },
-        assets
+        assets,
+        chrome: newChrome
       });
       if (mountError) chrome?.setError(mountError);
       else chrome?.setStatus("ok");
@@ -350,6 +367,45 @@ export class WidgetRenderer {
       this.renderLoadError(shell.host, `Janus – ${widget}: ${errorMessage(error)}`);
       console.error("Janus widget error:", widget, error);
     }
+  }
+
+  private createChrome(
+    el: HTMLElement,
+    ctx: MarkdownPostProcessorContext,
+    source: string,
+    block: RenderBlock,
+    widgetsRoot: string
+  ): ChromeHandle {
+    const chrome = createBlockChrome(el, blockLabel(block), blockKind(block));
+    addBlockActions(chrome, {
+      app: this.app,
+      el,
+      ctx,
+      source,
+      block,
+      widgetsRoot,
+      save: this.save,
+      setConfig: patch => this.setBlockConfig(el, ctx, patch)
+    });
+    const handle = {
+      chrome,
+      child: null as unknown as MarkdownRenderChild,
+      protect: false,
+      revealCleanup: null as (() => void) | null,
+      discard: () => {
+        handle.revealCleanup?.();
+        handle.revealCleanup = null;
+        chrome.root.remove();
+        handle.child?.unload();
+      }
+    };
+    const child = new MarkdownRenderChild(el);
+    child.onunload = () => {
+      if (handle.child === child && !handle.protect) chrome.root.remove();
+    };
+    handle.child = child;
+    ctx.addChild(child);
+    return handle;
   }
 
   private mount(
@@ -366,6 +422,7 @@ export class WidgetRenderer {
       heightKey: string | null;
       binding: BlockBinding;
       assets: string[];
+      chrome: ChromeHandle | null;
     }
   ): string | null {
     const { host, child } = shell;
@@ -433,6 +490,8 @@ export class WidgetRenderer {
       parkTimer: null,
       releasedAt: 0,
       assets: options.assets,
+      chrome: options.chrome,
+      chromeHold: null,
       cleanup: () => {
         for (const item of entry.pending) {
           clearTimeout(item.timer);
@@ -455,6 +514,9 @@ export class WidgetRenderer {
         activeEvents.clear();
         for (const item of windowListeners) window.removeEventListener(item.type, item.listener, item.options);
         windowListeners.clear();
+        this.releaseChromeHold(entry);
+        entry.chrome?.discard();
+        entry.chrome = null;
         host.remove();
       }
     };
@@ -557,6 +619,7 @@ export class WidgetRenderer {
     }
     entry.releasedAt = performance.now();
     trace("old container unloaded", { hostStillInDocument: entry.host.isConnected });
+    this.holdChrome(entry);
     if (entry.parkTimer) clearTimeout(entry.parkTimer);
     entry.parkTimer = setTimeout(() => {
       entry.parkTimer = null;
@@ -574,7 +637,7 @@ export class WidgetRenderer {
     key: string,
     block: ParsedBlock,
     binding: BlockBinding,
-    chrome: { setStatus: (status: "ok") => void; setAssets: (paths: string[]) => void } | null
+    newChrome: ChromeHandle | null
   ): boolean {
     if (block.mode !== "widget" && block.mode !== "inline") return false;
     const signature = blockSignature(block);
@@ -593,10 +656,49 @@ export class WidgetRenderer {
         clearTimeout(item.timer);
         item.stopWatching?.();
       }
-      this.attach(entry, block.config, binding, chrome, pending.state);
+      const usedChrome = this.adoptChrome(entry, block, binding, newChrome);
+      this.attach(entry, block.config, binding, usedChrome?.chrome ?? null, pending.state);
       return true;
     }
     return false;
+  }
+
+  /** Reuse the existing header DOM; only rewire its actions for the new block. */
+  private adoptChrome(
+    entry: MountedWidget,
+    block: RenderBlock,
+    binding: BlockBinding,
+    newChrome: ChromeHandle | null
+  ): ChromeHandle | null {
+    if (!chromeEnabled(block.config)) {
+      this.releaseChromeHold(entry);
+      entry.chrome?.discard();
+      entry.chrome = null;
+      newChrome?.discard();
+      return null;
+    }
+
+    if (entry.chrome) {
+      const handle = entry.chrome;
+      handle.protect = false;
+      if (newChrome) {
+        const actions = Array.from(newChrome.chrome.actions.children);
+        newChrome.discard();
+        handle.chrome.actions.replaceChildren(...actions);
+      }
+      const target = binding.el;
+      const child = new MarkdownRenderChild(target);
+      child.onunload = () => { if (handle.child === child) handle.chrome.root.remove(); };
+      handle.child = child;
+      binding.ctx.addChild(child);
+      return handle;
+    }
+
+    if (newChrome) {
+      entry.chrome = newChrome;
+      return newChrome;
+    }
+    return null;
   }
 
   private attach(
@@ -658,6 +760,204 @@ export class WidgetRenderer {
     observer.observe(el.ownerDocument.body, { childList: true, subtree: true });
   }
 
+  /** Hold the header at its old position while the old block is removed. */
+  private holdChrome(entry: MountedWidget): void {
+    if (entry.chromeHold || !entry.chrome) return;
+    entry.chrome.revealCleanup?.();
+    entry.chrome.revealCleanup = null;
+    const root = entry.chrome.chrome.root;
+    if (!root.isConnected) return;
+    const rect = root.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return;
+    const doc = root.ownerDocument;
+    // Start above the whole code-block wrapper; the preview block is removed with the old block.
+    const block = entry.binding.el.closest(".cm-embed-block") ?? entry.binding.el;
+    let view = block.parentElement as HTMLElement | null;
+    while (view && view !== doc.body && view !== doc.documentElement) {
+      const position = doc.defaultView?.getComputedStyle(view).position;
+      if (position && position !== "static") break;
+      view = view.parentElement;
+    }
+    if (!view) view = doc.body ?? doc.documentElement;
+    if (!view) return;
+
+    const computed = doc.defaultView?.getComputedStyle(root);
+    const marginTop = parseFloat(computed?.marginTop ?? "0") || 0;
+    const marginBottom = parseFloat(computed?.marginBottom ?? "0") || 0;
+    const fixed = view === doc.body || view === doc.documentElement;
+    const viewRect = view.getBoundingClientRect();
+    const left = fixed
+      ? rect.left
+      : rect.left - viewRect.left - view.clientLeft + view.scrollLeft;
+    const top = fixed
+      ? rect.top - marginTop
+      : rect.top - viewRect.top - view.clientTop + view.scrollTop - marginTop;
+    const layer = doc.createElement("div");
+    layer.className = "janus-header-hold";
+    layer.style.cssText = (fixed ? "position:fixed;" : "position:absolute;") +
+      "left:" + left + "px;top:" + top +
+      "px;width:" + rect.width + "px;height:" + (rect.height + marginTop + marginBottom) +
+      "px;z-index:1000;pointer-events:none;overflow:visible;display:flex;";
+    const placeholder = doc.createElement("div");
+    placeholder.className = "janus-header-placeholder";
+    placeholder.style.cssText = "height:" + rect.height + "px;width:" + rect.width +
+      "px;margin:" + marginTop + "px 0 " + marginBottom +
+      "px;visibility:hidden;pointer-events:none;";
+    const opacity = computed?.opacity ?? "1";
+    entry.chromeHold = { layer, placeholder, style: root.getAttribute("style") ?? "", opacity };
+    trace("header held", {
+      opacity,
+      height: round2(rect.height),
+      width: round2(rect.width),
+      marginBottom,
+      left: round2(rect.left),
+      top: round2(rect.top),
+      layerLeft: round2(left),
+      layerTop: round2(top),
+      mode: fixed ? "fixed" : "absolute",
+      container: view.tagName + "." + String(view.className).split(" ")[0],
+      padding: computed?.padding,
+      fontSize: computed?.fontSize,
+      dpr: doc.defaultView?.devicePixelRatio
+    });
+
+    root.parentNode?.insertBefore(placeholder, root);
+    root.style.display = "flex";
+    root.style.width = "100%";
+    root.style.transition = "none";
+    root.style.opacity = opacity;
+    // Resolve inherited metrics before leaving the editor context.
+    if (computed) {
+      root.style.padding = computed.padding;
+      root.style.fontFamily = computed.fontFamily;
+      root.style.fontSize = computed.fontSize;
+      root.style.fontWeight = computed.fontWeight;
+      root.style.lineHeight = computed.lineHeight;
+      root.style.letterSpacing = computed.letterSpacing;
+      root.style.boxSizing = computed.boxSizing;
+      root.style.borderBottom = computed.borderBottom;
+      root.style.gap = computed.gap;
+      root.style.alignItems = computed.alignItems;
+    }
+    view.append(layer);
+    layer.append(root);
+  }
+
+  /** Move a held header into the new block, or detach it when the entry ends. */
+  private releaseChromeHold(entry: MountedWidget, target?: HTMLElement | null): void {
+    const hold = entry.chromeHold;
+    if (!hold) return;
+    entry.chromeHold = null;
+    const root = entry.chrome?.chrome.root;
+    if (root && target) {
+      if (hold.placeholder.isConnected && hold.placeholder.parentElement === target) {
+        hold.placeholder.replaceWith(root);
+      } else {
+        target.prepend(root);
+      }
+      if (hold.style) root.setAttribute("style", hold.style);
+      else root.removeAttribute("style");
+      root.style.transition = "none";
+      root.style.opacity = hold.opacity;
+      this.keepChromeVisible(entry, root);
+      this.traceChrome(root, "header placed");
+    } else {
+      entry.chrome?.revealCleanup?.();
+      entry.chrome && (entry.chrome.revealCleanup = null);
+      hold.placeholder.remove();
+    }
+    hold.layer.remove();
+    trace("header released", { to: target ? "block" : "none" });
+  }
+
+  /**
+   * The rebuilt block can briefly lose :hover. Keep the captured opacity until
+   * the pointer moves again (or a short fallback) instead of dropping it after
+   * two frames, which made the header fade on some saves.
+   */
+  private keepChromeVisible(entry: MountedWidget, root: HTMLElement): void {
+    const handle = entry.chrome;
+    if (!handle) return;
+    handle.revealCleanup?.();
+    const doc = root.ownerDocument;
+    const view = doc.defaultView;
+    let finished = false;
+    let frame = 0;
+    const timer = view?.setTimeout(finish, 2000) ?? 0;
+    const removeListeners = (): void => {
+      doc.removeEventListener("pointermove", finish, true);
+      doc.removeEventListener("pointerdown", finish, true);
+      doc.removeEventListener("scroll", finish, true);
+      doc.removeEventListener("wheel", finish, true);
+      doc.removeEventListener("keydown", finish, true);
+    };
+    function finish(): void {
+      if (finished) return;
+      finished = true;
+      removeListeners();
+      if (timer) view?.clearTimeout(timer);
+      if (view) {
+        frame = view.requestAnimationFrame(() => {
+          frame = 0;
+          if (!entry.chrome || entry.chrome.chrome.root !== root) return;
+          root.style.removeProperty("opacity");
+          root.style.removeProperty("transition");
+        });
+      }
+      if (entry.chrome) entry.chrome.revealCleanup = null;
+    }
+    const cancel = (): void => {
+      if (finished) return;
+      finished = true;
+      removeListeners();
+      if (timer) view?.clearTimeout(timer);
+      if (frame && view) view.cancelAnimationFrame(frame);
+      frame = 0;
+      if (entry.chrome) entry.chrome.revealCleanup = null;
+    };
+    handle.revealCleanup = cancel;
+    for (const type of ["pointermove", "pointerdown", "scroll", "wheel", "keydown"]) {
+      doc.addEventListener(type, finish, { capture: true, once: true });
+    }
+  }
+
+  /** Move the reused header only when the new container is in the document. */
+  private placeChrome(entry: MountedWidget, el: HTMLElement): void {
+    if (entry.chromeHold) this.releaseChromeHold(entry, el);
+    const root = entry.chrome?.chrome.root;
+    if (!root) return;
+    if (root.parentElement === el) return;
+    if (root.isConnected && el.isConnected) {
+      try {
+        el.moveBefore(root, el.firstChild);
+        this.traceChrome(root, "header placed");
+        return;
+      } catch {
+        // Fall back to a normal prepend.
+      }
+    }
+    el.prepend(root);
+    this.traceChrome(root, "header placed");
+  }
+
+  /** Log where the header actually landed after the current frame. */
+  private traceChrome(root: HTMLElement, message: string): void {
+    const view = root.ownerDocument.defaultView;
+    view?.requestAnimationFrame(() => {
+      if (!root.isConnected) return;
+      const rect = root.getBoundingClientRect();
+      const scroller = root.ownerDocument.querySelector<HTMLElement>(".cm-scroller");
+      trace(message, {
+        left: round2(rect.left),
+        top: round2(rect.top),
+        width: round2(rect.width),
+        height: round2(rect.height),
+        scrollTop: scroller ? Math.round(scroller.scrollTop) : null,
+        dpr: root.ownerDocument.defaultView?.devicePixelRatio
+      });
+    });
+  }
+
   /** Move the host, then restore what the move may have dropped. */
   private moveEntry(entry: MountedWidget, el: HTMLElement, state: InteractionState | null): void {
     const fresh = entry.host.isConnected ? captureInteraction(entry.host) : null;
@@ -665,6 +965,7 @@ export class WidgetRenderer {
     const effective = fresh
       ? { ...fresh, layers, left: state?.left ?? false }
       : state;
+    if (entry.chrome) this.placeChrome(entry, el);
     const how = moveHost(entry.host, el);
     restoreInteraction(entry.host, effective);
     trace("moved", {
@@ -675,10 +976,34 @@ export class WidgetRenderer {
   }
 
   /** A config write made by the widget itself, as opposed to the config editor. */
-  private writeOwnConfig(entry: MountedWidget, patch: ConfigPatch): Promise<boolean> {
+  private async writeOwnConfig(entry: MountedWidget, patch: ConfigPatch): Promise<boolean> {
+    if (entry.chrome) {
+      entry.chrome.protect = true;
+      // Move the header out before Obsidian removes the old block. Start from the current
+      // hover opacity, because the rebuilt block can briefly lose :hover.
+      this.holdChrome(entry);
+    }
     const state = captureInteraction(entry.host);
     const stopWatching = state ? watchForFocusLeave(entry.host, state) : null;
-    return this.setBlockConfig(entry.binding.el, entry.binding.ctx, patch, entry, state, stopWatching);
+    try {
+      const changed = await this.setBlockConfig(
+        entry.binding.el,
+        entry.binding.ctx,
+        patch,
+        entry,
+        state,
+        stopWatching
+      );
+      if (!entry.done && entry.chromeHold && !entry.pending.length) {
+        this.releaseChromeHold(entry, entry.binding.el.isConnected ? entry.binding.el : null);
+      }
+      return changed;
+    } catch (error) {
+      if (!entry.done && entry.chromeHold && !entry.pending.length) {
+        this.releaseChromeHold(entry, entry.binding.el.isConnected ? entry.binding.el : null);
+      }
+      throw error;
+    }
   }
 
   private cleanEntry(entry: MountedWidget): void {
@@ -729,6 +1054,9 @@ export class WidgetRenderer {
                 author.pending = author.pending.filter(other => other !== item);
                 item.stopWatching?.();
                 item.stopWatching = null;
+                if (!author.pending.length && author.chromeHold) {
+                  this.releaseChromeHold(author, author.binding.el.isConnected ? author.binding.el : null);
+                }
               }, WRITE_WAIT_MS)
             };
             author.pending.push(item);

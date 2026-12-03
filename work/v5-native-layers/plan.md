@@ -39,6 +39,7 @@ from v4.
 - [x] [Task 02: Extend the browser suite](tasks/02-browser-tests.md)
 - [x] [Task 03: Record the decision and results](tasks/03-docs-and-review.md)
 - [x] [Task 04: Share focus-watch document listeners](tasks/04-many-widgets.md)
+- [x] [Task 05: Reuse the block header across adoption](tasks/05-header-reuse.md)
 
 ## Acceptance checks
 
@@ -49,12 +50,17 @@ from v4.
 - [x] Turning off close-menus keeps native and portalled menus open on scroll.
 - [x] Idle widgets have no portal layer; two open portals use two layers and one manager.
 - [x] 100 widgets in one note keep no idle portal layer and no active portal/focus document listeners.
+- [x] The same Janus header node survives a widget's own write in all five render orders.
+- [x] The header stays connected across every sampled frame in all five render orders.
 - [x] `npm test` and `npm run test:browser` pass.
 
 ## Testing notes
 
 - `nativePopoverDuringSave`, `nativeDialogDuringSave`, `nativeScrollSettings`,
-  `portalScrollSettings`, `twoPortals` and `manyWidgets` in `test/browser/run.mjs`.
+  `portalScrollSettings`, `twoPortals`, `manyWidgets` and `headerDuringSave` in
+  `test/browser/run.mjs`.
+- The header check runs in all five orders, including `overlap`; the rest of the lifecycle suite
+  keeps the four default orders.
 - The existing lifecycle checks still run in the same suite.
 
 ## Implementation notes
@@ -63,6 +69,8 @@ from v4.
 - `src/preserve.ts` captures `OpenLayer[]`, reopens them after the move and then restores focus,
   selection and scroll.
 - `src/renderer.ts` passes the settings to the portal and traces the captured layer count.
+- `src/renderer.ts` reuses the old header on adoption, discards the new render's header and moves
+  the reused header only once the new container is connected.
 
 ## Out of scope
 
@@ -80,3 +88,12 @@ from v4.
   `FocusWatchHub` now shares one pointerdown/keydown pair per document across pending focus
   watches. A 100-widget browser check confirms no idle portal layer and no active portal/focus
   document listeners.
+- 2026-12-03 Added header reuse for adoption on `improvement/janus-v6`, branched from v5.
+  `headerDuringSave` failed in all five render orders before the change (`same: false`). Reuse
+  alone still left 4 missing frames in old-first and 1 in
+  unload-first, so the old header is now protected from the old block unload and held from the
+  moment the write starts, before Obsidian removes the old block. A hidden placeholder keeps its
+  height and 4px bottom margin; the new render's header is discarded, the old header actions are rewired, and the
+  captured hover opacity stays until the pointer moves again or a 2 s fallback, because the
+  rebuilt block can briefly lose `:hover`. `npm test` 76/76;
+  `npm run test:browser` 55/55.

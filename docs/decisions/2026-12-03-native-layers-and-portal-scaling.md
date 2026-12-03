@@ -36,6 +36,22 @@ What is captured: open layers and inner scroll are captured when the widget writ
 (`captureInteraction`) and again at move time if the host is still in the document. Scroll events
 from a detached host are ignored.
 
+**Reuse the header, do not rebuild it.** Obsidian renders a new block container around the widget
+on every write. Janus reuses the existing `.janus-block-chrome` DOM instead of accepting the new
+render's header: the new header is discarded, the old header's actions are rewired to the new
+block context, and the header moves into the new container only once that container is connected.
+A new header built in its final state would still be a new node and could restyle; reuse avoids
+that. External edits and full remounts still build a fresh header.
+
+The hold starts when the widget write starts, before Obsidian removes the old block. The old
+header is protected from the block unload and moved into a fixed wrapper on `document.body` at its
+old viewport position; a hidden placeholder keeps its height and margins in the old block. The
+wrapper is on the body because a fixed layer inside a transformed editor container is positioned
+against that container, which put the header in the wrong place. The hover opacity is captured before the move and kept inline until the
+pointer moves again (or a 2 s fallback), because rebuilding the block can briefly drop `:hover`
+and fade the header even though the node survived. The new block gets the same node when it
+connects. This is a header-only hold, not host parking.
+
 **One manager per document.** `PortalManager` attaches one scroll, pointerdown, keydown and resize
 listener set, and only while some widget has a portalled menu/dialog or an open native layer. Each
 `WidgetPortal` creates its fixed layer on first use and gives it back when the last portalled
@@ -61,11 +77,11 @@ that widget.
 
 ## Verified
 
-Headless Chromium, simulated Obsidian re-render, in the atomic, detached, old-first and
-unload-first orders. Popover, modal dialog, focus and selection inside a layer survive a write.
-Also: idle widgets have no layer; two open portals use two layers; portal layers are released and
-listeners detach when everything closes; scroll settings behave as above; the existing lifecycle
-suite still passes.
+Headless Chromium, simulated Obsidian re-render, in the atomic, detached, overlap, old-first and
+unload-first orders. Popover, modal dialog, focus and selection inside a layer survive a write, and
+the same Janus header node survives adoption. Also: idle widgets have no layer; two open portals
+use two layers; portal layers are released and listeners detach when everything closes; scroll
+settings behave as above; the existing lifecycle suite still passes.
 
 ## Not covered
 

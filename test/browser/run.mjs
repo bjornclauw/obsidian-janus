@@ -15,12 +15,14 @@ const files = Object.fromEntries(
 const NOTE = "# Note\n\n```janus\nvertical-cards\ncard1: {\"title\":\"One\",\"text\":\"first\",\"width\":50}\ncard2: {\"title\":\"Two\",\"text\":\"second\",\"width\":50}\n```\n\nafter\n";
 
 const VARIANTS = (process.env.VARIANTS || "atomic,detached,old-first,unload-first").split(",").filter(Boolean);
+const HEADER_VARIANTS = ["atomic", "detached", "overlap", "old-first", "unload-first"];
 const ONLY = process.env.ONLY;
 const MANY_WIDGETS = 100;
 
 // A widget's own config write must keep its host; anything else must remount.
 const CHECKS = {
   resize: { adopted: true, scriptRuns: 0 },
+  headerDuringSave: { adopted: true, scriptRuns: 0, header: true },
   addCard: { adopted: true, scriptRuns: 0, content: 3 },
   menuOpenDuringSave: { adopted: true, scriptRuns: 0, menu: true },
   dialogOpenDuringSave: { adopted: true, scriptRuns: 0, dialog: true },
@@ -43,6 +45,7 @@ async function scenario(browser, variant, name, act) {
   page.on("console", message => message.type() === "error" && errors.push(message.text()));
 
   await page.setContent(read("page.html"));
+  await page.addStyleTag({ path: path.join(here, "../../styles.css") });
   await page.addScriptTag({ content: fs.readFileSync(bundle, "utf8") });
   await page.evaluate(({ files, NOTE, variant }) => {
     const mkEl = (tag, options) => {
@@ -144,6 +147,7 @@ async function scenario(browser, variant, name, act) {
         const current = window.variant;
         if (current === "atomic") setTimeout(() => { old.replaceWith(next); sim.render(next); sim.unload(old); }, 0);
         if (current === "detached") setTimeout(() => { sim.render(next); setTimeout(() => { old.replaceWith(next); sim.unload(old); }, 30); }, 0);
+        if (current === "overlap") setTimeout(() => { old.after(next); sim.render(next); setTimeout(() => { sim.unload(old); old.remove(); }, 30); }, 0);
         if (current === "old-first") setTimeout(() => { sim.unload(old); old.remove(); setTimeout(() => { document.getElementById("slot").append(next); sim.render(next); }, 60); }, 0);
         if (current === "old-first-slow") setTimeout(() => { sim.unload(old); old.remove(); setTimeout(() => { document.getElementById("slot").append(next); sim.render(next); }, 400); }, 0);
         if (current === "late") setTimeout(() => { sim.unload(old); old.remove(); setTimeout(() => { document.getElementById("slot").append(next); sim.render(next); }, 3200); }, 0);
@@ -157,9 +161,12 @@ async function scenario(browser, variant, name, act) {
     const tick = () => {
       const after = document.getElementById("after").getBoundingClientRect().top;
       const hosts = document.querySelectorAll(".janus-widget");
+      const headers = document.querySelectorAll(".janus-block-chrome");
       window.frames.push({
         after,
         hosts: hosts.length,
+        headers: headers.length,
+        headerConnected: [...headers].filter(header => header.isConnected).length,
         loading: document.querySelectorAll(".janus-loading").length,
         visibleHost: [...hosts].some(host => host.offsetHeight > 20)
       });
@@ -215,6 +222,28 @@ const actions = {
     await page.mouse.down();
     await page.mouse.move(handle.x + handle.width / 2 + 120, handle.y + 40, { steps: 6 });
     await page.mouse.up();
+  },
+  async headerDuringSave(page, result) {
+    await page.evaluate(() => {
+      window.__header = document.querySelector(".janus-block-chrome");
+      window.__header.__id = "ORIGINAL";
+      window.resetFrames();
+    });
+    await page.waitForTimeout(50);
+    await page.evaluate(() => {
+      const handle = window.deepAll(".cr-handle")[0];
+      handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    await page.waitForTimeout(1200);
+    result.headerKept = await page.evaluate(() => {
+      const headers = [...document.querySelectorAll(".janus-block-chrome")];
+      return {
+        same: headers.length === 1 && headers[0] === window.__header && headers[0].isConnected,
+        headers: headers.length,
+        state: headers[0]?.dataset.state ?? null,
+        gaps: window.frames.filter(frame => frame.headerConnected === 0).length
+      };
+    });
   },
   async addCard(page) {
     await page.locator(".cr-card").first().click({ button: "right", position: { x: 30, y: 30 } });
@@ -656,6 +685,9 @@ async function runCase(variant, name) {
   if (expected.content !== undefined && result.content !== expected.content) problems.push(`content ${result.content}`);
   if (expected.menu && !result.menuStillOpen) problems.push("menu closed");
   if (expected.dialog && !result.dialogKept) problems.push("dialog lost");
+  if (expected.header && (!result.headerKept?.same || result.headerKept.state !== "ok" || result.headerKept.gaps !== 0)) {
+    problems.push(`header ${JSON.stringify(result.headerKept)}`);
+  }
   if (expected.focus && !result.focusKept) problems.push("focus lost");
   if (expected.focusLost && result.focusKept) problems.push("focus restored after click-away");
   if (expected.native) {
@@ -714,13 +746,18 @@ const singleCases = {
 };
 
 try {
-  const names = Object.keys(actions).filter(item => (!ONLY || item === ONLY) && !singleCases[item]);
+  const names = Object.keys(actions).filter(item =>
+    (!ONLY || item === ONLY) && !singleCases[item] && item !== "headerDuringSave"
+  );
   for (const variant of VARIANTS) {
     for (const name of names) await runCase(variant, name);
   }
   for (const [name, variant] of Object.entries(singleCases)) {
     if (ONLY && ONLY !== name) continue;
     await runCase(variant, name);
+  }
+  if (!ONLY || ONLY === "headerDuringSave") {
+    for (const variant of HEADER_VARIANTS) await runCase(variant, "headerDuringSave");
   }
 } finally {
   await browser.close();
