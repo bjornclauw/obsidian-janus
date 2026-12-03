@@ -23,3 +23,12 @@ listeners, and no listener multiplication when several widgets write at once.
 
 - [x] The existing lifecycle, native-panel, scroll-setting and two-portal checks still pass.
 - [x] The 100-widget check passes.
+
+## Results
+
+2026-12-03, headless Chromium, 100 widgets in one note:
+
+- v2: 100 portal layers; 100 each of scroll, pointerdown and keydown document listeners; 2000 scroll dispatches took about 49 ms.
+- v5: 0 portal layers; 0 portal/focus document listeners at idle; 2000 scroll dispatches took about 0.7 ms.
+- Isolated hub benchmark with 100 pending focus watches: 100 pointerdown and 100 keydown listeners each became 1 shared each; 1000 pointerdown dispatches went from about 24 ms to about 6 ms, and 1000 Tab keydowns from about 26 ms to about 7.5 ms.
+- Caveat: only one widget can hold focus in a document, so the hub is a worst-case guard. The large v2 to v5 gain comes from lazy portal layers and the shared portal manager.
