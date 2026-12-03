@@ -48,6 +48,21 @@ async function scenario(browser, variant, name, act) {
   page.on("console", message => message.type() === "error" && errors.push(message.text()));
 
   await page.setContent(read("page.html"));
+  // The header check runs against a scrolled editor: the block sits below a
+  // spacer and enough content follows it that removing the old block cannot
+  // clamp the scroller's scrollTop during old-first/unload-first.
+  const scrolledHeader = name === "headerDuringSave";
+  if (scrolledHeader) {
+    await page.addStyleTag({ content: ".cm-scroller{overflow:auto !important;max-height:420px !important}" });
+    await page.evaluate(() => {
+      const spacer = document.createElement("div");
+      spacer.style.height = "300px";
+      document.getElementById("slot").before(spacer);
+      const footer = document.createElement("div");
+      footer.style.height = "600px";
+      document.getElementById("after").after(footer);
+    });
+  }
   await page.addStyleTag({ path: path.join(here, "../../styles.css") });
   await page.addScriptTag({ content: fs.readFileSync(bundle, "utf8") });
   await page.evaluate(({ files, NOTE, variant }) => {
@@ -186,6 +201,9 @@ async function scenario(browser, variant, name, act) {
     throw new Error("widget did not mount");
   });
   await page.waitForTimeout(150);
+  if (scrolledHeader) {
+    await page.evaluate(() => { document.querySelector(".cm-scroller").scrollTop = 200; });
+  }
   await page.evaluate(() => {
     document.querySelector(".janus-widget").__id = "ORIGINAL";
     window.runs0 = window.runs;
@@ -280,6 +298,20 @@ const actions = {
         samePosition: !!final && !!initial &&
           Math.abs(final.left - initial.left) <= 1 &&
           Math.abs(final.top - initial.top) <= 1,
+        initial: initial ? { left: +initial.left.toFixed(2), top: +initial.top.toFixed(2) } : null,
+        scroller: (() => {
+          const scroller = document.querySelector(".cm-scroller");
+          return scroller ? {
+            top: Math.round(scroller.scrollTop),
+            overflow: getComputedStyle(scroller).overflowY
+          } : null;
+        })(),
+        holdsMatchInitial: !!initial && window.__headerHolds.length > 0 &&
+          window.__headerHolds.every(hold =>
+            hold.headerLeft !== null && hold.headerTop !== null &&
+            Math.abs(hold.headerLeft - initial.left) <= 1 &&
+            Math.abs(hold.headerTop - initial.top) <= 1
+          ),
         holds: window.__headerHolds
       };
     });
@@ -870,8 +902,13 @@ async function runCase(variant, name) {
       String(hold.parent).includes("cm-scroller") &&
       hold.headerOpacity === "1"
     );
+    const scroller = kept?.scroller;
+    const scrolledOk = !!scroller && scroller.top > 0 &&
+      (scroller.overflow === "auto" || scroller.overflow === "scroll");
+    const holdRectOk = kept?.holdsMatchInitial === true;
     if (!kept?.same || kept.state !== "ok" || kept.gaps !== 0 || kept.opacity !== "1" ||
-        !kept.samePosition || !kept.actionReplaced || !holdsOk || !result.headerActionOk) {
+        !kept.samePosition || !kept.actionReplaced || !holdsOk || !holdRectOk ||
+        !scrolledOk || !result.headerActionOk) {
       problems.push(`header ${JSON.stringify(kept)}`);
     }
   }

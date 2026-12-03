@@ -40,6 +40,7 @@ from v4.
 - [x] [Task 03: Record the decision and results](tasks/03-docs-and-review.md)
 - [x] [Task 04: Share focus-watch document listeners](tasks/04-many-widgets.md)
 - [x] [Task 05: Reuse the block header across adoption](tasks/05-header-reuse.md)
+- [x] [Task 06: Cover the held header in a scrolled editor](tasks/06-scrolled-header.md)
 
 ## Acceptance checks
 
@@ -51,6 +52,7 @@ from v4.
 - [x] Idle widgets have no portal layer; two open portals use two layers and one manager.
 - [x] 100 widgets in one note keep no idle portal layer and only one shared hover pointerdown/scroll listener pair.
 - [x] The same Janus header node survives a widget's own write in all five render orders.
+- [x] The held header keeps its pre-save rectangle while the editor is scrolled.
 - [x] The header stays connected across every sampled frame in all five render orders.
 - [x] `npm test` and `npm run test:browser` pass.
 
@@ -59,8 +61,9 @@ from v4.
 - `nativePopoverDuringSave`, `nativeDialogDuringSave`, `nativeScrollSettings`,
   `portalScrollSettings`, `twoPortals`, `manyWidgets` and `headerDuringSave` in
   `test/browser/run.mjs`.
-- The header check runs in all five orders, including `overlap`, against a realistic
-  `.cm-scroller` ancestry. It also checks hold mode/container, hover opacity and final position.
+- The header check runs in all five orders, including `overlap`, against a scrolled
+  `.cm-scroller` (200px) with filler above and below the block. It also checks the held rectangle,
+  hold mode/container, the preserved scroll position, hover opacity and final position.
 - The rest of the lifecycle suite keeps the four default orders; native layer checks add overlap.
 - The existing lifecycle checks still run in the same suite.
 
@@ -99,3 +102,7 @@ from v4.
   captured hover opacity stays until the pointer moves again or a 2 s fallback, because the
   rebuilt block can briefly lose `:hover`. `npm test` 79/79;
   `npm run test:browser` 62/62 after the follow-up coverage.
+- 2026-12-03 Review follow-up: `headerDuringSave` now runs against a scrolled `.cm-scroller`
+  and asserts the held header rectangle plus the preserved `scrollTop`. The fixture keeps filler
+  below the block so old-first/unload-first cannot clamp the scroll position. `npm test` 80/80;
+  `npm run test:browser` 62/62.

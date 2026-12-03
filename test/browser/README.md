@@ -69,11 +69,13 @@ detached, old-first and unload-first; it also checks the class clears when the p
 and checks the same node is still connected and in the `ok` state after adoption. It also samples
 every animation frame and fails if the header is disconnected for any frame. The header is held
 from the start of the write with a hidden placeholder keeping its height and margins, so the
-layout cannot nudge. It also checks the hold uses `.cm-scroller` in `absolute` mode, the hover
-opacity stays 1, the final fractional position matches the start, and **Copy source** after
-adoption copies the newly saved config rather than the old source. The suite loads the plugin
-`styles.css` and mirrors the Live Preview `.cm-scroller` ancestry. It runs in all five fast render
-orders.
+layout cannot nudge. It also checks the hold uses `.cm-scroller` in `absolute` mode, the held
+header rectangle matches the pre-save rectangle while the scroller is scrolled to 200px, the
+scroll position survives, the hover opacity stays 1, the final fractional position matches the
+start, and **Copy source** after adoption copies the newly saved config rather than the old
+source. The suite loads the plugin `styles.css` and mirrors the Live Preview `.cm-scroller`
+ancestry, with filler above and below the block so removing it cannot clamp the scroll. It runs
+in all five fast render orders.
 
 ## Settings
 

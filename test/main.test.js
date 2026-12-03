@@ -563,6 +563,21 @@ test("widget hover selectors gain the Janus hover class without changing media q
   );
 });
 
+test("widget hover selectors keep compact hover media features intact", () => {
+  assert.equal(
+    H.rewriteHoverSelectors("@media(hover:hover){.a:hover{color:red}}"),
+    "@media(hover:hover){.a:is(:hover, .janus-hover){color:red}}"
+  );
+  assert.equal(
+    H.rewriteHoverSelectors("@media(any-hover:hover){.a:hover{color:red}}"),
+    "@media(any-hover:hover){.a:is(:hover, .janus-hover){color:red}}"
+  );
+  assert.equal(
+    H.rewriteHoverSelectors("@media (hover: hover) and (any-hover:hover){.a:hover{color:red}}"),
+    "@media (hover: hover) and (any-hover:hover){.a:is(:hover, .janus-hover){color:red}}"
+  );
+});
+
 test("a config write produces the signature the widget expects to see rendered", () => {
   const note = "intro\n\n```janus\nvertical-cards\ncard1: {\"width\":50}\n```\n";
   const next = H.updateConfig(note, 2, { card1: "{\"width\":60}", card2: "line one\nline two" });

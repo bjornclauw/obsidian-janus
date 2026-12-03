@@ -89,9 +89,10 @@ for events inside that widget.
 Headless Chromium, simulated Obsidian re-render, in the atomic, detached, overlap, old-first and
 unload-first orders, with native popovers and modal dialogs also checked in overlap. Popover,
 modal dialog, focus and selection inside a layer survive a write, the same Janus header node
-survives adoption against the real `.cm-scroller` ancestry and its actions copy the newly saved
-source, and hovered card controls stay at opacity 1 across a full card re-render. The two scroll
-settings round-trip through save and load. Also: idle widgets have no layer and only one shared hover
+survives adoption against a scrolled `.cm-scroller` with its held rectangle and scroll position
+matching the pre-save state and its actions copying the newly saved source, and hovered card
+controls stay at opacity 1 across a full card re-render. The two scroll settings round-trip
+through save and load. Also: idle widgets have no layer and only one shared hover
 listener pair; 100 pending focus watches share one document listener pair; two open portals use
 two layers; portal layers are released and listeners detach when everything closes; scroll
 settings cover native and portalled panels, inside-panel scroll and native `<dialog>`; the

@@ -4,9 +4,17 @@ const HOVER_CLASS = "janus-hover";
  * Give widget CSS a second way to say "hovered" while Janus keeps the real
  * pointer state across a host move. The replacement keeps the specificity of
  * the original :hover selector because :is() takes the most specific argument.
+ *
+ * Compact media features such as `@media(hover:hover)` contain the same text
+ * but are not selectors; rewriting them would make the media query invalid, so
+ * the feature value is matched first and left alone.
  */
 export function rewriteHoverSelectors(css: string): string {
-  return css.replace(/:hover\b/g, `:is(:hover, .${HOVER_CLASS})`);
+  return css.replace(
+    /(\((?:any-)?hover\s*:\s*)hover(?=\s*\))|:hover\b/gi,
+    (_match: string, mediaPrefix: string | undefined) =>
+      mediaPrefix ? `${mediaPrefix}hover` : `:is(:hover, .${HOVER_CLASS})`
+  );
 }
 
 function isElement(value: EventTarget | Node | null): value is HTMLElement {

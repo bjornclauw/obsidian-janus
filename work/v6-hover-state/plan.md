@@ -35,18 +35,21 @@ Vertical cards Style / +Image / +Card buttons.
 - [x] [Task 01: Add the hover manager and CSS rewrite](tasks/01-hover-manager.md)
 - [x] [Task 02: Cover hover survival in the browser suite](tasks/02-hover-tests.md)
 - [x] [Task 03: Record the behavior and results](tasks/03-docs-and-review.md)
+- [x] [Task 04: Keep compact hover media features intact](tasks/04-hover-media-features.md)
 
 ## Acceptance checks
 
 - [x] Widget CSS with `:hover` works exactly as before when `.janus-hover` is absent.
 - [x] The hovered card keeps its buttons visible across a widget re-render and host move.
 - [x] One shared pointer listener set exists per document, not one per widget.
+- [x] Compact `@media(hover:hover)` and `@media(any-hover:hover)` stay valid.
 - [x] The existing lifecycle, native-panel, scroll, portal, header and many-widget checks pass.
 - [x] `npm test` and `npm run test:browser` pass.
 
 ## Testing notes
 
 - Unit test for the CSS rewrite, including `:not(:hover)` and `@media (hover: hover)`.
+- Unit test for compact `@media(hover:hover)` and `@media(any-hover:hover)`.
 - `hoverDuringSave` browser check: hover a card, trigger a full render, and assert the new card
   has `.janus-hover` and the tools stay at opacity 1 in atomic, detached, old-first and
   unload-first; pointer-leave clears it.
@@ -56,7 +59,8 @@ Vertical cards Style / +Image / +Card buttons.
 
 ## Implementation notes
 
-- `src/hover.ts` owns the rewrite and one `HoverManager` per document.
+- `src/hover.ts` owns the rewrite and one `HoverManager` per document. The rewrite preserves media
+  feature values such as `(hover: hover)` and `(any-hover: hover)`, including compact forms.
 - `WidgetPortal` registers the host/shadow root, refreshes after child-list changes and after a
   host move.
 - The class is only added inside registered widget roots, never to the editor chrome.
@@ -76,3 +80,7 @@ Vertical cards Style / +Image / +Card buttons.
   mount. `npm test` 79/79; `npm run test:browser` 62/62. The header, native layer, hover and
   focus-watch checks now use the realistic `.cm-scroller` fixture; header actions and settings
   persistence are covered too.
+- 2026-12-03 Review follow-up: the rewrite matched compact `@media(hover:hover)` as a selector
+  and produced an invalid media feature, dropping the block. It now leaves `(hover: hover)` and
+  `(any-hover: hover)` values intact; unit coverage added. `npm test` 80/80;
+  `npm run test:browser` 62/62.
