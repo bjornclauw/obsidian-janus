@@ -3,9 +3,9 @@ title: Add render-order trace and browser checks
 summary: Log the real render order and cover contenteditable and click-away cancellation
 status: done
 blocked_by: 01-preserve-and-guard.md
-phase: none
-review_status: needs-review
+review_status: reviewed
 created: 2026-12-03
+last_reviewed: 2026-12-03
 ---
 
 # Add render-order trace and browser checks

@@ -2,14 +2,16 @@
 title: Reopen native layers and share portal listeners
 summary: Let native popovers and dialogs survive a widget's own write by reopening them after a detaching move, and keep one lazy portal manager per document
 status: accepted
-review_status: needs-review
+review_status: reviewed
 created: 2026-12-03
+last_reviewed: 2026-12-03
 ---
 
 # Reopen native layers and share portal listeners
 
 Builds on the live-adoption and focus-preservation decisions. Supersedes the parking-layer
-decision, which was tried on `improvement/janus-v4`.
+decision, which was tried on `improvement/janus-v4`; see the
+[v4 handoff](../../work/handoffs/2026-12-03-v4-native-layers.md).
 
 ## Requirements
 
@@ -44,22 +46,26 @@ A new header built in its final state would still be a new node and could restyl
 that. External edits and full remounts still build a fresh header.
 
 The hold starts when the widget write starts, before Obsidian removes the old block. The old
-header is protected from the block unload and moved into a fixed wrapper on `document.body` at its
-old viewport position; a hidden placeholder keeps its height and margins in the old block. The
-wrapper is on the body because a fixed layer inside a transformed editor container is positioned
-against that container, which put the header in the wrong place. The hover opacity is captured before the move and kept inline until the
-pointer moves again (or a 2 s fallback), because rebuilding the block can briefly drop `:hover`
-and fade the header even though the node survived. The new block gets the same node when it
-connects. This is a header-only hold, not host parking.
+header is protected from the block unload and moved into a positioned hold layer at its old
+viewport position; a hidden placeholder keeps its height and margins in the old block. The layer
+uses the nearest positioned ancestor, normally `.cm-scroller`, in `absolute` mode with that
+ancestor's `scrollTop`/`scrollLeft` in the offset, so the header stays put while the editor is
+scrolled. When no positioned ancestor exists it falls back to a fixed layer on `document.body`.
+The hover opacity is captured before the move and kept inline until the pointer moves again (or a
+2 s fallback), because rebuilding the block can briefly drop `:hover` and fade the header even
+though the node survived. The new block gets the same node when it connects. This is a header-only
+hold, not host parking.
 
-**Keep CSS hover across a move.** At mount, widget CSS has every `:hover` rewritten to
-`:is(:hover, .janus-hover)`. One `HoverManager` per document tracks the pointer with a shared
-pointerdown/pointermove/scroll set, adds `.janus-hover` to the elements under the pointer inside
-registered widget roots, and reapplies it before paint after a host move or a child-list mutation.
-The class is cleared when the pointer leaves or moves away. This keeps hover buttons visible while
-the host moves and while the widget recreates its own card DOM. The rewrite preserves
-`:hover` specificity because `:is()` takes the most specific argument. Raw widget CSS stays plain;
-Janus applies the rewrite when it builds the shadow style.
+**Keep CSS hover across a move.** At mount, widget CSS has every selector `:hover` rewritten to
+`:is(:hover, .janus-hover)`. Media-feature values such as `(hover: hover)` and
+`(any-hover: hover)`, including compact forms, are left intact; rewriting those would invalidate
+the media query. One `HoverManager` per document tracks the pointer with a shared
+pointermove/pointerdown/scroll set, adds `.janus-hover` to the host and to the elements under the
+pointer inside registered widget roots, and reapplies it before paint after a host move or a
+child-list mutation. The class is cleared when the pointer leaves or moves away. This keeps hover
+buttons visible while the host moves and while the widget recreates its own card DOM. The rewrite
+preserves `:hover` specificity because `:is()` takes the most specific argument. Raw widget CSS
+stays plain; Janus applies the rewrite when it builds the shadow style.
 
 **One manager per document.** `PortalManager` attaches one scroll, pointerdown, keydown and resize
 listener set, and only while some widget has a portalled menu/dialog or an open native layer. Each
@@ -74,15 +80,17 @@ own light dismiss.
 
 ## Many widgets
 
-An idle widget keeps no fixed portal layer and adds no document listener. The portal manager and
-the focus-watch hub both attach their document listeners only while something is open or a write is
-pending. Focus watches for simultaneous writes share one `pointerdown`/`keydown` pair per document
-through `FocusWatchHub` instead of adding a pair per widget.
+An idle widget keeps no fixed portal layer and adds no per-widget document listener. The portal
+manager and the focus-watch hub both attach their document listeners only while something is open
+or a write is pending; the shared hover manager keeps one pointer set per document. Focus watches
+for simultaneous writes share one `pointerdown`/`keydown` pair per document through
+`FocusWatchHub` instead of adding a pair per widget.
 
-A browser check mounts 100 widgets in one note and asserts 0 portal layers and only one shared
-hover `pointerdown`/`scroll` listener pair at idle. Per widget it still keeps one portal
-`MutationObserver`, one height `ResizeObserver` and its own shadow-root listeners; those only fire
-for events inside that widget.
+A browser check mounts 100 widgets in one note and asserts 0 portal layers and one shared hover
+manager at idle. The check counts one `pointerdown` and one `scroll` listener; the manager also
+listens to `pointermove`, so the check is a lower bound, not a complete listener census. Per widget
+it still keeps one portal `MutationObserver`, one height `ResizeObserver` and its own shadow-root
+listeners; those only fire for events inside that widget.
 
 ## Verified
 
@@ -100,7 +108,7 @@ existing lifecycle suite still passes.
 
 ## Not covered
 
-- Real Obsidian: the outer block box and the Janus header are rebuilt by Obsidian and are not covered by the simulation. Use `janus-probe.js` and `localStorage.setItem("janus-trace","1")`.
+- Real Obsidian: the outer block box and the Janus header are rebuilt by Obsidian and are not covered by the simulation. Set `localStorage.setItem("janus-trace","1")` and read the `render arrived`, `header held` and `moved` console entries while saving a widget.
 - The old-first layout gap (see the focus decision).
 - Native layers inside nested shadow roots are found for reopening but not for scroll-closing.
 - A widget that keeps its own open/closed state from `toggle` events will not see an event for the reopen.

@@ -3,9 +3,9 @@ title: Preserve interaction state across the move
 summary: Capture focus, caret, selection and inner scroll before the write and restore them after the host is placed
 status: done
 blocked_by: 01-browser-state-checks.md
-phase: none
-review_status: needs-review
+review_status: reviewed
 created: 2026-12-02
+last_reviewed: 2026-12-03
 ---
 
 # Preserve interaction state across the move

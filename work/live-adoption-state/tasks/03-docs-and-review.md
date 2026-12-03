@@ -3,9 +3,9 @@ title: Update the decision and regenerate the evidence
 summary: Make the docs describe the restore behaviour and record the final test results
 status: done
 blocked_by: 02-preserve-interaction-state.md
-phase: none
-review_status: needs-review
+review_status: reviewed
 created: 2026-12-02
+last_reviewed: 2026-12-03
 ---
 
 # Update the decision and regenerate the evidence

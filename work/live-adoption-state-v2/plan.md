@@ -1,9 +1,10 @@
 ---
 title: Harden live adoption state preservation
 summary: Add the deliberate-leave guard, move-time refresh, render-order trace and browser coverage for contenteditable and click-away
-status: active
-review_status: needs-review
+status: done
+review_status: reviewed
 created: 2026-12-03
+last_reviewed: 2026-12-03
 ---
 
 # Harden live adoption state preservation
@@ -16,11 +17,11 @@ order, and cover contenteditable and click-away in the browser suite.
 
 ## Current behavior
 
-- v1 captures focus, selection/range and every scrolled element per widget write and restores
-  them after the host moves.
+- v1 captures focus, selection/range and up to 20 scrolled elements (`MAX_SCROLL_REGIONS`) per
+  widget write and restores them after the host moves.
 - The restore guard only checks the current focus at restore time. A click-away to a
   non-focusable area looks like a move-induced blur and can pull focus back.
-- The state logic is inline in `renderer.ts`.
+- Before v2, the state logic was inline in `renderer.ts`; it now lives in `src/preserve.ts`.
 - The old-first/unload-first layout gap is documented but not measured in Obsidian.
 
 ## Desired behavior
@@ -71,3 +72,4 @@ order, and cover contenteditable and click-away in the browser suite.
 ## Comments
 
 - 2026-12-03 Implemented on `improvement/live-adoption-state-v2`. `src/preserve.ts` owns the per-write snapshot, deliberate-leave watcher and moveBefore path. `stateDuringSave` and `contenteditableDuringSave` pass in all four fast orders; `clickAwayDuringSave` on the slow old-first variant keeps focus outside. Trace logs `render arrived` and `moved` with gap duration. `npm test` 76/76; `npm run test:browser` 29/29. The layout gap remains open; the trace is the next measurement step.
+- 2026-12-03 Later v5/v6 work extended the suite; current counts are `npm test` 80/80 and `npm run test:browser` 62/62.

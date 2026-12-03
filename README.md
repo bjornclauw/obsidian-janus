@@ -71,7 +71,7 @@ Through the `janus` object passed to every widget:
 - **Loading shell** — a static skeleton appears while widget files and local assets load. Janus measures the rendered widget and reuses that height the next time the block loads, so the note keeps its shape. The skeleton has no animation or delay timer.
 - **Conveniences** — today's date, a toast notification, a confirm dialog, and `janus.onUnload` for cleaning up timers and listeners.
 - **Local assets** — classic `.js` and `.css` files in a widget's own `assets/` folder, loaded with `./assets/...`. Inline blocks may use a vault-relative path. Remote URLs and ES modules are refused.
-- **Floating layers** — mark a menu `role="menu"` and a panel `role="dialog"` or `role="alertdialog"`; Janus moves it out of the widget while visible, closes it on outside click, Escape and resize (menus also when the note scrolls), and returns focus. A `popover` is left to the browser. Show and hide with normal `hidden`; handlers keep working.
+- **Floating layers** — mark a menu `role="menu"` and a panel `role="dialog"` or `role="alertdialog"`; Janus moves it out of the widget while visible, closes it on outside click, Escape and resize, and returns focus. Menus also close when the note scrolls by default; **Settings → Janus → Floating panels** can turn that off or make dialogs close on scroll too. A `popover` or native `<dialog>` is not portalled; the browser positions it, and Janus only applies the scroll rules. Show and hide with normal `hidden`; handlers keep working.
 
 ## Editing support
 
@@ -87,7 +87,7 @@ Through the `janus` object passed to every widget:
 - Most durable runtime changes belong in note properties and may trigger a normal note re-render. A small durable choice may live in block config when the widget explicitly updates it. Keep high-frequency/transient UI state in `janus.state`; use `Janus/data/` for files a widget creates, not its settings.
 - A block does not re-run when properties are edited in the Properties panel; subscribe to the metadata and modify events if the UI shows frontmatter.
 - Inline blocks run as soon as the note is previewed.
-- Janus remembers the last measured height of each block for the loading shell, so a re-render does not collapse it. The first render after a reload uses a small `4rem` minimum; `min-height` in the block config is an optional override for async or unusually tall widgets.
+- Janus remembers the last measured height of each block for the loading shell, so it can reuse that height after a reload. It does not prevent the old-first/unload-first gap while Obsidian has the old block removed. The first render after a reload uses a small `4rem` minimum; `min-height` in the block config is an optional override for async or unusually tall widgets.
 
 ## Storage and settings
 

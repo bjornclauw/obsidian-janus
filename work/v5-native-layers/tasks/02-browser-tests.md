@@ -2,6 +2,8 @@
 title: Extend the browser suite for native layers
 status: done
 created: 2026-12-03
+review_status: reviewed
+last_reviewed: 2026-12-03
 ---
 
 # Extend the browser suite for native layers

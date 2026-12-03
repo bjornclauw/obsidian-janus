@@ -34,8 +34,8 @@ must be based on evidence of which layer is still moving.
 - `twoPortals` browser check covers idle layers, two open portals and routing.
 - Branch `improvement/janus-v3`, commit `c5b4802`.
 - `npm test` 76/76; `npm run test:browser` 33/33 at that commit.
-- Plan: [v3 plan](../portal-scaling-v3/plan.md)
-- Decision: [Portal scaling](../../docs/decisions/2026-12-03-portal-scaling.md)
+- Plan: v3 plan (on `improvement/janus-v3`, not this branch)
+- Decision: Portal scaling decision (on `improvement/janus-v3`, not this branch)
 
 ### v4 ÔÇö native popovers, parking, settings
 
@@ -54,9 +54,8 @@ must be based on evidence of which layer is still moving.
 - Latest source commits: `5224a66` (every own save parks) and `ec093af`
   (header reuse), plus the earlier caret/typography/settings work.
 - `npm test` 76/76; `npm run test:browser` 54/54.
-- Plan: [v4 plan](../v4-native-layers/plan.md)
-- Decision:
-  [Native popovers and parking](../../docs/decisions/2026-12-03-native-popovers-and-parking.md)
+- Plan: v4 plan (on `improvement/janus-v4`, not this branch)
+- Decision: Native popovers and parking decision (on `improvement/janus-v4`, commit `0e1c355`)
 
 ### Vault and evidence
 

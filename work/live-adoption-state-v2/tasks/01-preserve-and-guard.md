@@ -3,9 +3,9 @@ title: Extract state helpers and add the leave guard
 summary: Move capture/restore/move into src/preserve.ts and cancel focus restore when the user deliberately leaves
 status: done
 blocked_by: none
-phase: none
-review_status: needs-review
+review_status: reviewed
 created: 2026-12-03
+last_reviewed: 2026-12-03
 ---
 
 # Extract state helpers and add the leave guard

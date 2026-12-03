@@ -2,6 +2,8 @@
 title: Reuse the block header across adoption
 status: done
 created: 2026-12-03
+review_status: reviewed
+last_reviewed: 2026-12-03
 ---
 
 # Reuse the block header across adoption
@@ -19,12 +21,12 @@ flash while Obsidian rebuilds the block.
 - [x] Use a realistic Live Preview `.cm-scroller` fixture and check `absolute` mode, the `.cm-scroller` container, hover opacity and fractional final position.
 - [x] Click **Copy source** after adoption and check it copies the newly saved config, proving the action handlers were rewired.
 - [x] Reuse the existing header DOM on adoption instead of creating a new one.
-- [x] Discard the freshly built header from the render before adoption so it is not left behind.
+- [x] Remove the freshly built header's DOM and unload its child before adoption; the unused child reference stays in the render context until the block is replaced (bounded, not a leak).
 - [x] Rewire the reused header's actions to the new block context.
 - [x] Protect the old header when its block unloads during the widget's own write.
 - [x] Start holding the header when the write starts, before Obsidian removes the old block.
 - [x] Insert a hidden placeholder so the header's height and margins do not collapse in the old block.
-- [x] Hold the header on `document.body` so a transformed editor container cannot offset it.
+- [x] Hold the header in the nearest positioned editor ancestor (normally `.cm-scroller`) in `absolute` mode; fall back to a fixed body layer only when there is no positioned ancestor.
 - [x] Move the reused header into the new block only when that container is connected.
 - [x] Capture the current hover opacity and keep it across the move.
 - [x] Keep that opacity until the pointer moves or a short fallback, then restore the normal hover transition.

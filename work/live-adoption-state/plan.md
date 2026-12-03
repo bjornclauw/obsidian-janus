@@ -1,9 +1,10 @@
 ---
 title: Preserve interaction state across live adoption
 summary: Keep focus, caret, selection and inner scroll when a widget's own config write moves it into the re-rendered block, and assert it in the browser suite
-status: active
-review_status: needs-review
+status: done
+review_status: reviewed
 created: 2026-12-02
+last_reviewed: 2026-12-03
 ---
 
 # Preserve interaction state across live adoption
@@ -18,8 +19,9 @@ the claim is tested rather than assumed.
 ## Current behavior
 
 - `writeOwnConfig` records the expected block signature before the note write lands.
-- The old block is removed by Obsidian; the host is detached before `attach` places it in the
-  new container with `append()` (`src/renderer.ts:607`).
+- The old block is removed by Obsidian; in the v1 baseline the host was detached before `attach`
+  placed it in the new container with `append()`. v2 moved this to `moveHost`
+  (`src/preserve.ts:358`), which prefers `moveBefore` when both nodes are connected.
 - Detaching the host loses focus and selection inside its Shadow DOM and resets inner
   `scrollTop`. The browser suite's dialog check passes only because dialogs are portalled
   outside the host.
@@ -98,3 +100,4 @@ the claim is tested rather than assumed.
 ## Comments
 
 - 2026-12-02 Implemented on `improvement/live-adoption-state`. The new `stateDuringSave` scenario failed before the restore (`focus lost; scroll 0`) and passes in all four render orders. `npm test` 76/76; `npm run test:browser` 24/24. Atomic and detached show no empty frame or height jump in the existing scenarios; old-first and unload-first still show 1-5 empty frames (known layout gap). The decision note is `needs-review`.
+- 2026-12-03 Later v2/v5/v6 work extended the suite; current counts are `npm test` 80/80 and `npm run test:browser` 62/62.

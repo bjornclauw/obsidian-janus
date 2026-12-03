@@ -3,9 +3,9 @@ title: Update docs and record results
 summary: Document the guard, trace and tests; keep the layout gap open and explicit
 status: done
 blocked_by: 02-trace-and-tests.md
-phase: none
-review_status: needs-review
+review_status: reviewed
 created: 2026-12-03
+last_reviewed: 2026-12-03
 ---
 
 # Update docs and record results

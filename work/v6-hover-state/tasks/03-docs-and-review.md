@@ -2,6 +2,8 @@
 title: Record the hover behavior and results
 status: done
 created: 2026-12-03
+review_status: reviewed
+last_reviewed: 2026-12-03
 ---
 
 # Record the hover behavior and results

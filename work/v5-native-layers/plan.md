@@ -1,9 +1,10 @@
 ---
 title: Reopen native layers instead of parking
 summary: Keep native popovers and dialogs open across a widget's own write by reopening them after a detaching move, with one lazy portal manager and two scroll settings
-status: active
-review_status: needs-review
+status: done
+review_status: reviewed
 created: 2026-12-03
+last_reviewed: 2026-12-03
 ---
 
 # Reopen native layers instead of parking
@@ -50,7 +51,7 @@ from v4.
 - [x] Turning on close-dialogs closes native and portalled dialogs on scroll.
 - [x] Turning off close-menus keeps native and portalled menus open on scroll.
 - [x] Idle widgets have no portal layer; two open portals use two layers and one manager.
-- [x] 100 widgets in one note keep no idle portal layer and only one shared hover pointerdown/scroll listener pair.
+- [x] 100 widgets in one note keep no idle portal layer and one shared hover manager; the check counts one pointerdown and one scroll listener.
 - [x] The same Janus header node survives a widget's own write in all five render orders.
 - [x] The held header keeps its pre-save rectangle while the editor is scrolled.
 - [x] The header stays connected across every sampled frame in all five render orders.
@@ -81,7 +82,7 @@ from v4.
 - Parking the host; v4 is superseded.
 - The old-first/unload-first note height gap.
 - Native layers inside nested shadow roots for scroll-closing (they are found for reopening).
-- Installing `vertical-cards-v3` in the vault; the widget source stays vault-only.
+- Adding the `vertical-cards-v3` widget source to the repo or the browser fixtures; the source stays vault-only.
 
 ## Comments
 
@@ -90,9 +91,9 @@ from v4.
   v4 parking branch is not used. After the many-widget fix the browser suite is 50/50.
 - 2026-12-03 Added the many-widget scaling fix: the portal manager was already lazy, and
   `FocusWatchHub` now shares one pointerdown/keydown pair per document across pending focus
-  watches. A 100-widget browser check confirms no idle portal layer and only the shared hover
-  pointerdown/scroll listener pair; `focusWatchScaling` confirms 100 pending watches share one
-  pointerdown/keydown pair and detach cleanly.
+  watches. A 100-widget browser check confirms no idle portal layer and one shared hover
+  manager; the check counts one pointerdown and one scroll listener. `focusWatchScaling` confirms
+  100 pending watches share one pointerdown/keydown pair and detach cleanly.
 - 2026-12-03 Added header reuse for adoption on `improvement/janus-v6`, branched from v5.
   `headerDuringSave` failed in all five render orders before the change (`same: false`). Reuse
   alone still left 4 missing frames in old-first and 1 in

@@ -2,6 +2,8 @@
 title: Keep compact hover media features intact
 status: done
 created: 2026-12-03
+review_status: reviewed
+last_reviewed: 2026-12-03
 ---
 
 # Keep compact hover media features intact

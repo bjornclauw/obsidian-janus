@@ -3,9 +3,9 @@ title: Add browser checks for focus, selection and scroll
 summary: Prove that a widget's own config save loses focus, caret and inner scroll before the fix
 status: done
 blocked_by: none
-phase: none
-review_status: needs-review
+review_status: reviewed
 created: 2026-12-02
+last_reviewed: 2026-12-03
 ---
 
 # Add browser checks for focus, selection and scroll
@@ -24,7 +24,7 @@ inside the widget are not covered.
 
 ## What to build
 
-- Add a `shadowStateDuringSave` scenario to `test/browser/run.mjs`.
+- Add a `stateDuringSave` scenario to `test/browser/run.mjs`.
 - After the widget mounts, inject into its Shadow DOM:
   - an input with a known value and selection range;
   - a scroll container with enough content and a known `scrollTop`.

@@ -39,8 +39,8 @@ diagnostic. The browser suite now covers contenteditable selection and a click-a
 slow old-first gap. The layout gap remains open; the trace is the next measurement step.
 
 The old-first/unload-first layout gap remains; the restore path does not keep the note's
-height while Obsidian has removed the old block. The parking-layer option is still the
-follow-up if continuous focus is required.
+height while Obsidian has removed the old block. **Update 2026-12-03:** v5 rejected the
+parking layer and reopens native layers after a detaching move; the gap itself remains open.
 
 Closing the original gap needed one of:
 
@@ -130,7 +130,9 @@ old-block-first sequence by itself. It is Chromium 133+; `manifest.json` still d
 
 ## Options
 
-**Chosen on 2026-12-02:** options 1 and 2. Option 3 remains the follow-up for continuous focus.
+**Chosen on 2026-12-02:** options 1 and 2. **Update 2026-12-03:** option 3 (parking) was tried
+on v4 and rejected; v5 reopens native layers after a detaching move instead. The note-height gap
+remains open.
 
 1. **Minimal fix: capture and restore.** At write time, record the deep active element
    (`shadow.activeElement`, portal active element), its selection range and the
@@ -165,4 +167,4 @@ host; the other remounts. That matches the recorded decision but is worth a manu
 - `docs/decisions/2026-12-02-keep-widget-mounted-after-its-own-write.md`.
 - `docs/decisions/2026-11-30-widget-survives-own-writes.md` (superseded background).
 - `research/2026-12-01-card-inline-editing.md:60` (relies on focus surviving).
-- Chromium measurements on Playwright 1.65.2 / Chromium 159; `npm test` 76/76 passes.
+- Chromium measurements on Playwright 1.65.2 / Chromium 159; the unit suite was 76/76 at the time of this investigation (current count: 80/80).

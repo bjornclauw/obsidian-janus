@@ -2,8 +2,8 @@
 title: Keep a widget mounted after its own config write
 summary: When a widget writes its own block config, Janus moves the live widget into the re-rendered block instead of mounting a copy, restores focus/selection/scroll when the detach lost them, and does not rerun the script
 status: accepted
-review_status: needs-review
-last_reviewed: 2026-12-02
+review_status: reviewed
+last_reviewed: 2026-12-03
 created: 2026-12-02
 supersedes_in_part: 2026-11-30-static-block-config-and-normal-render-lifecycle.md
 ---
@@ -49,6 +49,6 @@ Set `localStorage.setItem("janus-trace", "1")` in the developer console to log t
 
 ## Layout gap: open, not solved
 
-When Obsidian removes the old block before rendering the new one, the block has no height until the new render attaches. In the browser simulation the content below the block jumps by roughly 100 px for 1 to 4 frames in old-first and unload-first. Holding the old container's height only helps while that container still exists; focus restoration does not affect the jump, and `moveBefore` cannot help once the host is detached.
+When Obsidian removes the old block before rendering the new one, the block has no height until the new render attaches. In the browser simulation the content below the block jumps by about 150-160 px for 1-5 frames in old-first and unload-first. Holding the old container's height only helps while that container still exists; focus restoration does not affect the jump, and `moveBefore` cannot help once the host is detached.
 
 Which order real Obsidian produces is not yet measured. Run with the trace on, use a widget that writes its config, and check `render arrived`. If a gap shows up, the next step is a placeholder that survives the re-render, or an explicit decision to accept the jump. The focus restore path is not a fix for this.
