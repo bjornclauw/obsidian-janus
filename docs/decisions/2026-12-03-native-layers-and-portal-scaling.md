@@ -47,6 +47,18 @@ apply to portalled `role=menu` / `role=dialog` elements and to native popovers a
 Pointerdown outside and Escape close portalled layers as before; native `popover="auto"` brings its
 own light dismiss.
 
+## Many widgets
+
+An idle widget keeps no fixed portal layer and adds no document listener. The portal manager and
+the focus-watch hub both attach their document listeners only while something is open or a write is
+pending. Focus watches for simultaneous writes share one `pointerdown`/`keydown` pair per document
+through `FocusWatchHub` instead of adding a pair per widget.
+
+A browser check mounts 100 widgets in one note and asserts 0 portal layers and 0 active
+portal/focus document listeners at idle. Per widget it still keeps one portal `MutationObserver`,
+one height `ResizeObserver` and its own shadow-root listeners; those only fire for events inside
+that widget.
+
 ## Verified
 
 Headless Chromium, simulated Obsidian re-render, in the atomic, detached, old-first and

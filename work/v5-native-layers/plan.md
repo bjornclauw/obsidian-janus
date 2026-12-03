@@ -38,6 +38,7 @@ from v4.
 - [x] [Task 01: Reopen native layers and share the portal manager](tasks/01-native-layers.md)
 - [x] [Task 02: Extend the browser suite](tasks/02-browser-tests.md)
 - [x] [Task 03: Record the decision and results](tasks/03-docs-and-review.md)
+- [x] [Task 04: Share focus-watch document listeners](tasks/04-many-widgets.md)
 
 ## Acceptance checks
 
@@ -47,12 +48,13 @@ from v4.
 - [x] Turning on close-dialogs closes native and portalled dialogs on scroll.
 - [x] Turning off close-menus keeps native and portalled menus open on scroll.
 - [x] Idle widgets have no portal layer; two open portals use two layers and one manager.
+- [x] 100 widgets in one note keep no idle portal layer and no active portal/focus document listeners.
 - [x] `npm test` and `npm run test:browser` pass.
 
 ## Testing notes
 
 - `nativePopoverDuringSave`, `nativeDialogDuringSave`, `nativeScrollSettings`,
-  `portalScrollSettings` and `twoPortals` in `test/browser/run.mjs`.
+  `portalScrollSettings`, `twoPortals` and `manyWidgets` in `test/browser/run.mjs`.
 - The existing lifecycle checks still run in the same suite.
 
 ## Implementation notes
@@ -73,4 +75,8 @@ from v4.
 
 - 2026-12-03 Implemented on `improvement/janus-v5`, branched from
   `improvement/live-adoption-state-v2`. `npm test` 76/76; `npm run test:browser` 49/49. The
-  v4 parking branch is not used.
+  v4 parking branch is not used. After the many-widget fix the browser suite is 50/50.
+- 2026-12-03 Added the many-widget scaling fix: the portal manager was already lazy, and
+  `FocusWatchHub` now shares one pointerdown/keydown pair per document across pending focus
+  watches. A 100-widget browser check confirms no idle portal layer and no active portal/focus
+  document listeners.

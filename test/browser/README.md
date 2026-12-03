@@ -22,9 +22,9 @@ npm run test:browser
 
 Set `CHROME` to use an existing Chromium binary instead of Playwright's download. Narrow a run
 with `ONLY=stateDuringSave`, `ONLY=contenteditableDuringSave`, `ONLY=nativePopoverDuringSave`,
-`ONLY=nativeDialogDuringSave`, `ONLY=nativeScrollSettings`, `ONLY=portalScrollSettings` or
-`ONLY=twoPortals`, and choose render orders with `VARIANTS=atomic,detached`. The click-away check
-runs on its own slow old-first variant.
+`ONLY=nativeDialogDuringSave`, `ONLY=nativeScrollSettings`, `ONLY=portalScrollSettings`,
+`ONLY=twoPortals` or `ONLY=manyWidgets`, and choose render orders with `VARIANTS=atomic,detached`.
+The click-away and 100-widget checks run on their own single variant.
 
 This suite is not part of `npm test`; CI runs it in a separate job.
 
@@ -45,7 +45,8 @@ write, and checks the popover, focus and selection are still there. `nativeDialo
 the same for a modal `<dialog>`. `nativeScrollSettings` and `portalScrollSettings` cover the two
 scroll switches for native panels and portalled menus/dialogs. `twoPortals` mounts a second
 widget, checks idle widgets have no portal layer, opens a menu in one and a dialog in the other,
-and checks scroll/inside-click/Escape routing.
+and checks scroll/inside-click/Escape routing. `manyWidgets` mounts 100 widgets and checks that
+idle widgets have no portal layer and no active portal/focus document listeners.
 
 ## Files
 

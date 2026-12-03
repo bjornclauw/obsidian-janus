@@ -16,6 +16,7 @@ const NOTE = "# Note\n\n```janus\nvertical-cards\ncard1: {\"title\":\"One\",\"te
 
 const VARIANTS = (process.env.VARIANTS || "atomic,detached,old-first,unload-first").split(",").filter(Boolean);
 const ONLY = process.env.ONLY;
+const MANY_WIDGETS = 100;
 
 // A widget's own config write must keep its host; anything else must remount.
 const CHECKS = {
@@ -31,6 +32,7 @@ const CHECKS = {
   contenteditableDuringSave: { adopted: true, scriptRuns: 0, focus: true, selection: true },
   clickAwayDuringSave: { adopted: true, scriptRuns: 0, focusLost: true },
   twoPortals: { adopted: true, scriptRuns: 1, content: 2, hosts: 2, stableFrames: false },
+  manyWidgets: { adopted: true, content: 2, hosts: 100, manyWidgets: true, stableFrames: false },
   externalEdit: { adopted: false, scriptRuns: 1, content: 2 }
 };
 
@@ -67,6 +69,19 @@ async function scenario(browser, variant, name, act) {
         if (element.shadowRoot) out.push(...window.deepAll(selector, element.shadowRoot));
       }
       return out;
+    };
+
+    window.__docEvents = { add: {}, remove: {} };
+    const watchedEvents = ["scroll", "pointerdown", "keydown", "selectionchange"];
+    const docAdd = document.addEventListener.bind(document);
+    const docRemove = document.removeEventListener.bind(document);
+    document.addEventListener = (type, listener, options) => {
+      if (watchedEvents.includes(type)) window.__docEvents.add[type] = (window.__docEvents.add[type] || 0) + 1;
+      return docAdd(type, listener, options);
+    };
+    document.removeEventListener = (type, listener, options) => {
+      if (watchedEvents.includes(type)) window.__docEvents.remove[type] = (window.__docEvents.remove[type] || 0) + 1;
+      return docRemove(type, listener, options);
     };
 
     window.runs = 0;
@@ -514,6 +529,44 @@ const actions = {
     result.focusKept = state.focused;
     result.hosts = state.hosts;
   },
+  async manyWidgets(page, result) {
+    page.setDefaultTimeout(20000);
+    const start = await page.evaluate(() => document.querySelectorAll(".janus-widget").length);
+    await page.evaluate(({ total, first }) => {
+      for (let index = first; index < total; index++) {
+        const element = document.createElement("div");
+        element.className = "block-language-janus";
+        document.getElementById("slot").append(element);
+        const ctx = {
+          sourcePath: "note.md",
+          children: [],
+          getSectionInfo: () => ({ lineStart: 300 + index, lineEnd: 305 + index, text: "" }),
+          addChild(child) { this.children.push(child); }
+        };
+        element.__ctx = ctx;
+        window.__processor(
+          'vertical-cards\ncard1: {"title":"Card A","text":"one","width":50}\ncard2: {"title":"Card B","text":"two","width":50}',
+          element,
+          ctx
+        );
+      }
+    }, { total: MANY_WIDGETS, first: start });
+    await page.waitForFunction((total) =>
+      document.querySelectorAll(".janus-widget").length === total &&
+      window.deepAll(".cr-card").length === total * 2
+    , MANY_WIDGETS);
+    result.manyWidgets = await page.evaluate(() => {
+      const listeners = {};
+      for (const type of Object.keys(window.__docEvents.add)) {
+        listeners[type] = (window.__docEvents.add[type] || 0) - (window.__docEvents.remove[type] || 0);
+      }
+      return {
+        hosts: document.querySelectorAll(".janus-widget").length,
+        layers: document.querySelectorAll(".janus-portal-layer").length,
+        listeners
+      };
+    });
+  },
   async twoPortals(page, result) {
     await page.evaluate(() => {
       const second = document.createElement("div");
@@ -623,6 +676,12 @@ async function runCase(variant, name) {
   if (expected.portalSettings && !result.portalSettingsOk) {
     problems.push(`portal scroll settings ${JSON.stringify(result.portalSettings)}`);
   }
+  if (expected.manyWidgets) {
+    const info = result.manyWidgets;
+    const listeners = Object.values(info?.listeners ?? {}).reduce((total, count) => total + count, 0);
+    if (info?.layers !== 0) problems.push(`idle portal layers ${info?.layers}`);
+    if (listeners !== 0) problems.push(`idle document listeners ${JSON.stringify(info?.listeners)}`);
+  }
   if (expected.selection && !result.selectionKept) problems.push("selection lost");
   if (expected.scroll && !result.scrollKept) problems.push(`scroll ${result.probeScroll}`);
   if (expected.stableFrames !== false && (variant === "atomic" || variant === "detached")) {
@@ -649,13 +708,19 @@ async function runCase(variant, name) {
   });
 }
 
+const singleCases = {
+  clickAwayDuringSave: "old-first-slow",
+  manyWidgets: "atomic"
+};
+
 try {
-  const names = Object.keys(actions).filter(item => (!ONLY || item === ONLY) && item !== "clickAwayDuringSave");
+  const names = Object.keys(actions).filter(item => (!ONLY || item === ONLY) && !singleCases[item]);
   for (const variant of VARIANTS) {
     for (const name of names) await runCase(variant, name);
   }
-  if (!ONLY || ONLY === "clickAwayDuringSave") {
-    for (const variant of ["old-first-slow"]) await runCase(variant, "clickAwayDuringSave");
+  for (const [name, variant] of Object.entries(singleCases)) {
+    if (ONLY && ONLY !== name) continue;
+    await runCase(variant, name);
   }
 } finally {
   await browser.close();

@@ -226,6 +226,63 @@ export function restoreInteraction(host: HTMLElement, state: InteractionState | 
   if (deepActive(host) === active) restoreSelection(active, root, state);
 }
 
+interface FocusWatch {
+  onPointerDown(event: Event): void;
+  onKeyDown(event: KeyboardEvent): void;
+}
+
+/**
+ * One document listener set for every pending focus watch, however many widgets
+ * are writing. The per-widget focusout listener stays on its own shadow root.
+ */
+class FocusWatchHub {
+  private static readonly all = new WeakMap<Document, FocusWatchHub>();
+  private readonly watches = new Set<FocusWatch>();
+  private attached = false;
+
+  static for(doc: Document): FocusWatchHub {
+    let hub = FocusWatchHub.all.get(doc);
+    if (!hub) {
+      hub = new FocusWatchHub(doc);
+      FocusWatchHub.all.set(doc, hub);
+    }
+    return hub;
+  }
+
+  private constructor(private readonly doc: Document) {}
+
+  private readonly onPointerDown = (event: Event): void => {
+    for (const watch of Array.from(this.watches)) watch.onPointerDown(event);
+  };
+
+  private readonly onKeyDown = (event: KeyboardEvent): void => {
+    for (const watch of Array.from(this.watches)) watch.onKeyDown(event);
+  };
+
+  add(watch: FocusWatch): void {
+    this.watches.add(watch);
+    this.sync();
+  }
+
+  delete(watch: FocusWatch): void {
+    this.watches.delete(watch);
+    this.sync();
+  }
+
+  private sync(): void {
+    const wanted = this.watches.size > 0;
+    if (wanted === this.attached) return;
+    this.attached = wanted;
+    if (wanted) {
+      this.doc.addEventListener("pointerdown", this.onPointerDown, true);
+      this.doc.addEventListener("keydown", this.onKeyDown, true);
+    } else {
+      this.doc.removeEventListener("pointerdown", this.onPointerDown, true);
+      this.doc.removeEventListener("keydown", this.onKeyDown, true);
+    }
+  }
+}
+
 /**
  * Watch a pending write for a deliberate focus change. A pointerdown outside,
  * Tab out, or focus moving to the rest of the note cancels focus restoration;
@@ -260,8 +317,8 @@ export function watchForFocusLeave(host: HTMLElement, state: InteractionState): 
     }
   };
 
-  const onKeyDown = (event: Event): void => {
-    if (!("key" in event) || (event as KeyboardEvent).key !== "Tab") return;
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== "Tab") return;
     const target = event.target;
     if (isNode(target) && insideHost(target, host)) {
       later(check);
@@ -284,13 +341,13 @@ export function watchForFocusLeave(host: HTMLElement, state: InteractionState): 
     }
   };
 
-  doc.addEventListener("pointerdown", onPointerDown, true);
-  doc.addEventListener("keydown", onKeyDown, true);
+  const watch: FocusWatch = { onPointerDown, onKeyDown };
+  const hub = FocusWatchHub.for(doc);
+  hub.add(watch);
   shadow.addEventListener("focusout", onFocusOut, true);
 
   return () => {
-    doc.removeEventListener("pointerdown", onPointerDown, true);
-    doc.removeEventListener("keydown", onKeyDown, true);
+    hub.delete(watch);
     shadow.removeEventListener("focusout", onFocusOut, true);
     if (timer) clearTimeout(timer);
     timer = null;
