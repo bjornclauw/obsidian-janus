@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Janus live adoption demo</title>
+<style>
+  :root {
+    --bg: #1e1e1e;
+    --panel: #262626;
+    --border: #444;
+    --text: #ddd;
+    --muted: #999;
+    --accent: #a78bfa;
+    --good: #22c55e;
+    --bad: #ef4444;
+    --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 20px; }
+  header { margin-bottom: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  header p { margin: 0; color: var(--muted); max-width: 82ch; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 16px; }
+  .controls label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  select, button { font: inherit; color: var(--text); background: #333; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button:hover { background: #3b3b3b; }
+  button:disabled { opacity: .5; cursor: default; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  #note { background: #191919; border: 1px solid var(--border); border-radius: 8px; padding: 20px; min-height: 320px; }
+  #note > p:first-child { margin-top: 0; }
+  #slot .janus-block-chrome { display: none; }
+  #after { color: var(--muted); }
+  .side { display: grid; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; font-family: var(--mono); font-size: 12px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; text-align: right; font-weight: 600; }
+  .good { color: var(--good); }
+  .bad { color: var(--bad); }
+  #gap-warning { display: flex; gap: 8px; align-items: center; margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--bad); background: #3a1414; color: #fecaca; border-radius: 6px; font-weight: 600; }
+  #gap-warning[hidden] { display: none; }
+  #log { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow: auto; font-family: var(--mono); font-size: 11px; line-height: 1.45; }
+  #log li { padding: 3px 0; border-bottom: 1px solid #333; color: var(--muted); }
+  #log li:first-child { color: var(--text); }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  code { font-family: var(--mono); color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Janus live adoption demo</h1>
+    <p>This runs the real renderer against a stub Obsidian host. The dashed panel inside the widget is a test probe. Focus the input, select some text, scroll the list, then press <strong>Save config</strong> (or <strong>Ctrl+Enter</strong> in the probe). The widget stays mounted (same host, script runs 0) and Janus restores focus, caret and inner scroll. Use <strong>External edit</strong> to see a real remount.</p>
+  </header>
+  <div class="controls">
+    <label>Render order
+      <select id="order">
+        <option value="atomic">atomic</option>
+        <option value="detached">detached</option>
+        <option value="old-first">old-first (60 ms gap)</option>
+        <option value="unload-first">unload-first</option>
+        <option value="old-first-slow">old-first, slow 1 s gap (exaggerated)</option>
+      </select>
+    </label>
+    <button id="save">Save config (widget's own write)</button>
+    <button id="external">External edit (remount)</button>
+    <button id="reset">Reset page</button>
+  </div>
+  <div class="grid">
+    <div>
+      <div id="note">
+        <p>Above the block</p>
+        <div id="slot"></div>
+        <p id="after">Below the block</p>
+      </div>
+      <div id="gap-warning" hidden>Block missing: no widget host and no loading shell in this frame.</div>
+      <p class="hint">The status panel samples focus, selection, scroll and host identity every 100 ms. The log records empty frames and the content-below offset.</p>
+    </div>
+    <div class="side">
+      <div class="card">
+        <h2>Live state</h2>
+        <dl>
+          <dt>Focus</dt><dd id="focus">–</dd>
+          <dt>Selection</dt><dd id="selection">–</dd>
+          <dt>Inner scroll</dt><dd id="scroll">–</dd>
+          <dt>Host</dt><dd id="host">–</dd>
+          <dt>Script runs (action)</dt><dd id="runs">0</dd>
+          <dt>Empty frames (action)</dt><dd id="empty">0</dd>
+          <dt>Below block</dt><dd id="below">–</dd>
+        </dl>
+      </div>
+      <div class="card">
+        <h2>Event log</h2>
+        <ol id="log"></ol>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="/janus.js"></script>
+<script src="/demo.js"></script>
+</body>
+</html>

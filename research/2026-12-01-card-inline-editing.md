@@ -57,7 +57,9 @@ That is a suggestion list, not a picker: no thumbnails, no folder filter, no rec
 
 **Consequence:** saving per keystroke or per field blur is not acceptable. Typing in the title, then tabbing to the text, would save and rebuild the widget between the two fields. Save once, on an explicit action.
 
-**Update (2026-12-02):** a widget's own `janus.block.setConfig` write no longer rebuilds it. Janus moves the live widget into the re-rendered block and `script.js` does not run (`docs/decisions/2026-12-02-keep-widget-mounted-after-its-own-write.md`), so focus, open menus and in-memory state survive. The widget still has to redraw what it changed. The prototype keeps one save on Done and the outside-click commit; per-field saving is now possible but is not needed for correctness.
+**Update (2026-12-02):** a widget's own `janus.block.setConfig` write no longer rebuilds it. Janus moves the live widget into the re-rendered block and `script.js` does not run (`docs/decisions/2026-12-02-keep-widget-mounted-after-its-own-write.md`), so open menus, portalled dialogs and in-memory state survive. The widget still has to redraw what it changed. The prototype keeps one save on Done and the outside-click commit; per-field saving is now possible but is not needed for correctness.
+
+**Correction (2026-12-02):** focus, caret and inner scroll position inside the widget did **not** survive at first; the host is detached before it is moved, and portalled dialogs kept focus only because they live outside the host. **Fixed later on 2026-12-02:** Janus captures and restores focus, selection and inner scroll, and the browser suite covers a non-portalled input. See [State preservation in live DOM adoption](2026-12-02-live-dom-adoption.md). Per-field saving can rely on the restore path for caret continuity; the old-first layout gap still argues for one save on Done.
 
 ### 2. Drafting needs `janus.state`
 

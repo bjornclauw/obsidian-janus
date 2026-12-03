@@ -52,7 +52,17 @@ interface BlockBinding {
 /** A config write this widget made itself, and the block it should produce. */
 interface PendingWrite {
   signature: string;
+  state: InteractionState | null;
   timer: ReturnType<typeof setTimeout>;
+}
+
+/** Focus, selection and inner scroll captured before the note re-renders. */
+interface InteractionState {
+  active: HTMLElement | null;
+  selection: { start: number; end: number; direction: "forward" | "backward" | "none" } | null;
+  range: Range | null;
+  scroll: Array<{ el: HTMLElement; top: number; left: number }>;
+  capturedAt: number;
 }
 
 /** How long a widget waits for Obsidian to re-render after its own write. */
@@ -560,8 +570,9 @@ export class WidgetRenderer {
       if (entry.done || entry.key !== key) continue;
       const at = entry.pending.findIndex(item => item.signature === signature);
       if (at === -1) continue;
+      const pending = entry.pending[at];
       for (const item of entry.pending.splice(0, at + 1)) clearTimeout(item.timer);
-      this.attach(entry, block.config, binding, chrome);
+      this.attach(entry, block.config, binding, chrome, pending.state);
       return true;
     }
     return false;
@@ -571,7 +582,8 @@ export class WidgetRenderer {
     entry: MountedWidget,
     config: WidgetConfig,
     binding: BlockBinding,
-    chrome: { setStatus: (status: "ok") => void; setAssets: (paths: string[]) => void } | null
+    chrome: { setStatus: (status: "ok") => void; setAssets: (paths: string[]) => void } | null,
+    state: InteractionState | null = null
   ): void {
     // Hold the old container open until it is removed, so the note never shrinks.
     const previous = entry.host.parentElement;
@@ -594,21 +606,23 @@ export class WidgetRenderer {
     entry.owner = owner;
     binding.ctx.addChild(owner);
 
-    this.placeWhenConnected(entry, binding.el);
+    this.placeWhenConnected(entry, binding.el, state);
     chrome?.setAssets(entry.assets);
     chrome?.setStatus("ok");
   }
 
   /**
-   * Move the live widget into its new container, but only once that container
-   * is in the document. Until then the widget stays visible where it is, so
-   * there is no frame in which the block is empty.
+   * Move the live widget into its new container once that container is in the
+   * document. While the new container is detached the widget stays where it is;
+   * if Obsidian already removed the old block, it is reattached as soon as the
+   * new block connects.
    */
-  private placeWhenConnected(entry: MountedWidget, el: HTMLElement): void {
+  private placeWhenConnected(entry: MountedWidget, el: HTMLElement, state: InteractionState | null): void {
     const place = (): boolean => {
       if (entry.done || entry.binding.el !== el) return true;
       if (!el.isConnected) return false;
-      el.append(entry.host);
+      this.moveHost(entry.host, el);
+      this.restoreInteraction(entry, state);
       return true;
     };
     if (place()) return;
@@ -619,14 +633,143 @@ export class WidgetRenderer {
     });
     const giveUp = setTimeout(() => {
       observer.disconnect();
-      if (!entry.done && entry.binding.el === el) el.append(entry.host);
+      if (!entry.done && entry.binding.el === el) {
+        this.moveHost(entry.host, el);
+        this.restoreInteraction(entry, state);
+      }
     }, 1000);
     observer.observe(el.ownerDocument.body, { childList: true, subtree: true });
   }
 
+  /** Prefer the state-preserving move; append when either node is detached. */
+  private moveHost(host: HTMLElement, el: HTMLElement): void {
+    if (host.isConnected && el.isConnected) {
+      const target = el as HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void };
+      if (typeof target.moveBefore === "function") {
+        try {
+          target.moveBefore(host, null);
+          if (host.parentElement === el) return;
+        } catch {
+          // Fall back to the normal append.
+        }
+      }
+    }
+    el.append(host);
+  }
+
+  /** Capture the focus, selection and scroll a detach would lose. */
+  private captureInteraction(entry: MountedWidget): InteractionState | null {
+    const root = entry.host.shadowRoot;
+    if (!root) return null;
+
+    let active = root.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+
+    let selection: InteractionState["selection"] = null;
+    if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+      selection = {
+        start: active.selectionStart ?? 0,
+        end: active.selectionEnd ?? 0,
+        direction: active.selectionDirection ?? "none"
+      };
+    }
+
+    let range: Range | null = null;
+    if (active instanceof HTMLElement && active.isContentEditable) {
+      const scoped = root as ShadowRoot & { getSelection?: () => Selection | null };
+      const selected = scoped.getSelection?.() ?? document.getSelection();
+      if (selected && selected.rangeCount > 0) range = selected.getRangeAt(0).cloneRange();
+    }
+
+    const scroll: InteractionState["scroll"] = [];
+    for (const element of [entry.host, ...root.querySelectorAll("*")]) {
+      if (!(element instanceof HTMLElement)) continue;
+      if (!element.scrollTop && !element.scrollLeft) continue;
+      scroll.push({ el: element, top: element.scrollTop, left: element.scrollLeft });
+      if (scroll.length >= 20) break;
+    }
+
+    if (!active && !scroll.length) return null;
+    return {
+      active: active instanceof HTMLElement ? active : null,
+      selection,
+      range,
+      scroll,
+      capturedAt: Date.now()
+    };
+  }
+
+  /** Restore what the detach lost, without stealing a deliberate focus change. */
+  private restoreInteraction(entry: MountedWidget, state: InteractionState | null): void {
+    if (!state || entry.done) return;
+    if (Date.now() - state.capturedAt > WRITE_WAIT_MS) return;
+
+    const root = entry.host.shadowRoot;
+    if (!root) return;
+    const current = this.deepActive(root);
+    const focusLost = !current || current === entry.host || current === document.body;
+    const active = state.active;
+
+    if (active && active.isConnected && this.isInsideHost(entry, active) && focusLost) {
+      try {
+        active.focus({ preventScroll: true });
+      } catch {
+        // Best effort.
+      }
+    }
+
+    const focused = this.deepActive(root) === active;
+    if (focused && (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && state.selection) {
+      try {
+        active.setSelectionRange(state.selection.start, state.selection.end, state.selection.direction);
+      } catch {
+        // Best effort.
+      }
+    } else if (focused && state.range && active instanceof HTMLElement && active.isContentEditable) {
+      const scoped = root as ShadowRoot & { getSelection?: () => Selection | null };
+      const selected = scoped.getSelection?.() ?? document.getSelection();
+      if (selected) {
+        try {
+          selected.removeAllRanges();
+          selected.addRange(state.range);
+        } catch {
+          // Best effort.
+        }
+      }
+    }
+
+    for (const item of state.scroll) {
+      if (!item.el.isConnected || !this.isInsideHost(entry, item.el)) continue;
+      try {
+        item.el.scrollTop = item.top;
+        item.el.scrollLeft = item.left;
+      } catch {
+        // Best effort.
+      }
+    }
+  }
+
+  private deepActive(root: ShadowRoot): Element | null {
+    let active: Element | null = document.activeElement;
+    if (active === root.host) active = root.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    return active;
+  }
+
+  private isInsideHost(entry: MountedWidget, el: Element): boolean {
+    let node: Node | null = el;
+    while (node) {
+      if (node === entry.host) return true;
+      const root = node.getRootNode();
+      node = root instanceof ShadowRoot ? root.host : null;
+    }
+    return false;
+  }
+
   /** A config write made by the widget itself, as opposed to the config editor. */
   private writeOwnConfig(entry: MountedWidget, patch: ConfigPatch): Promise<boolean> {
-    return this.setBlockConfig(entry.binding.el, entry.binding.ctx, patch, entry);
+    const state = this.captureInteraction(entry);
+    return this.setBlockConfig(entry.binding.el, entry.binding.ctx, patch, entry, state);
   }
 
   private cleanEntry(entry: MountedWidget): void {
@@ -645,7 +788,8 @@ export class WidgetRenderer {
     el: HTMLElement,
     ctx: MarkdownPostProcessorContext,
     patch: ConfigPatch,
-    author?: MountedWidget
+    author?: MountedWidget,
+    state?: InteractionState | null
   ): Promise<boolean> {
     const info = ctx.getSectionInfo(el);
     if (!info) throw new Error("BLOCK_NOT_FOUND: could not locate the code block.");
@@ -668,6 +812,7 @@ export class WidgetRenderer {
           if (written) {
             const item: PendingWrite = {
               signature: blockSignature(parseBlock(written.source)),
+              state: state ?? null,
               timer: setTimeout(() => {
                 author.pending = author.pending.filter(other => other !== item);
               }, WRITE_WAIT_MS)

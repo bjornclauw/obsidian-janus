@@ -23,6 +23,7 @@ const CHECKS = {
   addCard: { adopted: true, scriptRuns: 0, content: 3 },
   menuOpenDuringSave: { adopted: true, scriptRuns: 0, menu: true },
   dialogOpenDuringSave: { adopted: true, scriptRuns: 0, dialog: true },
+  stateDuringSave: { adopted: true, scriptRuns: 0, focus: true, selection: true, scroll: true },
   externalEdit: { adopted: false, scriptRuns: 1, content: 2 }
 };
 
@@ -142,6 +143,7 @@ async function scenario(browser, variant, name, act) {
       requestAnimationFrame(tick);
     };
     window.startSampling = () => { window.frames = []; requestAnimationFrame(tick); };
+    window.resetFrames = () => { window.frames = []; };
   }, { files, NOTE, variant });
 
   await page.waitForFunction(() => window.plugin);
@@ -168,11 +170,15 @@ async function scenario(browser, variant, name, act) {
   await page.waitForTimeout(variant === "late" ? 4300 : 400);
   Object.assign(result, await page.evaluate(() => {
     const hosts = [...document.querySelectorAll(".janus-widget")];
+    const frames = window.frames;
     return {
       hosts: hosts.length,
       sameHost: hosts.some(host => host.__id === "ORIGINAL"),
       scriptRuns: window.runs - window.runs0,
-      content: (window.plugin.app.vault.getAbstractFileByPath("note.md").content.match(/card\d+:/g) || []).length
+      content: (window.plugin.app.vault.getAbstractFileByPath("note.md").content.match(/card\d+:/g) || []).length,
+      emptyFrames: frames.filter(frame => !frame.visibleHost && !frame.loading).length,
+      afterMin: frames.length ? Math.round(Math.min(...frames.map(frame => frame.after))) : null,
+      afterMax: frames.length ? Math.round(Math.max(...frames.map(frame => frame.after))) : null
     };
   }));
   result.page = page;
@@ -219,6 +225,48 @@ const actions = {
       return !!textarea && textarea.value === "typed but not saved yet" && textarea.offsetHeight > 0;
     });
   },
+  async stateDuringSave(page, result) {
+    await page.evaluate(() => {
+      const shadow = document.querySelector(".janus-widget").shadowRoot;
+      const body = shadow.querySelector("body");
+      const input = document.createElement("input");
+      input.id = "state-probe";
+      input.value = "hello world";
+      input.style.cssText = "display:block;width:240px;margin:8px 0";
+      body.append(input);
+      const scroll = document.createElement("div");
+      scroll.id = "scroll-probe";
+      scroll.style.cssText = "height:60px;overflow:auto;border:1px solid #555";
+      const inner = document.createElement("div");
+      inner.style.height = "400px";
+      scroll.append(inner);
+      body.append(scroll);
+      input.focus();
+      input.setSelectionRange(0, 5);
+      scroll.scrollTop = 120;
+      window.resetFrames();
+    });
+    await page.waitForTimeout(50);
+    await page.evaluate(() => {
+      const handle = window.deepAll(".cr-handle")[0];
+      handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    await page.waitForTimeout(1200);
+    const state = await page.evaluate(() => {
+      const shadow = document.querySelector(".janus-widget").shadowRoot;
+      const input = shadow.getElementById("state-probe");
+      const scroll = shadow.getElementById("scroll-probe");
+      return {
+        focused: !!input && shadow.activeElement === input,
+        selection: input ? [input.selectionStart, input.selectionEnd] : null,
+        scrollTop: scroll ? scroll.scrollTop : null
+      };
+    });
+    result.focusKept = state.focused;
+    result.selectionKept = !!state.selection && state.selection[0] === 0 && state.selection[1] === 5;
+    result.scrollKept = state.scrollTop === 120;
+    result.probeScroll = state.scrollTop;
+  },
   async externalEdit(page) {
     await page.evaluate(() => {
       const file = window.plugin.app.vault.getAbstractFileByPath("note.md");
@@ -246,15 +294,38 @@ try {
       if (expected.content !== undefined && result.content !== expected.content) problems.push(`content ${result.content}`);
       if (expected.menu && !result.menuStillOpen) problems.push("menu closed");
       if (expected.dialog && !result.dialogKept) problems.push("dialog lost");
+      if (expected.focus && !result.focusKept) problems.push("focus lost");
+      if (expected.selection && !result.selectionKept) problems.push("selection lost");
+      if (expected.scroll && !result.scrollKept) problems.push(`scroll ${result.probeScroll}`);
+      if (expected.stableFrames !== false && (variant === "atomic" || variant === "detached")) {
+        if (result.emptyFrames !== 0) problems.push(`empty frames ${result.emptyFrames}`);
+        if (result.afterMin === null || result.afterMax === null || Math.abs(result.afterMax - result.afterMin) > 2) {
+          problems.push(`below shift ${result.afterMin}-${result.afterMax}`);
+        }
+      }
       if (problems.length) failures.push(`${variant}/${name}: ${problems.join(", ")}`);
-      rows.push({ variant, name, adopted: result.sameHost, scriptRuns: result.scriptRuns, content: result.content, menu: result.menuStillOpen, dialog: result.dialogKept, problems: problems.join("; ") });
+      rows.push({
+        variant,
+        name,
+        adopted: result.sameHost,
+        scriptRuns: result.scriptRuns,
+        content: result.content,
+        menu: result.menuStillOpen,
+        dialog: result.dialogKept,
+        focus: result.focusKept,
+        selection: result.selectionKept,
+        scroll: result.probeScroll,
+        empty: result.emptyFrames,
+        after: result.afterMin === result.afterMax ? result.afterMin : `${result.afterMin}-${result.afterMax}`,
+        problems: problems.join("; ")
+      });
     }
   }
 } finally {
   await browser.close();
 }
 
-const columns = ["variant", "name", "adopted", "scriptRuns", "content", "menu", "dialog", "problems"];
+const columns = ["variant", "name", "adopted", "scriptRuns", "content", "menu", "dialog", "focus", "selection", "scroll", "empty", "after", "problems"];
 console.log(columns.join("\t"));
 for (const row of rows) console.log(columns.map(column => row[column] === undefined ? "-" : row[column]).join("\t"));
 
