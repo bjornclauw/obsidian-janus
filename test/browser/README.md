@@ -11,7 +11,8 @@ their events.
 
 The simulated host follows the render orders Obsidian can produce (atomic, detached, overlap,
 old-block-first, unload-first); see `sim.changed()` in `run.mjs`. The default lifecycle run uses
-atomic, detached, old-block-first and unload-first; the header check adds overlap.
+atomic, detached, old-block-first and unload-first; the header check runs all five, and the native
+layer checks also run overlap.
 
 ## Run
 
@@ -24,10 +25,11 @@ npm run test:browser
 Set `CHROME` to use an existing Chromium binary instead of Playwright's download. Narrow a run
 with `ONLY=stateDuringSave`, `ONLY=contenteditableDuringSave`, `ONLY=nativePopoverDuringSave`,
 `ONLY=nativeDialogDuringSave`, `ONLY=nativeScrollSettings`, `ONLY=portalScrollSettings`,
-`ONLY=twoPortals`, `ONLY=manyWidgets`, `ONLY=headerDuringSave` or `ONLY=hoverDuringSave`, and
-choose render orders with `VARIANTS=atomic,detached,old-first,unload-first`. The header check
-always runs in all five orders (including `overlap`); the click-away, hover and 100-widget checks
-run on their own single variant.
+`ONLY=twoPortals`, `ONLY=manyWidgets`, `ONLY=focusWatchScaling`, `ONLY=headerDuringSave` or
+`ONLY=hoverDuringSave`, and choose render orders with
+`VARIANTS=atomic,detached,old-first,unload-first`. The header check always runs in all five orders
+(including `overlap`); hover runs the four orders where the card stays under the pointer; the
+click-away, focus-watch and 100-widget checks use their own single variant.
 
 This suite is not part of `npm test`; CI runs it in a separate job.
 
@@ -45,16 +47,21 @@ turns on the `janus-trace` console entries.
 
 `nativePopoverDuringSave` opens a native popover with a focused field, triggers the widget's own
 write, and checks the popover, focus and selection are still there. `nativeDialogDuringSave` does
-the same for a modal `<dialog>`. `nativeScrollSettings` and `portalScrollSettings` cover the two
-scroll switches for native panels and portalled menus/dialogs. `twoPortals` mounts a second
-widget, checks idle widgets have no portal layer, opens a menu in one and a dialog in the other,
-and checks scroll/inside-click/Escape routing. `manyWidgets` mounts 100 widgets and checks that
-idle widgets have no portal layer and only the shared hover listener pair.
+the same for a modal `<dialog>`. Both run in overlap as well. `nativeScrollSettings` covers the two
+scroll switches, including a scroll inside a native panel that must not close it and a native
+`<dialog>` that must close when dialogs-on-scroll is enabled. `portalScrollSettings` covers
+portalled menus/dialogs. `twoPortals` mounts a second widget, checks idle widgets have no portal
+layer, checks hover classes stay inside their own widget, opens a menu in one and a dialog in the
+other, and checks scroll/inside-click/Escape routing. `manyWidgets` mounts 100 widgets and checks
+that idle widgets have no portal layer and only the shared hover listener pair.
+`focusWatchScaling` creates 100 pending focus watches and checks they share one document
+pointerdown/keydown pair and detach cleanly.
 
 ## Hover controls
 
 `hoverDuringSave` hovers a card, triggers the widget's own full re-render, and checks the new card
-has `.janus-hover` and its tools stay at opacity 1 instead of fading in again.
+has `.janus-hover` and its tools stay at opacity 1 instead of fading in again. It runs in atomic,
+detached, old-first and unload-first; it also checks the class clears when the pointer leaves.
 
 ## Header reuse
 
@@ -62,14 +69,22 @@ has `.janus-hover` and its tools stay at opacity 1 instead of fading in again.
 and checks the same node is still connected and in the `ok` state after adoption. It also samples
 every animation frame and fails if the header is disconnected for any frame. The header is held
 from the start of the write with a hidden placeholder keeping its height and margins, so the
-layout cannot nudge. The suite loads the plugin `styles.css` so the real header spacing is
-covered. It runs in all five fast render orders.
+layout cannot nudge. It also checks the hold uses `.cm-scroller` in `absolute` mode, the hover
+opacity stays 1, the final fractional position matches the start, and **Copy source** after
+adoption copies the newly saved config rather than the old source. The suite loads the plugin
+`styles.css` and mirrors the Live Preview `.cm-scroller` ancestry. It runs in all five fast render
+orders.
+
+## Settings
+
+The unit suite checks the two floating-panel defaults and that older saved settings merge them in,
+plus a save/reload round-trip for both switches.
 
 ## Files
 
 - `run.mjs` - mounts a note and a widget, performs one action, and asserts the result.
 - `build.mjs` - bundles `src/main.ts` against `obsidian-stub.js` into `.build/`.
 - `demo.mjs`, `demo.html`, `demo.js` - the live, interactive version of the same harness.
-- `page.html` - the note host and the Obsidian theme variables the widget needs; `run.mjs` also loads the plugin `styles.css`.
+- `page.html` - the note host, the Live Preview `.cm-scroller` ancestry and the Obsidian theme variables the widget needs; `run.mjs` also loads the plugin `styles.css`.
 - `widgets/vertical-cards/` - frozen copy of the widget used as the realistic case (menu,
   dialog, resize handle). It is a fixture, not a distributable widget.

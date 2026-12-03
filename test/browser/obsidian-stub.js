@@ -18,7 +18,27 @@ class MarkdownRenderChild {
 class MarkdownView {}
 class Notice { constructor(m) { window.__notices = (window.__notices || []).concat(m); } }
 class Modal { constructor(app) { this.app = app; } open() {} close() {} }
-class Menu {}
+class Menu {
+  constructor() { this.items = []; this.hideCallback = null; }
+  addItem(build) {
+    const item = {
+      title: "",
+      icon: "",
+      handler: null,
+      setTitle(value) { this.title = value; return this; },
+      setIcon(value) { this.icon = value; return this; },
+      onClick(handler) { this.handler = handler; return this; }
+    };
+    build(item);
+    this.items.push(item);
+  }
+  onHide(callback) { this.hideCallback = callback; }
+  showAtPosition() { globalThis.__lastMenu = this; }
+  hide() {
+    globalThis.__lastMenu = null;
+    if (this.hideCallback) this.hideCallback();
+  }
+}
 class Setting {}
 class ButtonComponent {}
 class PluginSettingTab {}

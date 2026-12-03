@@ -59,8 +59,9 @@ from v4.
 - `nativePopoverDuringSave`, `nativeDialogDuringSave`, `nativeScrollSettings`,
   `portalScrollSettings`, `twoPortals`, `manyWidgets` and `headerDuringSave` in
   `test/browser/run.mjs`.
-- The header check runs in all five orders, including `overlap`; the rest of the lifecycle suite
-  keeps the four default orders.
+- The header check runs in all five orders, including `overlap`, against a realistic
+  `.cm-scroller` ancestry. It also checks hold mode/container, hover opacity and final position.
+- The rest of the lifecycle suite keeps the four default orders; native layer checks add overlap.
 - The existing lifecycle checks still run in the same suite.
 
 ## Implementation notes
@@ -87,7 +88,8 @@ from v4.
 - 2026-12-03 Added the many-widget scaling fix: the portal manager was already lazy, and
   `FocusWatchHub` now shares one pointerdown/keydown pair per document across pending focus
   watches. A 100-widget browser check confirms no idle portal layer and only the shared hover
-  pointerdown/scroll listener pair.
+  pointerdown/scroll listener pair; `focusWatchScaling` confirms 100 pending watches share one
+  pointerdown/keydown pair and detach cleanly.
 - 2026-12-03 Added header reuse for adoption on `improvement/janus-v6`, branched from v5.
   `headerDuringSave` failed in all five render orders before the change (`same: false`). Reuse
   alone still left 4 missing frames in old-first and 1 in
@@ -95,5 +97,5 @@ from v4.
   moment the write starts, before Obsidian removes the old block. A hidden placeholder keeps its
   height and 4px bottom margin; the new render's header is discarded, the old header actions are rewired, and the
   captured hover opacity stays until the pointer moves again or a 2 s fallback, because the
-  rebuilt block can briefly lose `:hover`. `npm test` 76/76;
-  `npm run test:browser` 55/55.
+  rebuilt block can briefly lose `:hover`. `npm test` 79/79;
+  `npm run test:browser` 62/62 after the follow-up coverage.

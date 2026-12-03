@@ -330,6 +330,33 @@ test("config values round-trip newlines and literal quotes through @json", () =>
 test("inline blocks are enabled by default", () => {
   assert.equal(H.DEFAULT_SETTINGS.enableInline, true);
   assert.equal(H.DEFAULT_SETTINGS.allowLocalAssets, true);
+  assert.equal(H.DEFAULT_SETTINGS.closeMenusOnScroll, true);
+  assert.equal(H.DEFAULT_SETTINGS.closeDialogsOnScroll, false);
+});
+
+test("older settings keep the floating-panel defaults", async () => {
+  const plugin = new pluginModule.default({}, {});
+  plugin.loadData = async () => ({ vaultRoot: "Janus" });
+  plugin.applyVaultFolderVisibility = () => {};
+  await plugin.loadSettings();
+  assert.equal(plugin.settings.closeMenusOnScroll, true);
+  assert.equal(plugin.settings.closeDialogsOnScroll, false);
+});
+
+test("floating-panel settings survive save and reload", async () => {
+  const plugin = new pluginModule.default({}, {});
+  let stored = { vaultRoot: "Janus" };
+  plugin.loadData = async () => stored;
+  plugin.saveData = async data => { stored = { ...data }; };
+  plugin.applyVaultFolderVisibility = () => {};
+  await plugin.loadSettings();
+  plugin.settings.closeMenusOnScroll = false;
+  plugin.settings.closeDialogsOnScroll = true;
+  await plugin.saveSettings();
+  assert.equal(stored.closeMenusOnScroll, false);
+  assert.equal(stored.closeDialogsOnScroll, true);
+  assert.equal(plugin.settings.closeMenusOnScroll, false);
+  assert.equal(plugin.settings.closeDialogsOnScroll, true);
 });
 
 test("safePath normalizes safe paths", () => {

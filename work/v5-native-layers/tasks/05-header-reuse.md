@@ -16,6 +16,8 @@ flash while Obsidian rebuilds the block.
 - [x] Add a `headerDuringSave` browser check that marks the current `.janus-block-chrome` node, triggers a widget write, and asserts the same node is still connected and in the `ok` state.
 - [x] Run the check in atomic, detached, overlap, old-first and unload-first orders.
 - [x] Check header continuity per animation frame, not only the final node.
+- [x] Use a realistic Live Preview `.cm-scroller` fixture and check `absolute` mode, the `.cm-scroller` container, hover opacity and fractional final position.
+- [x] Click **Copy source** after adoption and check it copies the newly saved config, proving the action handlers were rewired.
 - [x] Reuse the existing header DOM on adoption instead of creating a new one.
 - [x] Discard the freshly built header from the render before adoption so it is not left behind.
 - [x] Rewire the reused header's actions to the new block context.

@@ -44,6 +44,7 @@ import { saveInlineWidget, slugifyWidgetId, uniqueWidgetId } from "./save-widget
 import { JANUS_API_VERSION } from "./widget-api";
 import { diffConfig, hasInlineConfig } from "./config-editor";
 import { rewriteHoverSelectors } from "./hover";
+import { watchForFocusLeave } from "./preserve";
 import { JanusSettingTab } from "./settings";
 import type { SettingsHost } from "./settings";
 import type { JanusSettings } from "./types";
@@ -169,6 +170,7 @@ export const _internals = {
   blockKind,
   chromeEnabled,
   rewriteHoverSelectors,
+  watchForFocusLeave,
   collectAssetPaths,
   diffConfig,
   hasInlineConfig,

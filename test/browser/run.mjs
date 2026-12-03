@@ -16,6 +16,7 @@ const NOTE = "# Note\n\n```janus\nvertical-cards\ncard1: {\"title\":\"One\",\"te
 
 const VARIANTS = (process.env.VARIANTS || "atomic,detached,old-first,unload-first").split(",").filter(Boolean);
 const HEADER_VARIANTS = ["atomic", "detached", "overlap", "old-first", "unload-first"];
+const HOVER_VARIANTS = ["atomic", "detached", "old-first", "unload-first"];
 const ONLY = process.env.ONLY;
 const MANY_WIDGETS = 100;
 
@@ -24,6 +25,7 @@ const CHECKS = {
   resize: { adopted: true, scriptRuns: 0 },
   headerDuringSave: { adopted: true, scriptRuns: 0, header: true },
   hoverDuringSave: { adopted: true, scriptRuns: 0, hover: true, stableFrames: false },
+  focusWatchScaling: { adopted: true, scriptRuns: 0, focusWatch: true, stableFrames: false },
   addCard: { adopted: true, scriptRuns: 0, content: 3 },
   menuOpenDuringSave: { adopted: true, scriptRuns: 0, menu: true },
   dialogOpenDuringSave: { adopted: true, scriptRuns: 0, dialog: true },
@@ -225,9 +227,34 @@ const actions = {
     await page.mouse.up();
   },
   async headerDuringSave(page, result) {
+    await page.locator(".block-language-janus").first().hover();
+    await page.waitForTimeout(200);
     await page.evaluate(() => {
       window.__header = document.querySelector(".janus-block-chrome");
       window.__header.__id = "ORIGINAL";
+      window.__headerAction = window.__header.querySelector(".janus-block-actions button");
+      window.__headerRect = window.__header.getBoundingClientRect();
+      window.__headerHolds = [];
+      window.__headerObserver = new MutationObserver(records => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (!(node instanceof HTMLElement) || !node.classList.contains("janus-header-hold")) continue;
+            const header = node.querySelector(".janus-block-chrome");
+            const style = getComputedStyle(node);
+            const rect = header ? header.getBoundingClientRect() : null;
+            window.__headerHolds.push({
+              parent: String(node.parentElement?.className || ""),
+              mode: style.position,
+              left: style.left,
+              top: style.top,
+              headerOpacity: header ? getComputedStyle(header).opacity : null,
+              headerLeft: rect ? +rect.left.toFixed(2) : null,
+              headerTop: rect ? +rect.top.toFixed(2) : null
+            });
+          }
+        }
+      });
+      window.__headerObserver.observe(document.body, { childList: true, subtree: true });
       window.resetFrames();
     });
     await page.waitForTimeout(50);
@@ -237,14 +264,45 @@ const actions = {
     });
     await page.waitForTimeout(1200);
     result.headerKept = await page.evaluate(() => {
+      window.__headerObserver.disconnect();
       const headers = [...document.querySelectorAll(".janus-block-chrome")];
+      const header = headers[0] ?? null;
+      const final = header ? header.getBoundingClientRect() : null;
+      const initial = window.__headerRect;
       return {
-        same: headers.length === 1 && headers[0] === window.__header && headers[0].isConnected,
+        same: headers.length === 1 && header === window.__header && header.isConnected,
         headers: headers.length,
-        state: headers[0]?.dataset.state ?? null,
-        gaps: window.frames.filter(frame => frame.headerConnected === 0).length
+        state: header?.dataset.state ?? null,
+        gaps: window.frames.filter(frame => frame.headerConnected === 0).length,
+        opacity: header ? getComputedStyle(header).opacity : null,
+        actionReplaced: !!header &&
+          header.querySelector(".janus-block-actions button") !== window.__headerAction,
+        samePosition: !!final && !!initial &&
+          Math.abs(final.left - initial.left) <= 1 &&
+          Math.abs(final.top - initial.top) <= 1,
+        holds: window.__headerHolds
       };
     });
+    await page.evaluate(() => {
+      window.__copied = "";
+      try {
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: { writeText: async text => { window.__copied = text; } }
+        });
+      } catch {
+        navigator.clipboard.writeText = async text => { window.__copied = text; };
+      }
+    });
+    await page.locator('.janus-block-chrome button[aria-label="More actions"]').first().click();
+    await page.evaluate(() => {
+      const item = window.__lastMenu?.items.find(entry => entry.title === "Copy source");
+      item?.handler?.();
+    });
+    await page.waitForTimeout(80);
+    result.headerActionOk = await page.evaluate(() =>
+      typeof window.__copied === "string" && window.__copied.includes('"width":51')
+    );
   },
   async hoverDuringSave(page, result) {
     await page.locator(".janus-widget").first().locator(".cr-card").first().hover();
@@ -275,8 +333,56 @@ const actions = {
         cards: root.querySelectorAll(".cr-card").length
       };
     });
-    result.hoverKept = before.opacity === "1" && after.opacity === "1" && after.janus === true;
-    result.hover = { before, after };
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(120);
+    const left = await page.evaluate(() => {
+      const root = document.querySelector(".janus-widget").shadowRoot;
+      return { classes: root.querySelectorAll(".janus-hover").length };
+    });
+    result.hoverKept = before.opacity === "1" && after.opacity === "1" && after.janus === true && left.classes === 0;
+    result.hover = { before, after, left };
+  },
+  async focusWatchScaling(page, result) {
+    result.focusWatch = await page.evaluate(() => {
+      const watch = window.JanusBundle?._internals?.watchForFocusLeave;
+      if (typeof watch !== "function") return { error: "watchForFocusLeave unavailable" };
+      const active = () => {
+        const out = {};
+        for (const type of Object.keys(window.__docEvents.add)) {
+          out[type] = (window.__docEvents.add[type] || 0) - (window.__docEvents.remove[type] || 0);
+        }
+        return out;
+      };
+      const before = active();
+      const cleanups = [];
+      for (let index = 0; index < 100; index++) {
+        const host = document.createElement("div");
+        document.body.append(host);
+        const shadow = host.attachShadow({ mode: "open" });
+        const button = document.createElement("button");
+        shadow.append(button);
+        cleanups.push(watch(host, {
+          active: button,
+          selection: null,
+          range: null,
+          scroll: [],
+          layers: [],
+          capturedAt: 0,
+          left: false
+        }));
+      }
+      const during = active();
+      for (const cleanup of cleanups) cleanup();
+      const after = active();
+      return { before, during, after };
+    });
+    const value = (state, type) => state?.[type] || 0;
+    const watch = result.focusWatch;
+    result.focusWatchOk = !watch.error &&
+      value(watch.during, "pointerdown") - value(watch.before, "pointerdown") === 1 &&
+      value(watch.during, "keydown") - value(watch.before, "keydown") === 1 &&
+      value(watch.after, "pointerdown") === value(watch.before, "pointerdown") &&
+      value(watch.after, "keydown") === value(watch.before, "keydown");
   },
   async addCard(page) {
     await page.locator(".cr-card").first().click({ button: "right", position: { x: 30, y: 30 } });
@@ -458,11 +564,37 @@ const actions = {
     await page.evaluate(() => {
       window.plugin.settings.closeDialogsOnScroll = true;
       if (!window.__nativeDialog.matches(":popover-open")) window.__nativeDialog.showPopover();
-      window.scrollTo(0, 200);
+      window.__nativeDialog.style.overflow = "auto";
+      window.__nativeDialog.style.height = "60px";
+      window.__nativeDialog.innerHTML = '<div style="height:200px">panel</div>';
+      window.__nativeDialog.scrollTop = 30;
+      window.__nativeDialog.dispatchEvent(new Event("scroll", { bubbles: true }));
     });
+    await page.waitForTimeout(80);
+    const inner = await page.evaluate(() => ({
+      open: window.__nativeDialog.matches(":popover-open"),
+      scrollTop: window.__nativeDialog.scrollTop
+    }));
+
+    await page.evaluate(() => { window.scrollTo(0, 200); });
     await page.waitForTimeout(80);
     const second = await page.evaluate(() => ({
       dialog: window.__nativeDialog.matches(":popover-open")
+    }));
+
+    await page.evaluate(() => {
+      if (window.__nativeDialog.matches(":popover-open")) window.__nativeDialog.hidePopover();
+      const modal = document.createElement("dialog");
+      modal.id = "native-modal";
+      modal.textContent = "modal";
+      document.querySelector(".janus-widget").shadowRoot.querySelector("body").append(modal);
+      modal.showModal();
+      window.__nativeModal = modal;
+      window.scrollTo(0, 250);
+    });
+    await page.waitForTimeout(80);
+    const modal = await page.evaluate(() => ({
+      open: window.__nativeModal.hasAttribute("open")
     }));
 
     await page.evaluate(() => {
@@ -475,8 +607,9 @@ const actions = {
       menu: window.__nativeMenu.matches(":popover-open")
     }));
 
-    result.nativeSettingsOk = !first.menu && first.dialog && !second.dialog && third.menu;
-    result.nativeSettings = { first, second, third };
+    result.nativeSettingsOk = !first.menu && first.dialog && inner.open &&
+      inner.scrollTop === 30 && !second.dialog && !modal.open && third.menu;
+    result.nativeSettings = { first, inner, second, modal, third };
   },
   async portalScrollSettings(page, result) {
     await page.locator(".janus-widget").first().locator(".cr-card").first()
@@ -654,6 +787,17 @@ const actions = {
     result.portalLayersIdle = await page.evaluate(() => document.querySelectorAll(".janus-portal-layer").length);
     if (result.portalLayersIdle !== 0) throw new Error(`idle portal layers ${result.portalLayersIdle}`);
 
+    await page.locator(".janus-widget").first().locator(".cr-card").first().hover();
+    await page.waitForTimeout(80);
+    result.hoverIsolation = await page.evaluate(() =>
+      [...document.querySelectorAll(".janus-widget")].map(host =>
+        host.shadowRoot.querySelectorAll(".janus-hover").length
+      )
+    );
+    if (result.hoverIsolation[0] === 0 || result.hoverIsolation[1] !== 0) {
+      throw new Error(`hover isolation ${JSON.stringify(result.hoverIsolation)}`);
+    }
+
     await page.locator(".janus-widget").first().locator(".cr-card").first()
       .click({ button: "right", position: { x: 30, y: 30 } });
     await page.waitForSelector(".cr-menu:not([hidden])");
@@ -718,10 +862,23 @@ async function runCase(variant, name) {
   if (expected.content !== undefined && result.content !== expected.content) problems.push(`content ${result.content}`);
   if (expected.menu && !result.menuStillOpen) problems.push("menu closed");
   if (expected.dialog && !result.dialogKept) problems.push("dialog lost");
-  if (expected.header && (!result.headerKept?.same || result.headerKept.state !== "ok" || result.headerKept.gaps !== 0)) {
-    problems.push(`header ${JSON.stringify(result.headerKept)}`);
+  if (expected.header) {
+    const kept = result.headerKept;
+    const holds = kept?.holds ?? [];
+    const holdsOk = holds.length > 0 && holds.every(hold =>
+      hold.mode === "absolute" &&
+      String(hold.parent).includes("cm-scroller") &&
+      hold.headerOpacity === "1"
+    );
+    if (!kept?.same || kept.state !== "ok" || kept.gaps !== 0 || kept.opacity !== "1" ||
+        !kept.samePosition || !kept.actionReplaced || !holdsOk || !result.headerActionOk) {
+      problems.push(`header ${JSON.stringify(kept)}`);
+    }
   }
   if (expected.hover && !result.hoverKept) problems.push(`hover ${JSON.stringify(result.hover)}`);
+  if (expected.focusWatch && !result.focusWatchOk) {
+    problems.push(`focus watches ${JSON.stringify(result.focusWatch)}`);
+  }
   if (expected.focus && !result.focusKept) problems.push("focus lost");
   if (expected.focusLost && result.focusKept) problems.push("focus restored after click-away");
   if (expected.native) {
@@ -783,12 +940,12 @@ async function runCase(variant, name) {
 const singleCases = {
   clickAwayDuringSave: "old-first-slow",
   manyWidgets: "atomic",
-  hoverDuringSave: "atomic"
+  focusWatchScaling: "atomic"
 };
 
 try {
   const names = Object.keys(actions).filter(item =>
-    (!ONLY || item === ONLY) && !singleCases[item] && item !== "headerDuringSave"
+    (!ONLY || item === ONLY) && !singleCases[item] && item !== "headerDuringSave" && item !== "hoverDuringSave"
   );
   for (const variant of VARIANTS) {
     for (const name of names) await runCase(variant, name);
@@ -799,6 +956,13 @@ try {
   }
   if (!ONLY || ONLY === "headerDuringSave") {
     for (const variant of HEADER_VARIANTS) await runCase(variant, "headerDuringSave");
+  }
+  if (!ONLY || ONLY === "hoverDuringSave") {
+    for (const variant of HOVER_VARIANTS) await runCase(variant, "hoverDuringSave");
+  }
+  for (const name of ["nativePopoverDuringSave", "nativeDialogDuringSave"]) {
+    if (ONLY && ONLY !== name) continue;
+    await runCase("overlap", name);
   }
 } finally {
   await browser.close();

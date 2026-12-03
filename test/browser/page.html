@@ -3,5 +3,29 @@
 :root{--background-primary:#1e1e1e;--background-secondary:#262626;--background-modifier-border:#444;--background-modifier-hover:#8883;--text-normal:#ddd;--text-muted:#999;--text-accent:#a78bfa;--text-on-accent:#fff;--text-error:#f66;--interactive-accent:#7c3aed;--interactive-normal:#333;--font-text:sans-serif;--font-interface:sans-serif;--radius-m:8px;--radius-s:4px}
 body{background:#1e1e1e;color:#ddd;margin:0;padding:20px;width:860px;font-family:sans-serif}
 .janus-loading{min-height:4rem}.janus-loading-skeleton{height:3rem;background:#333}
+#app,#note,.cm-editor,.cm-scroller,.cm-sizer,.cm-contentContainer,.cm-content,.cm-embed-block{box-sizing:border-box}
+#app,.workspace-leaf-content,.markdown-source-view,.cm-editor,.cm-scroller,.cm-sizer,.cm-contentContainer,.cm-content,.cm-embed-block{width:100%}
+.workspace-leaf-content,.cm-editor,.cm-scroller,.cm-sizer,.cm-contentContainer{display:flex}
+.cm-scroller{position:relative;overflow:visible}
+.cm-content{display:block}
+.cm-embed-block{position:relative}
 </style>
-<div id="note" class="markdown-source-view"><p>Above</p><div id="slot"></div><p id="after">Below the block</p></div>
+<div id="app" class="app-container">
+  <div class="workspace-leaf-content">
+    <div id="note" class="markdown-source-view cm-s-obsidian">
+      <div class="cm-editor">
+        <div class="cm-scroller">
+          <div class="cm-sizer">
+            <div class="cm-contentContainer">
+              <div class="cm-content cm-lineWrapping">
+                <p>Above</p>
+                <div id="slot" class="cm-embed-block"></div>
+                <p id="after">Below the block</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

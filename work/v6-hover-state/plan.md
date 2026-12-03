@@ -48,7 +48,10 @@ Vertical cards Style / +Image / +Card buttons.
 
 - Unit test for the CSS rewrite, including `:not(:hover)` and `@media (hover: hover)`.
 - `hoverDuringSave` browser check: hover a card, trigger a full render, and assert the new card
-  has `.janus-hover` and the tools stay at opacity 1.
+  has `.janus-hover` and the tools stay at opacity 1 in atomic, detached, old-first and
+  unload-first; pointer-leave clears it.
+- `twoPortals` checks hover classes stay inside their own widget.
+- `nativeScrollSettings` covers a scroll inside a native panel and a native `<dialog>` closing.
 - The browser suite loads the plugin `styles.css`; the widget fixture has the real hover tools.
 
 ## Implementation notes
@@ -70,4 +73,6 @@ Vertical cards Style / +Image / +Card buttons.
 - 2026-12-03 Implemented on `improvement/janus-v6`. `src/hover.ts` rewrites the selectors and
   shares one pointer listener set per document; `WidgetPortal` reapplies the class after child
   list changes and host moves. The v3 widget CSS is back to plain `:hover`; Janus rewrites it at
-  mount. `npm test` 77/77; `npm run test:browser` 56/56.
+  mount. `npm test` 79/79; `npm run test:browser` 62/62. The header, native layer, hover and
+  focus-watch checks now use the realistic `.cm-scroller` fixture; header actions and settings
+  persistence are covered too.
