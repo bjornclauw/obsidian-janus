@@ -38,3 +38,17 @@ The 2026-11-30 decision removed host adoption because it relied on timers, coold
 - Focus, caret/selection and inner scroll are restored in every render order the browser harness simulates. A deliberate focus change during the gap wins; keystrokes entered during the gap are lost.
 - Old-first and unload-first render orders can still show the note collapse for the gap between removing the old block and rendering the new one. That is Obsidian's render order, not the restore path.
 - Block source edits, external edits, frontmatter writes and the config editor remount, as before; only a widget's own `setConfig` captures state.
+
+## Deliberate leave
+
+While a write is pending, a pointerdown outside the widget, Tab out of it, or focusout to another part of the note marks the snapshot as left. Focus and selection are not restored; the widget's own scroll offsets are still restored. A detach caused by the move itself does not count as a leave. This prevents a save from pulling focus back after the user has clicked away.
+
+## Diagnostics
+
+Set `localStorage.setItem("janus-trace", "1")` in the developer console to log the render order Obsidian actually uses. The console reports `old container unloaded` with whether the host was still in the document, `render arrived` with the time since the write and whether the old block was still present, and `moved` with `moveBefore`/`append` and the gap duration. A gap duration above zero means the block was gone long enough to show; a detached host at render with a zero gap was a same-task replacement. The trace is off by default and contains no widget data.
+
+## Layout gap: open, not solved
+
+When Obsidian removes the old block before rendering the new one, the block has no height until the new render attaches. In the browser simulation the content below the block jumps by roughly 100 px for 1 to 4 frames in old-first and unload-first. Holding the old container's height only helps while that container still exists; focus restoration does not affect the jump, and `moveBefore` cannot help once the host is detached.
+
+Which order real Obsidian produces is not yet measured. Run with the trace on, use a widget that writes its config, and check `render arrived`. If a gap shows up, the next step is a placeholder that survives the re-render, or an explicit decision to accept the jump. The focus restore path is not a fix for this.

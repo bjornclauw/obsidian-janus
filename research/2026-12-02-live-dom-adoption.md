@@ -32,6 +32,12 @@ both nodes are connected and falls back to `append()` plus restore. A new
 scroll container in all four render orders. See
 `docs/decisions/2026-12-02-keep-widget-mounted-after-its-own-write.md`.
 
+**Update 2026-12-03:** v2 moves the helpers to `src/preserve.ts`, adds a deliberate-leave
+guard (pointerdown outside, Tab out, focusout to the rest of the note), refreshes the
+snapshot at move time when the host is still connected, and adds the `janus-trace`
+diagnostic. The browser suite now covers contenteditable selection and a click-away during a
+slow old-first gap. The layout gap remains open; the trace is the next measurement step.
+
 The old-first/unload-first layout gap remains; the restore path does not keep the note's
 height while Obsidian has removed the old block. The parking-layer option is still the
 follow-up if continuous focus is required.
@@ -154,7 +160,8 @@ host; the other remounts. That matches the recorded decision but is worth a manu
 - `src/janus-block.ts` (`blockSignature`, `blockStateSeed`).
 - `src/portal.ts` (portalled menus and dialogs).
 - `test/browser/run.mjs` (render orders, scenarios, `stateDuringSave`, frame sampling).
-- `src/renderer.ts` (`captureInteraction`, `restoreInteraction`, `moveHost`).
+- `src/preserve.ts` (`captureInteraction`, `restoreInteraction`, `moveHost`, `watchForFocusLeave`).
+- `src/renderer.ts` (`writeOwnConfig`, `adoptLive`, `moveEntry`, `janus-trace`).
 - `docs/decisions/2026-12-02-keep-widget-mounted-after-its-own-write.md`.
 - `docs/decisions/2026-11-30-widget-survives-own-writes.md` (superseded background).
 - `research/2026-12-01-card-inline-editing.md:60` (relies on focus surviving).

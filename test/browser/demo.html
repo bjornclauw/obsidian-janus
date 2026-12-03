@@ -55,7 +55,7 @@
 <div class="wrap">
   <header>
     <h1>Janus live adoption demo</h1>
-    <p>This runs the real renderer against a stub Obsidian host. The dashed panel inside the widget is a test probe. Focus the input, select some text, scroll the list, then press <strong>Save config</strong> (or <strong>Ctrl+Enter</strong> in the probe). The widget stays mounted (same host, script runs 0) and Janus restores focus, caret and inner scroll. Use <strong>External edit</strong> to see a real remount.</p>
+    <p>This runs the real renderer against a stub Obsidian host. The dashed panel inside the widget is a test probe. Focus the input, select some text, scroll the list, then press <strong>Save config</strong> (or <strong>Ctrl+Enter</strong> in the probe). The widget stays mounted (same host, script runs 0) and Janus restores focus, caret and inner scroll. During the <strong>slow old-first gap</strong>, click outside the widget: focus should stay outside. Use <strong>External edit</strong> to see a real remount.</p>
   </header>
   <div class="controls">
     <label>Render order
@@ -70,6 +70,7 @@
     <button id="save">Save config (widget's own write)</button>
     <button id="external">External edit (remount)</button>
     <button id="reset">Reset page</button>
+    <label class="trace-toggle"><input type="checkbox" id="trace"> Log render order</label>
   </div>
   <div class="grid">
     <div>
@@ -79,7 +80,7 @@
         <p id="after">Below the block</p>
       </div>
       <div id="gap-warning" hidden>Block missing: no widget host and no loading shell in this frame.</div>
-      <p class="hint">The status panel samples focus, selection, scroll and host identity every 100 ms. The log records empty frames and the content-below offset.</p>
+      <p class="hint">The status panel samples focus, selection, scroll and host identity every 100 ms. The log records empty frames and the content-below offset. With <strong>Log render order</strong> on, the console shows `[janus-trace]` entries for old-block presence and gap duration.</p>
     </div>
     <div class="side">
       <div class="card">

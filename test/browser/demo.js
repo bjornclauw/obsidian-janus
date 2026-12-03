@@ -37,6 +37,22 @@ Below the block
     while (logEl.children.length > 80) logEl.lastElementChild.remove();
   }
 
+  const traceToggle = document.getElementById("trace");
+  try {
+    traceToggle.checked = window.localStorage.getItem("janus-trace") === "1";
+  } catch {
+    // Storage is unavailable; leave the trace off.
+  }
+  traceToggle.addEventListener("change", () => {
+    const on = traceToggle.checked;
+    try {
+      window.localStorage.setItem("janus-trace", on ? "1" : "0");
+    } catch {
+      // Storage is unavailable; the renderer stays off.
+    }
+    log(on ? "render-order trace on; open the console for [janus-trace]" : "render-order trace off");
+  });
+
   window.addEventListener("error", event => log(`error: ${event.message}`));
   window.addEventListener("unhandledrejection", event => log(`error: ${event.reason?.message ?? event.reason}`));
 

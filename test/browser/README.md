@@ -3,8 +3,9 @@
 Runs the real renderer in headless Chromium against a stub Obsidian host. It covers the
 live-adoption path: a widget's own `janus.block.setConfig` write moves the live host into the
 re-rendered block, keeps open menus and dialogs, restores focus/caret/selection and inner
-scroll, and does not run `script.js` again. An external edit still remounts and runs the script
-once.
+scroll, and does not run `script.js` again. A deliberate click-away or Tab out cancels focus
+restore; contenteditable selection is covered too. An external edit still remounts and runs the
+script once.
 
 The simulated host follows the render orders Obsidian can produce (atomic, detached,
 old-block-first, unload-first); see `sim.changed()` in `run.mjs`.
@@ -18,7 +19,8 @@ npm run test:browser
 ```
 
 Set `CHROME` to use an existing Chromium binary instead of Playwright's download. Narrow a run
-with `ONLY=stateDuringSave` and choose render orders with `VARIANTS=atomic,detached`.
+with `ONLY=stateDuringSave` or `ONLY=contenteditableDuringSave`, and choose render orders with
+`VARIANTS=atomic,detached`. The click-away check runs on its own slow old-first variant.
 
 This suite is not part of `npm test`; CI runs it in a separate job.
 
@@ -29,6 +31,8 @@ against the same stub host, injects a focus/caret/scroll probe inside the widget
 trigger the widget's own config save. The probe should keep its focus, selection and scroll
 after the save; **External edit** shows a real remount. The render-order selector includes a
 slow 1-second gap to make the old-first collapse visible; production old-first is about 60 ms.
+During that gap, click outside the widget — focus should stay outside. **Log render order**
+turns on the `janus-trace` console entries.
 
 ## Files
 

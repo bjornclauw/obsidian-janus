@@ -24,6 +24,8 @@ const CHECKS = {
   menuOpenDuringSave: { adopted: true, scriptRuns: 0, menu: true },
   dialogOpenDuringSave: { adopted: true, scriptRuns: 0, dialog: true },
   stateDuringSave: { adopted: true, scriptRuns: 0, focus: true, selection: true, scroll: true },
+  contenteditableDuringSave: { adopted: true, scriptRuns: 0, focus: true, selection: true },
+  clickAwayDuringSave: { adopted: true, scriptRuns: 0, focusLost: true },
   externalEdit: { adopted: false, scriptRuns: 1, content: 2 }
 };
 
@@ -123,6 +125,7 @@ async function scenario(browser, variant, name, act) {
         if (current === "atomic") setTimeout(() => { old.replaceWith(next); sim.render(next); sim.unload(old); }, 0);
         if (current === "detached") setTimeout(() => { sim.render(next); setTimeout(() => { old.replaceWith(next); sim.unload(old); }, 30); }, 0);
         if (current === "old-first") setTimeout(() => { sim.unload(old); old.remove(); setTimeout(() => { document.getElementById("slot").append(next); sim.render(next); }, 60); }, 0);
+        if (current === "old-first-slow") setTimeout(() => { sim.unload(old); old.remove(); setTimeout(() => { document.getElementById("slot").append(next); sim.render(next); }, 400); }, 0);
         if (current === "late") setTimeout(() => { sim.unload(old); old.remove(); setTimeout(() => { document.getElementById("slot").append(next); sim.render(next); }, 3200); }, 0);
         if (current === "unload-first") setTimeout(() => { sim.unload(old); old.replaceWith(next); setTimeout(() => sim.render(next), 20); }, 0);
       }
@@ -267,6 +270,75 @@ const actions = {
     result.scrollKept = state.scrollTop === 120;
     result.probeScroll = state.scrollTop;
   },
+  async contenteditableDuringSave(page, result) {
+    await page.evaluate(() => {
+      const shadow = document.querySelector(".janus-widget").shadowRoot;
+      const body = shadow.querySelector("body");
+      const editor = document.createElement("div");
+      editor.id = "editor-probe";
+      editor.contentEditable = "true";
+      editor.textContent = "hello world";
+      editor.style.cssText = "display:block;width:240px;margin:8px 0;padding:4px;border:1px solid #555";
+      body.append(editor);
+      editor.focus();
+      const range = document.createRange();
+      range.setStart(editor.firstChild, 0);
+      range.setEnd(editor.firstChild, 5);
+      const selection = shadow.getSelection ? shadow.getSelection() : document.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      window.resetFrames();
+    });
+    await page.waitForTimeout(50);
+    await page.evaluate(() => {
+      const handle = window.deepAll(".cr-handle")[0];
+      handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    await page.waitForTimeout(1200);
+    const state = await page.evaluate(() => {
+      const shadow = document.querySelector(".janus-widget").shadowRoot;
+      const editor = shadow.getElementById("editor-probe");
+      const selection = shadow.getSelection ? shadow.getSelection() : document.getSelection();
+      return {
+        focused: !!editor && shadow.activeElement === editor,
+        text: selection ? selection.toString() : ""
+      };
+    });
+    result.focusKept = state.focused;
+    result.selectionKept = state.text === "hello";
+    result.probeText = state.text;
+  },
+  async clickAwayDuringSave(page, result) {
+    await page.evaluate(() => {
+      const shadow = document.querySelector(".janus-widget").shadowRoot;
+      const body = shadow.querySelector("body");
+      const input = document.createElement("input");
+      input.id = "guard-probe";
+      input.value = "hello world";
+      body.append(input);
+      input.focus();
+      input.setSelectionRange(0, 5);
+      window.resetFrames();
+    });
+    await page.waitForTimeout(50);
+    await page.evaluate(() => {
+      const handle = window.deepAll(".cr-handle")[0];
+      handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    await page.waitForFunction(() => !document.querySelector(".janus-widget"), null, { timeout: 3000 });
+    await page.locator("#after").click({ position: { x: 10, y: 10 } });
+    await page.waitForTimeout(900);
+    const state = await page.evaluate(() => {
+      const shadow = document.querySelector(".janus-widget").shadowRoot;
+      const input = shadow.getElementById("guard-probe");
+      return {
+        focused: !!input && shadow.activeElement === input,
+        hosts: document.querySelectorAll(".janus-widget").length
+      };
+    });
+    result.focusKept = state.focused;
+    result.hosts = state.hosts;
+  },
   async externalEdit(page) {
     await page.evaluate(() => {
       const file = window.plugin.app.vault.getAbstractFileByPath("note.md");
@@ -279,47 +351,55 @@ const actions = {
 const failures = [];
 const rows = [];
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
-try {
-  for (const variant of VARIANTS) {
-    for (const name of Object.keys(actions).filter(item => !ONLY || item === ONLY)) {
-      const { page, ...result } = await scenario(browser, variant, name, actions[name]);
-      await page.close();
-      const expected = CHECKS[name];
-      const problems = [];
-      if (result.errors.length) problems.push(`console: ${result.errors[0]}`);
-      if (result.interrupted) problems.push(`interrupted: ${result.interrupted}`);
-      if (result.hosts !== 1) problems.push(`hosts ${result.hosts}`);
-      if (result.sameHost !== expected.adopted) problems.push(`sameHost ${result.sameHost}`);
-      if (expected.scriptRuns !== undefined && result.scriptRuns !== expected.scriptRuns) problems.push(`scriptRuns ${result.scriptRuns}`);
-      if (expected.content !== undefined && result.content !== expected.content) problems.push(`content ${result.content}`);
-      if (expected.menu && !result.menuStillOpen) problems.push("menu closed");
-      if (expected.dialog && !result.dialogKept) problems.push("dialog lost");
-      if (expected.focus && !result.focusKept) problems.push("focus lost");
-      if (expected.selection && !result.selectionKept) problems.push("selection lost");
-      if (expected.scroll && !result.scrollKept) problems.push(`scroll ${result.probeScroll}`);
-      if (expected.stableFrames !== false && (variant === "atomic" || variant === "detached")) {
-        if (result.emptyFrames !== 0) problems.push(`empty frames ${result.emptyFrames}`);
-        if (result.afterMin === null || result.afterMax === null || Math.abs(result.afterMax - result.afterMin) > 2) {
-          problems.push(`below shift ${result.afterMin}-${result.afterMax}`);
-        }
-      }
-      if (problems.length) failures.push(`${variant}/${name}: ${problems.join(", ")}`);
-      rows.push({
-        variant,
-        name,
-        adopted: result.sameHost,
-        scriptRuns: result.scriptRuns,
-        content: result.content,
-        menu: result.menuStillOpen,
-        dialog: result.dialogKept,
-        focus: result.focusKept,
-        selection: result.selectionKept,
-        scroll: result.probeScroll,
-        empty: result.emptyFrames,
-        after: result.afterMin === result.afterMax ? result.afterMin : `${result.afterMin}-${result.afterMax}`,
-        problems: problems.join("; ")
-      });
+
+async function runCase(variant, name) {
+  const { page, ...result } = await scenario(browser, variant, name, actions[name]);
+  await page.close();
+  const expected = CHECKS[name];
+  const problems = [];
+  if (result.errors.length) problems.push(`console: ${result.errors[0]}`);
+  if (result.interrupted) problems.push(`interrupted: ${result.interrupted}`);
+  if (result.hosts !== 1) problems.push(`hosts ${result.hosts}`);
+  if (result.sameHost !== expected.adopted) problems.push(`sameHost ${result.sameHost}`);
+  if (expected.scriptRuns !== undefined && result.scriptRuns !== expected.scriptRuns) problems.push(`scriptRuns ${result.scriptRuns}`);
+  if (expected.content !== undefined && result.content !== expected.content) problems.push(`content ${result.content}`);
+  if (expected.menu && !result.menuStillOpen) problems.push("menu closed");
+  if (expected.dialog && !result.dialogKept) problems.push("dialog lost");
+  if (expected.focus && !result.focusKept) problems.push("focus lost");
+  if (expected.focusLost && result.focusKept) problems.push("focus restored after click-away");
+  if (expected.selection && !result.selectionKept) problems.push("selection lost");
+  if (expected.scroll && !result.scrollKept) problems.push(`scroll ${result.probeScroll}`);
+  if (expected.stableFrames !== false && (variant === "atomic" || variant === "detached")) {
+    if (result.emptyFrames !== 0) problems.push(`empty frames ${result.emptyFrames}`);
+    if (result.afterMin === null || result.afterMax === null || Math.abs(result.afterMax - result.afterMin) > 2) {
+      problems.push(`below shift ${result.afterMin}-${result.afterMax}`);
     }
+  }
+  if (problems.length) failures.push(`${variant}/${name}: ${problems.join(", ")}`);
+  rows.push({
+    variant,
+    name,
+    adopted: result.sameHost,
+    scriptRuns: result.scriptRuns,
+    content: result.content,
+    menu: result.menuStillOpen,
+    dialog: result.dialogKept,
+    focus: result.focusKept,
+    selection: result.selectionKept,
+    scroll: result.probeScroll,
+    empty: result.emptyFrames,
+    after: result.afterMin === result.afterMax ? result.afterMin : `${result.afterMin}-${result.afterMax}`,
+    problems: problems.join("; ")
+  });
+}
+
+try {
+  const names = Object.keys(actions).filter(item => (!ONLY || item === ONLY) && item !== "clickAwayDuringSave");
+  for (const variant of VARIANTS) {
+    for (const name of names) await runCase(variant, name);
+  }
+  if (!ONLY || ONLY === "clickAwayDuringSave") {
+    for (const variant of ["old-first-slow"]) await runCase(variant, "clickAwayDuringSave");
   }
 } finally {
   await browser.close();
