@@ -6,7 +6,7 @@ class Events {
 }
 class Plugin {
   constructor(app, manifest) { this.app = app; this.manifest = manifest; }
-  addCommand() {} addSettingTab() {} registerEvent() {}
+  addCommand() {} addSettingTab() {} register() {} registerEvent() {}
   registerMarkdownCodeBlockProcessor(lang, cb) { window.__processor = cb; }
   async loadData() { return null; }
   async saveData() {}

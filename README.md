@@ -45,8 +45,9 @@ function for interactive components. The test pack in
 `Janus/openui/packs/janus-test/` to try it.
 
 OpenUI blocks support the same optional trailing `@config` as inline blocks and follow
-the **Enable inline and OpenUI blocks** setting. Use **Janus: copy OpenUI component
-prompt** to copy a prompt generated from the installed packs. See
+the **Enable inline and OpenUI blocks** setting. Janus watches the packs folder and
+reloads changed packs automatically. Use **Janus: copy OpenUI component prompt** to copy a
+prompt generated from the installed packs. See
 [the OpenUI integration guide](docs/openui-integration-guide.md).
 
 ### Named widget
@@ -102,6 +103,7 @@ Through the `janus` object passed to every widget:
 - **Save as widget** turns an inline block into the three-file form and can replace the block with the widget name and its config. OpenUI blocks have no such action.
 - A **config editor** where existing keys are locked (values editable, keys not renamed or removed) and new keys can be added.
 - Commands to rebuild the current note, save an inline block as a widget, reload OpenUI component packs, and create the vault folders.
+- Janus watches `Janus/widgets` and `Janus/openui/packs`; saving a widget or pack file rerenders open notes after a short debounce.
 
 ## Things to know
 

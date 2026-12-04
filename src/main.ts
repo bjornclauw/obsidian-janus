@@ -63,6 +63,8 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
   private api!: JanusApi;
   private renderer!: WidgetRenderer;
   private save!: InlineSaveController;
+  private packReloadTimer: ReturnType<typeof setTimeout> | null = null;
+  private widgetReloadTimer: ReturnType<typeof setTimeout> | null = null;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -76,10 +78,67 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
       void this.renderer.renderWidget(source, el, ctx, this.api);
     });
 
+    const reloadPacksOnChange = (): void => {
+      if (this.packReloadTimer) clearTimeout(this.packReloadTimer);
+      this.packReloadTimer = setTimeout(() => {
+        this.packReloadTimer = null;
+        this.renderer.reloadOpenUiPacks();
+        this.rerenderMarkdownPreviews();
+      }, 250);
+    };
+    const isPackPath = (path: string): boolean => {
+      const root = openUiPacksPath(this.settings.vaultRoot);
+      return path === root || path.startsWith(`${root}/`);
+    };
+    this.registerEvent(this.app.vault.on("modify", file => {
+      if (isPackPath(file.path)) reloadPacksOnChange();
+    }));
+    this.registerEvent(this.app.vault.on("create", file => {
+      if (isPackPath(file.path)) reloadPacksOnChange();
+    }));
+    this.registerEvent(this.app.vault.on("delete", file => {
+      if (isPackPath(file.path)) reloadPacksOnChange();
+    }));
+    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
+      if (isPackPath(file.path) || isPackPath(oldPath)) reloadPacksOnChange();
+    }));
+
+    const reloadWidgetsOnChange = (): void => {
+      if (this.widgetReloadTimer) clearTimeout(this.widgetReloadTimer);
+      this.widgetReloadTimer = setTimeout(() => {
+        this.widgetReloadTimer = null;
+        this.rerenderMarkdownPreviews();
+      }, 250);
+    };
+    const isWidgetPath = (path: string): boolean => {
+      const root = vaultPaths(effectiveVaultRoot(this.settings.vaultRoot)).widgets;
+      return path === root || path.startsWith(`${root}/`);
+    };
+    this.registerEvent(this.app.vault.on("modify", file => {
+      if (isWidgetPath(file.path)) reloadWidgetsOnChange();
+    }));
+    this.registerEvent(this.app.vault.on("create", file => {
+      if (isWidgetPath(file.path)) reloadWidgetsOnChange();
+    }));
+    this.registerEvent(this.app.vault.on("delete", file => {
+      if (isWidgetPath(file.path)) reloadWidgetsOnChange();
+    }));
+    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
+      if (isWidgetPath(file.path) || isWidgetPath(oldPath)) reloadWidgetsOnChange();
+    }));
+
+    this.register(() => {
+      if (this.packReloadTimer) clearTimeout(this.packReloadTimer);
+      if (this.widgetReloadTimer) clearTimeout(this.widgetReloadTimer);
+    });
+
     this.addCommand({
       id: "janus-reload-current-note",
       name: "Janus: reload current note",
-      callback: () => this.app.workspace.getActiveViewOfType(MarkdownView)?.previewMode?.rerender?.()
+      callback: () => {
+        const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+        if (view) this.rerenderMarkdownView(view);
+      }
     });
 
     this.addCommand({
@@ -184,7 +243,44 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
 
   reloadOpenUiPacks(): void {
     this.renderer.reloadOpenUiPacks();
-    this.app.workspace.getActiveViewOfType(MarkdownView)?.previewMode?.rerender?.();
+    this.rerenderMarkdownPreviews();
+  }
+
+  private rerenderMarkdownView(view: MarkdownView): void {
+    if (!view.editor?.getValue?.().includes("```janus")) return;
+
+    if (view.getMode() === "preview") {
+      view.previewMode?.rerender?.(true);
+      return;
+    }
+
+    const editor = view.editor as unknown as {
+      cm?: {
+        state: { doc: { length: number }; selection: unknown };
+        dispatch: (transaction: unknown) => void;
+        scrollDOM?: { scrollTop: number };
+      };
+    };
+    const cm = editor.cm;
+    if (!cm) {
+      view.editor.refresh?.();
+      return;
+    }
+
+    const scrollTop = cm.scrollDOM?.scrollTop ?? 0;
+    const text = cm.state.doc;
+    const selection = cm.state.selection;
+    cm.dispatch({ changes: { from: 0, to: text.length } });
+    cm.dispatch({ changes: { from: 0, to: cm.state.doc.length, insert: text }, selection });
+    window.requestAnimationFrame(() => {
+      if (cm.scrollDOM) cm.scrollDOM.scrollTop = scrollTop;
+    });
+  }
+
+  private rerenderMarkdownPreviews(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      if (leaf.view instanceof MarkdownView) this.rerenderMarkdownView(leaf.view);
+    }
   }
 
   private async copyOpenUiPrompt(): Promise<void> {

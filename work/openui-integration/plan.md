@@ -42,6 +42,8 @@ Implementation follows [the OpenUI integration guide](../../docs/openui-integrat
 - [x] Create a manual plain-JS test pack with `Stack`, `Card`, `CardHeader`, `TextContent`, `MetricIndicatorInline`, `Button`, `BarChart`, `LineChart`, `PieChart`, `Series`, `Table` and `Col`.
 - [x] Add Settings → OpenUI components with open-folder and reload actions.
 - [x] Restore the prompt-copy command, generating the prompt from installed packs.
+- [x] Watch the packs folder and auto-reload changed packs; keep the manual command as a fallback.
+- [x] Watch `Janus/widgets` too, so widget file changes rerender open notes without a command.
 - [x] Keep native theming: pack CSS uses Obsidian variables and the shared Shadow DOM, so theme changes apply automatically.
 - [ ] Add the official-pack download action when a pack source exists.
 - [ ] Verify the pack test note in Obsidian (manual).
@@ -52,7 +54,9 @@ Two independent reviews checked the integration. Fixed: OpenUI blocks were exclu
 
 Theming is native for both classic widgets and OpenUI packs: Obsidian's CSS custom properties inherit through the Shadow DOM, so installing or switching a theme updates both without a re-render. Pack CSS uses the same `var(--...)` variables as classic widgets.
 
-`npm test` passes 87 unit tests, including a fake-vault end-to-end check of the pack loader, static rendering, the mount contract, prompt generation, missing-component placeholders and collision validation. `npm run test:browser` passes 62 lifecycle checks. `npm run typecheck` passes. The production `main.js` is about 642 KB because the pack loader and prompt generator import `lang-core` and `zod`.
+`npm test` passes 87 unit tests, including a fake-vault end-to-end check of the pack loader, static rendering, the mount contract, prompt generation, missing-component placeholders and collision validation. `npm run test:browser` passes 62 lifecycle checks. `npm run typecheck` passes. The production `main.js` is about 643 KB because the pack loader and prompt generator import `lang-core` and `zod`.
+
+Pack hot reload is automatic: vault events under `Janus/openui/packs` are debounced, the cached runtime is reset and open Markdown previews are rerendered. The same watcher pattern rerenders open notes when files under `Janus/widgets` change. Reading mode uses `previewMode.rerender(true)`; Live Preview forces a CM6 edit refresh with selection and scroll preserved. The manual reload command remains for edge cases.
 
 Published `main.js`, `styles.css` and `manifest.json` to `C:\Users\Bjorn\Documents\werk-vault\.obsidian\plugins\janus`, with a pre-pack-loader backup. Installed the `janus-test` pack under `Janus/openui/packs/janus-test` and expanded `Janus OpenUI demo.md` with charts and a table. Added `Janus OpenUI vs inline demo.md`, pairing each OpenUI example with an `@inline` block using the same markup, shared stylesheet and button script; all four pairs match the pack-rendered markup. A headless Chromium check confirmed the loader, pack CSS, static markup, chart SVG, table rows, mount cleanup and a real button click. Rendering inside Obsidian remains a manual check.
 

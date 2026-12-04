@@ -24,6 +24,7 @@ class Plugin {
 
   addCommand() {}
   addSettingTab() {}
+  register() {}
   registerMarkdownCodeBlockProcessor() {}
   registerEvent() {}
 

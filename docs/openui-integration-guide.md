@@ -134,7 +134,7 @@ So zod handles “is this props object valid?”; Janus core handles “can I re
 
 - Official pack download lives in **Settings → OpenUI components**. The current section opens the packs folder and reloads packs; the download button comes with the official pack.
 - The first manual test pack lives in `examples/openui-test-pack/`; copy it to `Janus/openui/packs/janus-test/`.
-- Pack updates are independent of Janus releases. New components render after the pack is reloaded.
+- Pack updates are independent of Janus releases. Janus watches the packs folder, clears the cached runtime and rerenders open notes after a debounced change. The manual reload command remains as a fallback.
 - Obsidian policy: plugins must not install or update themselves or their dependencies. Confirm the download approach before a community release; bundled or manual install is the safe fallback.
 
 ## Precedence and collisions
