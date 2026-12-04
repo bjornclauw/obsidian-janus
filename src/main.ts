@@ -29,7 +29,7 @@ import {
   blockSignature,
   findInlineBlockAtLine,
   findBlockAtLine,
-  insertInlineMarker,
+  insertBlockMarker,
   insertWidgetName,
   parseConfig,
   parseBlock,
@@ -38,11 +38,12 @@ import {
   widgetBlockSource
 } from "./janus-block";
 import { WidgetRenderer } from "./renderer";
+import { renderOpenUi, openUiSystemPrompt } from "./openui";
 import { InlineSaveController } from "./inline-save";
 import { blockKind, blockLabel, chromeEnabled } from "./block-chrome";
 import { saveInlineWidget, slugifyWidgetId, uniqueWidgetId } from "./save-widget";
 import { JANUS_API_VERSION } from "./widget-api";
-import { diffConfig, hasInlineConfig } from "./config-editor";
+import { diffConfig, hasConfigSection } from "./config-editor";
 import { rewriteHoverSelectors } from "./hover";
 import { watchForFocusLeave } from "./preserve";
 import { JanusSettingTab } from "./settings";
@@ -80,6 +81,21 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
       name: "Janus: save inline block as widget",
       callback: () => {
         void this.save.saveFromCommand();
+      }
+    });
+
+    this.addCommand({
+      id: "janus-copy-openui-prompt",
+      name: "Janus: copy OpenUI component prompt",
+      callback: () => {
+        if (!navigator.clipboard?.writeText) {
+          new Notice("Janus: clipboard access is unavailable.");
+          return;
+        }
+        void navigator.clipboard.writeText(openUiSystemPrompt()).then(
+          () => new Notice("Janus: OpenUI component prompt copied."),
+          () => new Notice("Janus: could not copy the OpenUI prompt.")
+        );
       }
     });
 
@@ -157,7 +173,7 @@ export const _internals = {
   findInlineBlockAtLine,
   findBlockAtLine,
   humanizeWidgetId,
-  insertInlineMarker,
+  insertBlockMarker,
   insertWidgetName,
   localIsoDate,
   replaceBlock,
@@ -173,7 +189,7 @@ export const _internals = {
   watchForFocusLeave,
   collectAssetPaths,
   diffConfig,
-  hasInlineConfig,
+  hasConfigSection,
   vaultPaths,
   effectiveVaultRoot,
   DEFAULT_VAULT_ROOT,
@@ -184,5 +200,7 @@ export const _internals = {
   uniqueWidgetId,
   updateConfig,
   widgetBlockSource,
+  renderOpenUi,
+  openUiSystemPrompt,
   JanusApi
 };

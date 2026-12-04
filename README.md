@@ -27,6 +27,51 @@ For a one-off panel, write the HTML, CSS and JavaScript in the note:
 ```
 ````
 
+### OpenUI block (experimental)
+
+Janus can render a static OpenUI Lang program directly in a note. OpenUI Lang is parsed
+with `@openuidev/lang-core`; Janus renders the supported components as native DOM inside
+the same Shadow DOM used by classic widgets.
+
+````markdown
+```janus
+@openui
+root = JanusRoot("Maintenance overview", [
+  Stack([
+    Row([
+      Metric("Open faults", 12),
+      Metric("Critical", 3)
+    ]),
+    Card("Current status", [
+      Badge("Needs attention"),
+      Text("Line 2 requires inspection.")
+    ])
+  ])
+])
+```
+````
+
+The initial component set is `JanusRoot`, `Stack`, `Row`, `Card`, `Heading`, `Text`,
+`Metric`, `Badge`, `BarChart`, `LineChart`, `DonutChart` and `Sparkline`. Charts are
+native SVG and use Obsidian theme colours, so they need no chart library or remote asset.
+Text is rendered as text, not HTML. `JanusRoot` and `Card` take a title first; pass `""`
+to omit their heading. OpenUI blocks support the same optional trailing `@config` section
+as inline blocks and appear in the block header as `openui`. `JanusRoot` may hold `Stack`,
+`Row`, `Card` and the leaf components; `Stack` may hold `Row`, `Card` and leaves; `Row`
+may hold `Card` and leaves; `Card` holds leaves. Blocks follow the **Enable inline and
+OpenUI blocks** setting.
+
+Charts take a title, then data, then optional labels:
+`BarChart("Tickets", [18, 24, 21], ["Mon", "Tue", "Wed"])`,
+`LineChart("Response", [42, 38, 31])`, `DonutChart("SLA", 92, 100)` and
+`Sparkline("Queue", [4, 5, 6, 9])`.
+
+Use **Janus: copy OpenUI component prompt** from the command palette to copy the
+component-library prompt for an AI assistant. Janus does not contact an AI model:
+generation and streaming are intentionally left to the user's chosen assistant in this
+first iteration. OpenUI rendering is experimental and does not yet support Query,
+Mutation, model actions, state bindings or a visual Workbench.
+
 ### Named widget
 
 For reusable UI, three files in the vault:
@@ -65,8 +110,8 @@ Through the `janus` object passed to every widget:
 - **Safe edits** — `janus.vault.process` for read-modify-write, and `expectedMtime` on `append`/`prepend`.
 - **Open notes** — navigate to a note in the same pane or a split.
 - **Live updates** — subscribe to vault events (`modify`, `create`, `delete`, `rename`) and metadata changes, optionally filtered by path or folder.
-- **Per-widget state** — small in-memory values that survive re-renders and closing/reopening a note while Janus stays loaded. State is scoped by note, block position and identity: widget id for named widgets, inline content for inline blocks.
-- **Config** - read the `key: value` lines (after the widget id, or after a trailing `@config` line in an inline block) through `janus.context.config`. Config is author-controlled by default; an explicit `janus.block.setConfig` call can update the current block. Janus keeps the widget mounted across that write, updates `janus.context.config` in place and does not run `script.js` again, so open menus and dialogs and in-memory state survive; when the move detaches the host, Janus restores focus, selection and inner scroll unless the user has already moved focus elsewhere. Values are single-line; Janus stores a string with newlines, tabs or surrounding spaces as `@json "..."` and returns the decoded value. A hand-written value without the marker stays literal.
+- **Per-widget state** — small in-memory values that survive re-renders and closing/reopening a note while Janus stays loaded. State is scoped by note, block position and identity: widget id for named widgets, block content for inline and OpenUI blocks.
+- **Config** - read the `key: value` lines (after the widget id, or after a trailing `@config` line in an inline or OpenUI block) through `janus.context.config`. Config is author-controlled by default; an explicit `janus.block.setConfig` call can update the current block. Janus keeps the widget mounted across that write, updates `janus.context.config` in place and does not run `script.js` again, so open menus and dialogs and in-memory state survive; when the move detaches the host, Janus restores focus, selection and inner scroll unless the user has already moved focus elsewhere. Values are single-line; Janus stores a string with newlines, tabs or surrounding spaces as `@json "..."` and returns the decoded value. A hand-written value without the marker stays literal.
 - **Runtime data** — use `janus.state` for temporary UI state and note properties for durable runtime values. A small durable choice may instead live in block config when the widget explicitly updates it. `Janus/data/` is for files a widget creates, such as exports.
 - **Loading shell** — a static skeleton appears while widget files and local assets load. Janus measures the rendered widget and reuses that height the next time the block loads, so the note keeps its shape. The skeleton has no animation or delay timer.
 - **Conveniences** — today's date, a toast notification, a confirm dialog, and `janus.onUnload` for cleaning up timers and listeners.
@@ -75,8 +120,8 @@ Through the `janus` object passed to every widget:
 
 ## Editing support
 
-- A **Live Preview header** on each block: widget/inline label, id, health dot, asset and error badges, and actions — save as widget, show folder, copy source, copy widget id, edit config.
-- **Save as widget** turns an inline block into the three-file form and can replace the block with the widget name and its config.
+- A **Live Preview header** on each block: widget/inline/openui label, id, health dot, asset and error badges, and actions — save as widget, show folder, copy source, copy widget id, edit config.
+- **Save as widget** turns an inline block into the three-file form and can replace the block with the widget name and its config. OpenUI blocks have no such action.
 - A **config editor** where existing keys are locked (values editable, keys not renamed or removed) and new keys can be added.
 - Commands to rebuild the current note, save an inline block as a widget, and create the vault folders.
 
@@ -101,7 +146,7 @@ Janus/
 
 The root is configurable in **Settings → Janus → Vault folder**, and **Create folders** creates both. The folder can be hidden from the File explorer without affecting links, search or the picker.
 
-The other settings control write folders, writable and readable extensions, maximum write size, delete confirmation, inline blocks and local assets. Each field shows the effective policy below it and reports invalid values inline. These settings guard actions through the `janus` API only; they are not a sandbox.
+The other settings control write folders, writable and readable extensions, maximum write size, delete confirmation, inline and OpenUI blocks, and local assets. Each field shows the effective policy below it and reports invalid values inline. These settings guard actions through the `janus` API only; they are not a sandbox.
 
 ## What it deliberately does not do
 
@@ -134,6 +179,10 @@ The other settings control write folders, writable and readable extensions, maxi
 - `npm run build` — typecheck + production build.
 - `npm run typecheck` — TypeScript checking only.
 - `npm test` — build, then the Node tests.
+
+`@openuidev/lang-core` runs an installation telemetry script during `npm install`; set
+`OPENUI_TELEMETRY_DISABLED=1` (or `DO_NOT_TRACK=1`) before installing to opt out. The
+bundled plugin does not send telemetry at runtime.
 
 During development you can use this repo as the plugin folder: clone or symlink it to `YourVault/.obsidian/plugins/janus/`.
 

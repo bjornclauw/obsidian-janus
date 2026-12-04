@@ -298,8 +298,14 @@
   background: var(--background-secondary);
   font-size: var(--font-smaller);
 }
-.janus-error-action {
+.janus-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 8px;
+}
+.janus-error-action {
+  margin: 0;
 }
 
 .janus-modal-message {

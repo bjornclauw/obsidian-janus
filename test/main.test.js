@@ -71,11 +71,91 @@ test("parseBlock classifies picker, widget and marker-only inline blocks", () =>
     config: {}
   });
   assert.deepEqual(H.parseBlock("@inline"), { mode: "inline", content: "", config: {} });
+  assert.deepEqual(H.parseBlock('@openui\nroot = JanusRoot("Demo", [])'), {
+    mode: "openui",
+    content: 'root = JanusRoot("Demo", [])',
+    config: {}
+  });
+  assert.deepEqual(H.parseBlock('@openui\nroot = JanusRoot("Demo", [])\n@config\nchrome: none'), {
+    mode: "openui",
+    content: 'root = JanusRoot("Demo", [])',
+    config: { chrome: "none" }
+  });
   assert.deepEqual(H.parseBlock("@inline\n<div>x</div>\n@config\nnumber: 2\ntitle: Root cause"), {
     mode: "inline",
     content: "<div>x</div>",
     config: { number: 2, title: "Root cause" }
   });
+});
+
+test("OpenUI renderer parses a Janus component tree and escapes text", () => {
+  const result = H.renderOpenUi('root = JanusRoot("Demo", [Stack([Heading("Status"), Metric("Open", 3), Text("<unsafe>")])])');
+  assert.deepEqual(result.errors, []);
+  assert.match(result.markup, /<h2>Demo<\/h2>/);
+  assert.match(result.markup, /<strong>3<\/strong>/);
+  assert.match(result.markup, /&lt;unsafe&gt;/);
+});
+
+test("OpenUI renderer reports incomplete, unresolved and wrong-root programs", () => {
+  const incomplete = H.renderOpenUi('root = JanusRoot("Demo", [Stack([Metric("Open", 3)');
+  assert.ok(incomplete.errors.some(message => /incomplete/i.test(message)));
+  assert.equal(incomplete.markup, "");
+
+  const unresolved = H.renderOpenUi('root = JanusRoot("Demo", [Stack([missing])])');
+  assert.ok(unresolved.errors.some(message => /Unresolved OpenUI references: missing/.test(message)));
+  assert.equal(unresolved.markup, "");
+
+  const wrongRoot = H.renderOpenUi('root = Stack([Text("x")])');
+  assert.ok(wrongRoot.errors.some(message => /root must be JanusRoot/.test(message)));
+  assert.equal(wrongRoot.markup, "");
+
+  const unknown = H.renderOpenUi('root = JanusRoot("Demo", [Unknown("x")])');
+  assert.ok(unknown.errors.some(message => /Unknown component/.test(message)));
+  assert.equal(unknown.markup, "");
+});
+
+test("OpenUI renderer requires a title so positional arguments stay unambiguous", () => {
+  const result = H.renderOpenUi('root = JanusRoot([Stack([Text("x")])])');
+  assert.ok(result.errors.length > 0);
+  assert.equal(result.markup, "");
+  const empty = H.renderOpenUi('root = JanusRoot("", [Stack([Text("x")])])');
+  assert.deepEqual(empty.errors, []);
+  assert.doesNotMatch(empty.markup, /<h2>/);
+});
+
+test("OpenUI renderer omits a card heading for an empty title and escapes every special character", () => {
+  const result = H.renderOpenUi('root = JanusRoot("A & B", [Card("", [Text("x < y & z \\"q\\" \'s\'")])])');
+  assert.deepEqual(result.errors, []);
+  assert.match(result.markup, /<h2>A &amp; B<\/h2>/);
+  assert.match(result.markup, /<section class="janus-openui-card"><p class="janus-openui-text">x &lt; y &amp; z &quot;q&quot; &#39;s&#39;<\/p><\/section>/);
+  assert.doesNotMatch(result.markup, /<h3>/);
+});
+
+test("OpenUI renderer fails closed for an empty program", () => {
+  const result = H.renderOpenUi("");
+  assert.ok(result.errors.length > 0);
+  assert.equal(result.markup, "");
+});
+
+test("OpenUI charts render native SVG and escape labels", () => {
+  const result = H.renderOpenUi('root = JanusRoot("Metrics", [BarChart("Tickets <today>", [3, 5, 2], ["Mon", "Tue", "Wed"]), LineChart("Trend", [1, 4, 2], ["A", "B", "C"]), DonutChart("SLA", 92, 100), Sparkline("Queue", [4, 6, 5, 8])])');
+  assert.deepEqual(result.errors, []);
+  assert.match(result.markup, /class="janus-openui-bar"/);
+  assert.match(result.markup, /class="janus-openui-line"/);
+  assert.match(result.markup, /class="janus-openui-donut-value"/);
+  assert.match(result.markup, /class="janus-openui-sparkline"/);
+  assert.match(result.markup, /Tickets &lt;today&gt;/);
+  assert.match(result.markup, />92%</);
+});
+
+test("OpenUI charts handle empty data and a flat sparkline", () => {
+  const empty = H.renderOpenUi('root = JanusRoot("Empty", [BarChart("None", []), LineChart("None", [])])');
+  assert.deepEqual(empty.errors, []);
+  assert.match(empty.markup, /No data\./);
+  const edge = H.renderOpenUi('root = JanusRoot("Edge", [Sparkline("Flat", [7, 7, 7]), DonutChart("Zero", 0, 0)])');
+  assert.deepEqual(edge.errors, []);
+  assert.match(edge.markup, />0%</);
+  assert.match(edge.markup, /0 \/ 100/);
 });
 
 test("parseBlock keeps widget blocks even with non-config lines", () => {
@@ -110,6 +190,14 @@ test("blockStateSeed ignores config so state survives a config-only edit", () =>
     H.blockStateSeed(H.parseBlock("@inline\n<div>x</div>")),
     H.blockStateSeed(H.parseBlock("@inline\n<div>y</div>"))
   );
+  assert.notEqual(
+    H.blockStateSeed(H.parseBlock('@openui\nroot = JanusRoot("A", [])')),
+    H.blockStateSeed(H.parseBlock('@openui\nroot = JanusRoot("B", [])'))
+  );
+  assert.equal(
+    H.blockStateSeed(H.parseBlock('@openui\nroot = JanusRoot("A", [])\n@config\nchrome: none')),
+    H.blockStateSeed(H.parseBlock('@openui\nroot = JanusRoot("A", [])'))
+  );
 });
 
 test("chromeEnabled treats only chrome: none as an opt-out", () => {
@@ -121,13 +209,15 @@ test("chromeEnabled treats only chrome: none as an opt-out", () => {
   assert.equal(H.chromeEnabled({ chrome: false }), true);
 });
 
-test("blockLabel names inline blocks and named widgets", () => {
+test("blockLabel names inline, OpenUI and named widget blocks", () => {
   assert.equal(H.blockLabel({ mode: "inline" }), "block");
+  assert.equal(H.blockLabel({ mode: "openui" }), "OpenUI");
   assert.equal(H.blockLabel({ mode: "widget", widget: "section-header" }), "section-header");
 });
 
-test("blockKind labels inline blocks and named widgets", () => {
+test("blockKind labels inline, OpenUI and named widget blocks", () => {
   assert.equal(H.blockKind({ mode: "inline" }), "inline");
+  assert.equal(H.blockKind({ mode: "openui" }), "openui");
   assert.equal(H.blockKind({ mode: "widget", widget: "section-header" }), "widget");
 });
 
@@ -177,11 +267,14 @@ test("collectAssetPaths returns linked local assets in order and dedupes", () =>
   assert.deepEqual(H.collectAssetPaths({ ...parsed, styles: [{ content: "x" }], scripts: [] }), []);
 });
 
-test("hasInlineConfig detects the marker only for inline blocks", () => {
-  assert.equal(H.hasInlineConfig("@inline\n<div></div>\n@config\na: 1"), true);
-  assert.equal(H.hasInlineConfig("@INLINE\n<div></div>\n@CONFIG\na: 1"), true);
-  assert.equal(H.hasInlineConfig("@inline\n<div></div>"), false);
-  assert.equal(H.hasInlineConfig("weather\ncity: Gent"), false);
+test("hasConfigSection detects the marker for inline and OpenUI blocks", () => {
+  assert.equal(H.hasConfigSection("@inline\n<div></div>\n@config\na: 1"), true);
+  assert.equal(H.hasConfigSection("@INLINE\n<div></div>\n@CONFIG\na: 1"), true);
+  assert.equal(H.hasConfigSection('@openui\nroot = JanusRoot("A", [])\n@config\na: 1'), true);
+  assert.equal(H.hasConfigSection("@inline\n<div></div>"), false);
+  assert.equal(H.hasConfigSection('@openui\nroot = JanusRoot("A", [])'), false);
+  assert.equal(H.hasConfigSection("weather\ncity: Gent"), false);
+  assert.equal(H.hasConfigSection("weather\n@config\ncity: Gent"), false);
 });
 
 test("diffConfig returns only changed, added and removed entries", () => {
@@ -193,21 +286,37 @@ test("diffConfig returns only changed, added and removed entries", () => {
   assert.deepEqual(H.diffConfig({ a: "1" }, { a: "1" }), {});
 });
 
-test("insertInlineMarker adds the marker on top and preserves CRLF and indentation", () => {
+test("insertBlockMarker adds the marker on top and preserves CRLF and indentation", () => {
   assert.equal(
-    H.insertInlineMarker("```janus\n<div>x</div>\n```\n", 0),
+    H.insertBlockMarker("```janus\n<div>x</div>\n```\n", 0),
     "```janus\n@inline\n<div>x</div>\n```\n"
   );
   assert.equal(
-    H.insertInlineMarker("- item\r\n\r\n  ```janus\r\n  <div>x</div>\r\n  ```\r\n", 3),
+    H.insertBlockMarker("- item\r\n\r\n  ```janus\r\n  <div>x</div>\r\n  ```\r\n", 3),
     "- item\r\n\r\n  ```janus\r\n  @inline\r\n  <div>x</div>\r\n  ```\r\n"
   );
 });
 
-test("insertInlineMarker is idempotent and refuses a block without a janus fence", () => {
+test("insertBlockMarker is idempotent and refuses a block without a janus fence", () => {
   const already = "```janus\n@inline\n<div>x</div>\n```\n";
-  assert.equal(H.insertInlineMarker(already, 0), already);
-  assert.equal(H.insertInlineMarker("# Note\n", 0), null);
+  assert.equal(H.insertBlockMarker(already, 0), already);
+  assert.equal(H.insertBlockMarker("# Note\n", 0), null);
+});
+
+test("insertBlockMarker can add the OpenUI marker", () => {
+  assert.equal(
+    H.insertBlockMarker('```janus\nroot = JanusRoot("A", [])\n```\n', 0, "@openui"),
+    '```janus\n@openui\nroot = JanusRoot("A", [])\n```\n'
+  );
+  const already = '```janus\n@openui\nroot = JanusRoot("A", [])\n```\n';
+  assert.equal(H.insertBlockMarker(already, 0, "@openui"), already);
+});
+
+test("insertBlockMarker does not add a second marker to an already marked block", () => {
+  const openui = '```janus\n@openui\nroot = JanusRoot("A", [])\n```\n';
+  assert.equal(H.insertBlockMarker(openui, 0, "@inline"), openui);
+  const inline = "```janus\n@inline\n<div>x</div>\n```\n";
+  assert.equal(H.insertBlockMarker(inline, 0, "@openui"), inline);
 });
 
 test("findBlockAtLine returns the source of the surrounding janus block", () => {
@@ -262,6 +371,7 @@ test("findInlineBlockAtLine returns save content without @config", () => {
     lineStart: 2
   });
   assert.equal(H.findInlineBlockAtLine("```janus\nsection-header\nnumber: 1\n```\n", 1), null);
+  assert.equal(H.findInlineBlockAtLine('```janus\n@openui\nroot = JanusRoot("A", [])\n```\n', 1), null);
 });
 
 test("widgetBlockSource keeps the inline config lines for the saved widget", () => {
@@ -301,6 +411,17 @@ test("updateConfig writes inline config after @config and refuses blocks without
     /CONFIG_UNSUPPORTED/
   );
   assert.equal(H.updateConfig("# Note\n", 0, { title: "X" }), null);
+});
+
+test("updateConfig writes OpenUI config after @config", () => {
+  assert.equal(
+    H.updateConfig('```janus\n@openui\nroot = JanusRoot("A", [])\n@config\nnumber: 1\n```\n', 0, { title: "Root cause" }),
+    '```janus\n@openui\nroot = JanusRoot("A", [])\n@config\nnumber: 1\ntitle: Root cause\n```\n'
+  );
+  assert.throws(
+    () => H.updateConfig('```janus\n@openui\nroot = JanusRoot("A", [])\n```\n', 0, { title: "X" }),
+    /CONFIG_UNSUPPORTED: this block needs an @config section/
+  );
 });
 
 test("config values round-trip newlines and literal quotes through @json", () => {

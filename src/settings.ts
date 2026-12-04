@@ -76,7 +76,7 @@ export class JanusSettingTab extends PluginSettingTab {
     containerEl.empty();
 
     containerEl.createEl("p", {
-      text: "Widgets and inline blocks run with full Obsidian privileges, like DataviewJS. These settings restrict only actions made through the janus API."
+      text: "Widgets and inline blocks run with full Obsidian privileges, like DataviewJS. OpenUI blocks render escaped markup without running widget code. These settings restrict only actions made through the janus API."
     });
 
     new Setting(containerEl).setName("Vault files").setHeading();
@@ -203,11 +203,11 @@ export class JanusSettingTab extends PluginSettingTab {
     const readHintEl = hintLine(containerEl);
     applyHint(readHintEl, extensionHint(this.host.settings.readExtensions, DEFAULT_READ_EXTENSIONS));
 
-    new Setting(containerEl).setName("Inline blocks").setHeading();
+    new Setting(containerEl).setName("Inline and OpenUI blocks").setHeading();
 
     new Setting(containerEl)
-      .setName("Enable inline blocks")
-      .setDesc("Render janus blocks that start with @inline. When off, no inline HTML, CSS or JavaScript runs; named widgets are unaffected.")
+      .setName("Enable inline and OpenUI blocks")
+      .setDesc("Render janus blocks that start with @inline or @openui. When off, no inline HTML, CSS or JavaScript runs and OpenUI programs are not rendered; named widgets are unaffected.")
       .addToggle(toggle => toggle
         .setValue(this.host.settings.enableInline !== false)
         .onChange(async value => {
@@ -256,7 +256,7 @@ export class JanusSettingTab extends PluginSettingTab {
     });
     const paths = vaultPaths(this.host.settings.vaultRoot);
     containerEl.createEl("p", {
-      text: `Widgets live in ${paths.widgets}/<id>/ and need index.html, style.css and script.js. Inline blocks live in the note and start with @inline. See the Janus skill or repository docs for the API reference.`
+      text: `Widgets live in ${paths.widgets}/<id>/ and need index.html, style.css and script.js. Inline and OpenUI blocks live in the note and start with @inline or @openui. See the Janus skill or repository docs for the API reference.`
     });
 
     new Setting(containerEl)

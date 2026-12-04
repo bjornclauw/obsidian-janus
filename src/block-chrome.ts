@@ -8,14 +8,23 @@ export function chromeEnabled(config: WidgetConfig): boolean {
   return String(config.chrome ?? "").trim().toLowerCase() !== "none";
 }
 
-/** The header identity value: `block` for inline blocks, the widget id otherwise. */
-export function blockLabel(block: { mode: "inline" } | { mode: "widget"; widget: string }): string {
-  return block.mode === "inline" ? "block" : block.widget;
+type ChromeBlock =
+  | { mode: "inline" }
+  | { mode: "openui" }
+  | { mode: "widget"; widget: string };
+
+/** The header identity value: `block` for inline blocks, `OpenUI` for OpenUI blocks, the widget id otherwise. */
+export function blockLabel(block: ChromeBlock): string {
+  if (block.mode === "inline") return "block";
+  if (block.mode === "openui") return "OpenUI";
+  return block.widget;
 }
 
-/** The label column: `inline` for inline blocks, `widget` otherwise. */
-export function blockKind(block: { mode: "inline" } | { mode: "widget"; widget: string }): string {
-  return block.mode === "inline" ? "inline" : "widget";
+/** The label column: `inline` for inline blocks, `openui` for OpenUI blocks. */
+export function blockKind(block: ChromeBlock): string {
+  if (block.mode === "inline") return "inline";
+  if (block.mode === "openui") return "openui";
+  return "widget";
 }
 
 export interface BlockChrome {

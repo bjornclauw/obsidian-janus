@@ -1,7 +1,7 @@
 import { Menu, Notice, setIcon } from "obsidian";
 import type { App, MarkdownPostProcessorContext, TAbstractFile } from "obsidian";
 import type { BlockChrome } from "./block-chrome";
-import { ConfigEditorModal, hasInlineConfig } from "./config-editor";
+import { ConfigEditorModal, hasConfigSection } from "./config-editor";
 import { isFolder } from "./core";
 import type { InlineSaveController } from "./inline-save";
 import type { ConfigPatch } from "./janus-block";
@@ -9,6 +9,7 @@ import type { WidgetConfig } from "./types";
 
 type ActionBlock =
   | { mode: "inline"; content: string; config: WidgetConfig }
+  | { mode: "openui"; content: string; config: WidgetConfig }
   | { mode: "widget"; widget: string; config: WidgetConfig };
 
 export interface BlockActionsContext {
@@ -72,7 +73,7 @@ export function addBlockActions(chrome: BlockChrome, context: BlockActionsContex
     iconButton(chrome, "save", "Save as widget", () => {
       context.save.saveWidget(context.ctx, context.el, block.content, block.config);
     });
-  } else {
+  } else if (block.mode === "widget") {
     iconButton(chrome, "folder-open", "Show widget folder", () => {
       showWidgetFolder(context.app, context.widgetsRoot, block.widget);
     });
@@ -100,7 +101,7 @@ export function addBlockActions(chrome: BlockChrome, context: BlockActionsContex
       );
     }
 
-    if (block.mode === "widget" || hasInlineConfig(context.source)) {
+    if (block.mode === "widget" || hasConfigSection(context.source)) {
       menu.addItem(item =>
         item
           .setTitle("Edit config")

@@ -21,13 +21,14 @@ import {
   blockSignature,
   blockStateSeed,
   findBlockAtLine,
-  insertInlineMarker,
+  insertBlockMarker,
   insertWidgetName,
   parseBlock,
   updateConfig
 } from "./janus-block";
 import type { ConfigPatch, ParsedBlock } from "./janus-block";
 import { InlineSaveController } from "./inline-save";
+import { JANUS_OPENUI_CSS, renderOpenUi } from "./openui";
 import { blockKind, blockLabel, chromeEnabled, createBlockChrome } from "./block-chrome";
 import type { BlockChrome } from "./block-chrome";
 import { addBlockActions } from "./block-actions";
@@ -120,6 +121,7 @@ interface ChromeHold {
 
 type RenderBlock =
   | Extract<ParsedBlock, { mode: "inline" }>
+  | Extract<ParsedBlock, { mode: "openui" }>
   | Extract<ParsedBlock, { mode: "widget" }>;
 
 /** Explicit `min-height` from block config, or null. */
@@ -295,15 +297,46 @@ export class WidgetRenderer {
     if (adopted) return;
     const chrome = newChrome?.chrome ?? null;
 
-    if (block.mode === "inline") {
-      if (this.getSettings().enableInline === false) {
-        chrome?.setError("Inline blocks are disabled in settings.");
-        el.createEl("div", {
-          text: "Janus: inline blocks are disabled in settings.",
-          cls: "janus-error"
+    if ((block.mode === "inline" || block.mode === "openui") && this.getSettings().enableInline === false) {
+      chrome?.setError("Inline and OpenUI blocks are disabled in settings.");
+      el.createEl("div", {
+        text: "Janus: inline and OpenUI blocks are disabled in settings.",
+        cls: "janus-error"
+      });
+      return;
+    }
+
+    if (block.mode === "openui") {
+      const shell = this.createLoadingShell(el, ctx, "OpenUI", block.config, heightKey);
+      chrome?.setAssets([]);
+      try {
+        const rendered = renderOpenUi(block.content);
+        if (shell.canceled) return;
+        if (rendered.errors.length) {
+          const message = rendered.errors.join("; ");
+          chrome?.setError(message);
+          this.renderLoadError(shell.host, `Janus – OpenUI: ${message}`);
+          return;
+        }
+        const mountError = this.mount(shell, "OpenUI", block.config, rendered.markup, JANUS_OPENUI_CSS, "", ctx, api, {
+          instanceKey,
+          heightKey,
+          binding: { el, ctx },
+          assets: [],
+          chrome: newChrome
         });
-        return;
+        if (mountError) chrome?.setError(mountError);
+        else chrome?.setStatus("ok");
+      } catch (error) {
+        if (shell.canceled) return;
+        chrome?.setError(errorMessage(error));
+        this.renderLoadError(shell.host, `Janus – OpenUI: ${errorMessage(error)}`);
+        console.error("Janus OpenUI error:", error);
       }
+      return;
+    }
+
+    if (block.mode === "inline") {
       const shell = this.createLoadingShell(el, ctx, "inline", block.config, heightKey);
       try {
         const parsed = parseInlineHtml(block.content);
@@ -591,7 +624,7 @@ export class WidgetRenderer {
     skeleton.createDiv({ cls: "janus-skeleton-line janus-skeleton-wide" });
     skeleton.createDiv({ cls: "janus-skeleton-line janus-skeleton-medium" });
     const status = host.createDiv({ cls: "janus-loading-status", attr: { role: "status" } });
-    status.setText("Loading widget");
+    status.setText(label === "OpenUI" ? "Loading OpenUI" : "Loading widget");
 
     const shell: LoadingShell = { host, child: new MarkdownRenderChild(host), canceled: false };
     shell.child.onunload = () => {
@@ -642,7 +675,7 @@ export class WidgetRenderer {
     binding: BlockBinding,
     newChrome: ChromeHandle | null
   ): boolean {
-    if (block.mode !== "widget" && block.mode !== "inline") return false;
+    if (block.mode !== "widget" && block.mode !== "inline" && block.mode !== "openui") return false;
     const signature = blockSignature(block);
     for (const entry of this.mounted) {
       if (entry.done || entry.key !== key) continue;
@@ -1088,22 +1121,26 @@ export class WidgetRenderer {
     const card = el.createDiv({ cls: "janus-error" });
     const shown = name.trim() ? `“${truncate(name.trim(), 80)}” is not a widget name.` : "This block has no widget name.";
     card.createDiv({ text: `Janus: ${shown}` });
-    card.createDiv({ text: "Add @inline as the first line to render HTML, CSS or JavaScript here." });
-    const button = card.createEl("button", { text: "Add @inline", cls: "janus-error-action" });
-    button.type = "button";
-    button.addEventListener("click", () => {
-      void this.addInlineMarker(el, ctx, button);
-    });
+    card.createDiv({ text: "Add @inline for HTML, CSS or JavaScript, or @openui for an OpenUI program, as the first line." });
+    const actions = card.createDiv({ cls: "janus-error-actions" });
+    for (const marker of ["@inline", "@openui"]) {
+      const button = actions.createEl("button", { text: `Add ${marker}`, cls: "janus-error-action" });
+      button.type = "button";
+      button.addEventListener("click", () => {
+        void this.addBlockMarker(el, ctx, button, marker);
+      });
+    }
   }
 
-  private async addInlineMarker(
+  private async addBlockMarker(
     el: HTMLElement,
     ctx: MarkdownPostProcessorContext,
-    button: HTMLButtonElement
+    button: HTMLButtonElement,
+    marker: string
   ): Promise<void> {
     const info = ctx.getSectionInfo(el);
     if (!info) {
-      button.textContent = "Add @inline manually";
+      button.textContent = `Add ${marker} manually`;
       button.disabled = true;
       return;
     }
@@ -1118,7 +1155,7 @@ export class WidgetRenderer {
     button.disabled = true;
     try {
       await this.app.vault.process(file, content => {
-        const next = insertInlineMarker(content, info.lineStart);
+        const next = insertBlockMarker(content, info.lineStart, marker);
         if (next === null) throw new Error("BLOCK_NOT_FOUND");
         return next;
       });
@@ -1126,9 +1163,9 @@ export class WidgetRenderer {
     } catch (error) {
       button.textContent = errorMessage(error) === "BLOCK_NOT_FOUND"
         ? "Could not update the block"
-        : "Failed; add @inline manually";
+        : `Failed; add ${marker} manually`;
       button.disabled = false;
-      console.error("Janus inline marker error:", error);
+      console.error("Janus block marker error:", error);
     }
   }
 

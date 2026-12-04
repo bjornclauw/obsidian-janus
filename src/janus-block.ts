@@ -40,6 +40,7 @@ function parseConfigLines(lines: string[]): WidgetConfig {
 export type ParsedBlock =
   | { mode: "picker" }
   | { mode: "inline"; content: string; config: WidgetConfig }
+  | { mode: "openui"; content: string; config: WidgetConfig }
   | { mode: "widget"; widget: string; config: WidgetConfig }
   | { mode: "invalid"; widget: string };
 
@@ -49,6 +50,20 @@ export function parseBlock(source: string): ParsedBlock {
 
   const lines = text.split(/\r?\n/);
   const first = (lines[0] ?? "").trim();
+  if (first.toLowerCase() === "@openui") {
+    const body = lines.slice(1);
+    let configIndex = -1;
+    for (let index = body.length - 1; index >= 0; index--) {
+      if (body[index].trim().toLowerCase() === "@config") {
+        configIndex = index;
+        break;
+      }
+    }
+    const content = (configIndex === -1 ? body : body.slice(0, configIndex)).join("\n");
+    const config = configIndex === -1 ? {} : parseConfigLines(body.slice(configIndex + 1));
+    return { mode: "openui", content, config };
+  }
+
   if (first.toLowerCase() === "@inline") {
     const body = lines.slice(1);
     let configIndex = -1;
@@ -76,13 +91,14 @@ export function parseBlock(source: string): ParsedBlock {
 export function blockSignature(block: ParsedBlock): string {
   const config = "config" in block ? block.config : {};
   const entries = Object.keys(config).sort().map(key => [key, typeof config[key], config[key]]);
-  const body = block.mode === "inline" ? block.content : block.mode === "widget" ? block.widget : "";
+  const body = block.mode === "inline" || block.mode === "openui" ? block.content : block.mode === "widget" ? block.widget : "";
   return JSON.stringify([block.mode, body, entries]);
 }
 
-/** Stable seed for per-instance state: widget id or inline content, never config. */
+/** Stable seed for per-instance state: widget id or block content, never config. */
 export function blockStateSeed(block: ParsedBlock): string {
   if (block.mode === "inline") return `inline\n${block.content}`;
+  if (block.mode === "openui") return `openui\n${block.content}`;
   if (block.mode === "widget") return `widget\n${block.widget}`;
   return "";
 }
@@ -184,17 +200,20 @@ export function insertWidgetName(content: string, nearLine: number, widget: stri
   return lines.join(eol);
 }
 
-export function insertInlineMarker(content: string, nearLine: number): string | null {
+/** Add an `@inline` or `@openui` marker as the first line of a `janus` block. */
+export function insertBlockMarker(content: string, nearLine: number, marker = "@inline"): string | null {
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/);
   const range = findBlockRange(lines, nearLine);
   if (!range) return null;
 
+  const value = marker.trim().toLowerCase();
   const inner = lines.slice(range.open + 1, range.close);
-  if ((inner[0] ?? "").trim().toLowerCase() === "@inline") return content;
+  const first = (inner[0] ?? "").trim().toLowerCase();
+  if (first === value || first === "@inline" || first === "@openui") return content;
 
   const indent = lines[range.open].match(/^\s*/)?.[0] ?? "";
-  lines.splice(range.open + 1, 0, `${indent}@inline`);
+  lines.splice(range.open + 1, 0, `${indent}${value}`);
   return lines.join(eol);
 }
 
@@ -225,7 +244,7 @@ export function updateConfig(content: string, lineStart: number, patch: ConfigPa
 
   let configStart: number;
   let indent: string;
-  if (firstContent.trim().toLowerCase() === "@inline") {
+  if (firstContent.trim().toLowerCase() === "@inline" || firstContent.trim().toLowerCase() === "@openui") {
     let marker = -1;
     for (let index = inner.length - 1; index >= 0; index--) {
       if (inner[index].trim().toLowerCase() === "@config") {
@@ -233,7 +252,7 @@ export function updateConfig(content: string, lineStart: number, patch: ConfigPa
         break;
       }
     }
-    if (marker === -1) throw new Error("CONFIG_UNSUPPORTED: inline blocks need an @config section.");
+    if (marker === -1) throw new Error("CONFIG_UNSUPPORTED: this block needs an @config section.");
     configStart = marker + 1;
     indent = inner[marker].match(/^\s*/)?.[0] ?? "";
   } else {

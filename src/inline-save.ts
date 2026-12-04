@@ -31,13 +31,13 @@ export class InlineSaveController {
     const view = this.app.workspace.getActiveViewOfType(MarkdownView);
     const file = view?.file;
     if (!view || !file) {
-      new Notice("Janus: open a note with an inline block.");
+      new Notice("Janus: open a note with an inline block. OpenUI blocks cannot be saved as a widget.");
       return;
     }
 
     const found = findInlineBlockAtLine(view.editor.getValue(), view.editor.getCursor().line);
     if (!found) {
-      new Notice("Janus: place the cursor in an inline janus block.");
+      new Notice("Janus: place the cursor in an inline janus block. OpenUI blocks cannot be saved as a widget.");
       return;
     }
 

@@ -27,5 +27,9 @@
     "obsidian": "^1.14.4",
     "playwright": "^1.65.2",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@openuidev/lang-core": "^1.2.0",
+    "zod": "^4.6.7"
   }
 }

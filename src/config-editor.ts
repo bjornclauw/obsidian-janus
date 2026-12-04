@@ -14,12 +14,12 @@ interface ConfigRow {
   value: HTMLInputElement | HTMLTextAreaElement;
 }
 
-/** True when an inline block has an `@config` marker after the `@inline` line. */
-export function hasInlineConfig(source: string): boolean {
-  return String(source)
-    .split(/\r?\n/)
-    .slice(1)
-    .some(line => line.trim().toLowerCase() === "@config");
+/** True when an `@inline` or `@openui` block has a trailing `@config` marker. */
+export function hasConfigSection(source: string): boolean {
+  const lines = String(source).split(/\r?\n/);
+  const first = (lines[0] ?? "").trim().toLowerCase();
+  if (first !== "@inline" && first !== "@openui") return false;
+  return lines.slice(1).some(line => line.trim().toLowerCase() === "@config");
 }
 
 /** Only the entries that differ, with null for removed keys. */
