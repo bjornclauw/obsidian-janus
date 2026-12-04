@@ -1,18 +1,25 @@
 # Maintenance overview
 
+This example uses the official OpenUI component vocabulary. It needs the official Janus
+OpenUI component pack; until the pack loader and pack are available, the block reports
+that component packs are not available.
+
 ```janus
 @openui
-root = JanusRoot("Maintenance overview", [
-  Stack([
-    Row([
-      Metric("Open faults", 12),
-      Metric("Critical", 3),
-      Metric("Awaiting parts", 5)
-    ]),
-    Card("Shift notes", [
-      Badge("Inspection required"),
-      Text("Line 2 has a recurring bearing temperature alarm."),
-      Text("Confirm the lubrication check before returning the asset to service.")
+root = Stack([
+  Card([
+    CardHeader("Maintenance overview"),
+    BarChart(
+      ["Mon", "Tue", "Wed", "Thu", "Fri"],
+      [Series("Open faults", [12, 10, 9, 8, 7]), Series("Critical", [3, 2, 2, 1, 1])]
+    )
+  ]),
+  Card([
+    CardHeader("Shift notes"),
+    TextContent("Line 2 has a recurring bearing temperature alarm."),
+    Table([
+      Col("Check", ["Lubrication", "Alignment"]),
+      Col("Status", ["Open", "Planned"])
     ])
   ])
 ])

@@ -1,0 +1,161 @@
+---
+title: OpenUI integration guide
+summary: Official OpenUI vocabulary, vault packs, native renderers and the implementation decisions for Janus.
+status: active
+review_status: needs-review
+created: 2026-12-04
+---
+
+# OpenUI integration guide
+
+## Goal
+
+Paste OpenUI Lang written for the **official OpenUI vocabulary** into a `janus` code block and render it natively in Obsidian.
+
+- No React in Janus.
+- Janus core stays small.
+- Component implementations live in vault packs.
+- Static rendering first; vault access and interactivity later.
+- No sandbox: packs run with the same trust as Janus widgets.
+
+## Non-goals for now
+
+- React or the upstream `@openuidev/react-ui` runtime.
+- A reduced “Janus subset” of official components.
+- Built-in OpenUI component implementations in core.
+- Actions, state, Query/Mutation, streaming.
+- A model or agent connection.
+- Parser weight optimisation.
+
+## Compatibility
+
+- Exact official component names and props. No Janus subset.
+- The official pack manifest is generated from `@openuidev/react-ui/genui-lib` at build time, pinned to an upstream version.
+- The official pack is a **native port** of those components. React never ships.
+- The current built-in `JanusRoot`, `Metric`, `Badge`, `DonutChart` and `Sparkline` set is a prototype and is not the official vocabulary. It will be replaced by the official pack.
+
+## Architecture
+
+**Janus core**
+
+- Parses `@openui` blocks and block config.
+- Loads packs, builds the parser, dispatches rendering.
+- Shows install/update prompts for missing packs or components.
+- Contains no component names, schemas, root or renderers.
+
+**Official pack**
+
+- Owns the official vocabulary: component names, props, signatures, descriptions, root and child unions.
+- Owns the native renderers and CSS.
+- Declares the OpenUI root (`Stack` in the current official library).
+
+**Custom packs**
+
+- Same format as the official pack.
+- Extend the vocabulary with user- or agent-authored components.
+
+**Rendering**
+
+- One Shadow DOM per block.
+- Render the tree to one HTML/SVG string, then one `innerHTML`.
+- No React, no per-component shadow roots, no framework runtime.
+
+## Pack format
+
+```text
+Janus/openui/packs/<id>/
+  pack.json      apiVersion, version, minJanus, root, components
+  render.js      classic script registering native renderers
+  style.css      scoped by the block's Shadow DOM
+```
+
+`pack.json` per component:
+
+- name;
+- description;
+- prompt signature;
+- JSON Schema for props;
+- renderer name.
+
+Manifests are read without executing pack code. Renderers are loaded lazily when used.
+
+## Validation and availability
+
+This is two separate layers.
+
+**Zod / `lang-core`**
+
+- Parses the syntax.
+- Validates props against the schemas of the installed packs.
+- Reports unknown components, missing required props, type errors and excess arguments.
+- Does not install packs, choose renderers or show placeholders.
+- Does not escape text; the native renderer does.
+
+**Janus core**
+
+- Detects an `@openui` block.
+- Checks whether the official pack is installed.
+- Builds the parser schema from all installed packs.
+- Shows an install card when the official pack is missing.
+- Shows an update/install hint when a block uses a component that is not in the installed schema.
+- Shows an inline placeholder when a component exists in the schema but has no renderer yet.
+
+So zod handles “is this props object valid?”; Janus core handles “can I render this component at all?”
+
+## Distribution
+
+- Official pack download lives in **Settings → OpenUI components**.
+- For now, create one manual `official` pack with a small component selection and copy it to `Janus/openui/packs/official/`.
+- Pack updates are independent of Janus releases. New components render after the pack is updated.
+- Obsidian policy: plugins must not install or update themselves or their dependencies. Confirm the download approach before a community release; bundled or manual install is the safe fallback.
+
+## Precedence and collisions
+
+- Pack IDs are unique.
+- Component names are globally unique.
+- The official pack owns the official names.
+- A custom pack that declares an existing component name is rejected with an error naming both packs.
+- Only the official pack declares the root component.
+- Duplicate names inside one pack make the pack invalid.
+- No overrides in v1. Explicit overrides can be added later with a confirmation step.
+
+## First manual test pack
+
+Use official names and props from the extracted manifest. Keep it small:
+
+- Layout: `Stack` (root), `Card`, `CardHeader`
+- Content: `TextContent`, `BoldText`, `Tag`
+- Charts: `BarChart`, `LineChart`, `PieChart`; helper `Series`
+- Data: `Table`, `Col`
+- Optional: `Callout`
+
+Notes:
+
+- `BarChart` and `LineChart` take `labels` plus `series`; each `Series(category, values)` is one series.
+- `PieChart` takes `labels` plus `values`.
+- `Table` takes `columns`; each `Col(label, data, type?)` holds one column.
+- Everything outside this selection shows a placeholder until the pack grows.
+
+## Performance target
+
+Match the existing Janus HTML widget model:
+
+- parse once;
+- render to a string once;
+- one Shadow DOM;
+- one `innerHTML`;
+- lazy pack scripts, cached after first use.
+
+## Security
+
+- No sandbox.
+- The official pack is trusted, like plugin code.
+- Custom packs are user code and get the same warning as widgets.
+- Pack renderers and future action handlers can use the Janus API.
+
+## Later
+
+- Interactivity: actions, state, Query/Mutation and the Janus API bridge.
+- Full official component coverage.
+- Pack catalogue and widget pack dependencies.
+- Parser weight: lazy runtime or a smaller parser.

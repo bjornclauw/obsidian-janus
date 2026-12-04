@@ -88,74 +88,10 @@ test("parseBlock classifies picker, widget and marker-only inline blocks", () =>
   });
 });
 
-test("OpenUI renderer parses a Janus component tree and escapes text", () => {
-  const result = H.renderOpenUi('root = JanusRoot("Demo", [Stack([Heading("Status"), Metric("Open", 3), Text("<unsafe>")])])');
-  assert.deepEqual(result.errors, []);
-  assert.match(result.markup, /<h2>Demo<\/h2>/);
-  assert.match(result.markup, /<strong>3<\/strong>/);
-  assert.match(result.markup, /&lt;unsafe&gt;/);
-});
-
-test("OpenUI renderer reports incomplete, unresolved and wrong-root programs", () => {
-  const incomplete = H.renderOpenUi('root = JanusRoot("Demo", [Stack([Metric("Open", 3)');
-  assert.ok(incomplete.errors.some(message => /incomplete/i.test(message)));
-  assert.equal(incomplete.markup, "");
-
-  const unresolved = H.renderOpenUi('root = JanusRoot("Demo", [Stack([missing])])');
-  assert.ok(unresolved.errors.some(message => /Unresolved OpenUI references: missing/.test(message)));
-  assert.equal(unresolved.markup, "");
-
-  const wrongRoot = H.renderOpenUi('root = Stack([Text("x")])');
-  assert.ok(wrongRoot.errors.some(message => /root must be JanusRoot/.test(message)));
-  assert.equal(wrongRoot.markup, "");
-
-  const unknown = H.renderOpenUi('root = JanusRoot("Demo", [Unknown("x")])');
-  assert.ok(unknown.errors.some(message => /Unknown component/.test(message)));
-  assert.equal(unknown.markup, "");
-});
-
-test("OpenUI renderer requires a title so positional arguments stay unambiguous", () => {
-  const result = H.renderOpenUi('root = JanusRoot([Stack([Text("x")])])');
-  assert.ok(result.errors.length > 0);
+test("OpenUI rendering reports that component packs are not available", () => {
+  const result = H.renderOpenUi("root = Stack([])");
   assert.equal(result.markup, "");
-  const empty = H.renderOpenUi('root = JanusRoot("", [Stack([Text("x")])])');
-  assert.deepEqual(empty.errors, []);
-  assert.doesNotMatch(empty.markup, /<h2>/);
-});
-
-test("OpenUI renderer omits a card heading for an empty title and escapes every special character", () => {
-  const result = H.renderOpenUi('root = JanusRoot("A & B", [Card("", [Text("x < y & z \\"q\\" \'s\'")])])');
-  assert.deepEqual(result.errors, []);
-  assert.match(result.markup, /<h2>A &amp; B<\/h2>/);
-  assert.match(result.markup, /<section class="janus-openui-card"><p class="janus-openui-text">x &lt; y &amp; z &quot;q&quot; &#39;s&#39;<\/p><\/section>/);
-  assert.doesNotMatch(result.markup, /<h3>/);
-});
-
-test("OpenUI renderer fails closed for an empty program", () => {
-  const result = H.renderOpenUi("");
-  assert.ok(result.errors.length > 0);
-  assert.equal(result.markup, "");
-});
-
-test("OpenUI charts render native SVG and escape labels", () => {
-  const result = H.renderOpenUi('root = JanusRoot("Metrics", [BarChart("Tickets <today>", [3, 5, 2], ["Mon", "Tue", "Wed"]), LineChart("Trend", [1, 4, 2], ["A", "B", "C"]), DonutChart("SLA", 92, 100), Sparkline("Queue", [4, 6, 5, 8])])');
-  assert.deepEqual(result.errors, []);
-  assert.match(result.markup, /class="janus-openui-bar"/);
-  assert.match(result.markup, /class="janus-openui-line"/);
-  assert.match(result.markup, /class="janus-openui-donut-value"/);
-  assert.match(result.markup, /class="janus-openui-sparkline"/);
-  assert.match(result.markup, /Tickets &lt;today&gt;/);
-  assert.match(result.markup, />92%</);
-});
-
-test("OpenUI charts handle empty data and a flat sparkline", () => {
-  const empty = H.renderOpenUi('root = JanusRoot("Empty", [BarChart("None", []), LineChart("None", [])])');
-  assert.deepEqual(empty.errors, []);
-  assert.match(empty.markup, /No data\./);
-  const edge = H.renderOpenUi('root = JanusRoot("Edge", [Sparkline("Flat", [7, 7, 7]), DonutChart("Zero", 0, 0)])');
-  assert.deepEqual(edge.errors, []);
-  assert.match(edge.markup, />0%</);
-  assert.match(edge.markup, /0 \/ 100/);
+  assert.match(result.errors[0], /component packs are not available/i);
 });
 
 test("parseBlock keeps widget blocks even with non-config lines", () => {

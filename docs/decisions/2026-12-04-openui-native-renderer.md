@@ -8,6 +8,9 @@ review_status: needs-review
 
 # OpenUI uses a native Janus renderer
 
+> **Update 2026-12-04:** OpenUI components are pack-owned. Janus core ships no component
+> implementations. See [the OpenUI integration guide](../openui-integration-guide.md).
+
 ## Decision
 
 Janus will use `@openuidev/lang-core` for OpenUI Lang parsing and schema validation, but will render its own restricted component library to native markup inside the existing Janus Shadow DOM.

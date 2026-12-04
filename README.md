@@ -27,50 +27,16 @@ For a one-off panel, write the HTML, CSS and JavaScript in the note:
 ```
 ````
 
-### OpenUI block (experimental)
+### OpenUI block (in progress)
 
-Janus can render a static OpenUI Lang program directly in a note. OpenUI Lang is parsed
-with `@openuidev/lang-core`; Janus renders the supported components as native DOM inside
-the same Shadow DOM used by classic widgets.
+Janus recognizes `@openui` blocks and their optional trailing `@config`, but it ships no
+built-in OpenUI components. Components will come from vault packs; until the pack loader
+lands, an `@openui` block reports that component packs are not available. See
+[the OpenUI integration guide](docs/openui-integration-guide.md).
 
-````markdown
-```janus
-@openui
-root = JanusRoot("Maintenance overview", [
-  Stack([
-    Row([
-      Metric("Open faults", 12),
-      Metric("Critical", 3)
-    ]),
-    Card("Current status", [
-      Badge("Needs attention"),
-      Text("Line 2 requires inspection.")
-    ])
-  ])
-])
-```
-````
-
-The initial component set is `JanusRoot`, `Stack`, `Row`, `Card`, `Heading`, `Text`,
-`Metric`, `Badge`, `BarChart`, `LineChart`, `DonutChart` and `Sparkline`. Charts are
-native SVG and use Obsidian theme colours, so they need no chart library or remote asset.
-Text is rendered as text, not HTML. `JanusRoot` and `Card` take a title first; pass `""`
-to omit their heading. OpenUI blocks support the same optional trailing `@config` section
-as inline blocks and appear in the block header as `openui`. `JanusRoot` may hold `Stack`,
-`Row`, `Card` and the leaf components; `Stack` may hold `Row`, `Card` and leaves; `Row`
-may hold `Card` and leaves; `Card` holds leaves. Blocks follow the **Enable inline and
-OpenUI blocks** setting.
-
-Charts take a title, then data, then optional labels:
-`BarChart("Tickets", [18, 24, 21], ["Mon", "Tue", "Wed"])`,
-`LineChart("Response", [42, 38, 31])`, `DonutChart("SLA", 92, 100)` and
-`Sparkline("Queue", [4, 5, 6, 9])`.
-
-Use **Janus: copy OpenUI component prompt** from the command palette to copy the
-component-library prompt for an AI assistant. Janus does not contact an AI model:
-generation and streaming are intentionally left to the user's chosen assistant in this
-first iteration. OpenUI rendering is experimental and does not yet support Query,
-Mutation, model actions, state bindings or a visual Workbench.
+OpenUI blocks appear in the block header as `openui` and follow the **Enable inline and
+OpenUI blocks** setting. Pack loading, the official component pack and interactivity are
+the next implementation steps.
 
 ### Named widget
 
