@@ -3,7 +3,8 @@ title: The OpenUI runtime lives in the Janus plugin
 summary: State, actions, queries, streaming and validation belong to the host plugin; packs stay renderer-only and receive a native runtime context
 status: accepted
 created: 2026-12-04
-review_status: needs-review
+review_status: reviewed
+last_reviewed: 2026-12-04
 ---
 
 # The OpenUI runtime lives in the Janus plugin

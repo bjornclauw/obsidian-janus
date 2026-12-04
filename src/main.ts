@@ -39,6 +39,7 @@ import {
 } from "./janus-block";
 import { WidgetRenderer } from "./renderer";
 import { openUiSystemPrompt, renderOpenUi, renderOpenUiTree } from "./openui";
+import { formatOpenUiErrorDetails, renderOpenUiError } from "./openui-error";
 import {
   OpenUiPackRegistry,
   buildLibrarySchema,
@@ -338,6 +339,8 @@ export const _internals = {
   widgetBlockSource,
   renderOpenUi,
   renderOpenUiTree,
+  formatOpenUiErrorDetails,
+  renderOpenUiError,
   openUiSystemPrompt,
   OpenUiPackRegistry,
   buildLibrarySchema,

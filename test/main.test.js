@@ -92,6 +92,9 @@ test("OpenUI rendering reports that component packs are not available", async ()
   const result = await H.renderOpenUi("root = Stack([])");
   assert.equal(result.markup, "");
   assert.match(result.errors[0], /component packs are not available/i);
+  assert.equal(result.diagnostics[0].source, "runtime");
+  assert.equal(result.diagnostics[0].code, "runtime-error");
+  assert.match(result.diagnostics[0].hint, /Install/i);
 });
 
 function openUiTestApp(files) {
@@ -245,6 +248,39 @@ test("OpenUI pack loader builds a parser and renders static and mount components
     {}
   );
   assert.match(known.markup, /component <strong>Missing<\/strong> has no native renderer yet/);
+});
+
+test("OpenUI diagnostics keep structured validation fields", async () => {
+  const app = openUiTestApp(openUiTestPack());
+  const registry = new H.OpenUiPackRegistry(app, () => "Janus/openui/packs");
+  const result = await H.renderOpenUi("root = Stack([TextContent(1)])", registry, {});
+  assert.equal(result.markup, "");
+  assert.ok(result.diagnostics.length > 0);
+  const [diagnostic] = result.diagnostics;
+  assert.equal(diagnostic.source, "parser");
+  assert.equal(diagnostic.component, "TextContent");
+  assert.equal(diagnostic.path, "/text");
+  assert.equal(typeof diagnostic.code, "string");
+  assert.match(diagnostic.message, /expects string|got number/i);
+  assert.match(result.errors[0], /expects string|got number/i);
+});
+
+test("OpenUI error details format the location, fix and code", () => {
+  const text = H.formatOpenUiErrorDetails([
+    {
+      source: "parser",
+      code: "type-mismatch",
+      message: "field \"/rules\" expects object but got string",
+      component: "Chips",
+      statementId: "woTypeChips",
+      path: "/rules",
+      hint: "Move the default value to the fifth argument."
+    }
+  ]);
+  assert.match(text, /OpenUI validation errors \(1\)/);
+  assert.match(text, /Chips · woTypeChips · \/rules/);
+  assert.match(text, /Fix: Move the default value to the fifth argument\./);
+  assert.match(text, /type-mismatch \(parser\)/);
 });
 
 test("OpenUI prompt is built from the installed packs", async () => {

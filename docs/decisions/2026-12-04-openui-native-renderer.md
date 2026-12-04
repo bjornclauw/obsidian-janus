@@ -3,7 +3,8 @@ title: OpenUI uses a native Janus renderer
 summary: Parse OpenUI Lang with lang-core and render a restricted component library as native DOM inside the existing Shadow DOM
 status: accepted
 created: 2026-12-04
-review_status: needs-review
+review_status: reviewed
+last_reviewed: 2026-12-04
 ---
 
 # OpenUI uses a native Janus renderer

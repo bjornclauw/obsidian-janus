@@ -122,6 +122,11 @@ class Setting {
   }
 }
 
+function setIcon(el, name) {
+  if (!el.dataset) el.dataset = {};
+  el.dataset.icon = name;
+}
+
 function getAllTags(cache) {
   const tags = [];
   for (const tag of cache?.tags ?? []) {
@@ -148,5 +153,6 @@ module.exports = {
   PluginSettingTab,
   Setting,
   Vault,
-  getAllTags
+  getAllTags,
+  setIcon
 };

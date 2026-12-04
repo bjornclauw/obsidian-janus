@@ -3,7 +3,8 @@ title: The official OpenUI pack lives in its own repository
 summary: Build and release the official pack from janus-openui-pack; the plugin repository owns the pack format and loader only
 status: accepted
 created: 2026-12-04
-review_status: needs-review
+review_status: reviewed
+last_reviewed: 2026-12-04
 ---
 
 # The official OpenUI pack lives in its own repository

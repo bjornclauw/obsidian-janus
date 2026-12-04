@@ -29,6 +29,7 @@ import {
 import type { ConfigPatch, ParsedBlock } from "./janus-block";
 import { InlineSaveController } from "./inline-save";
 import { openUiSystemPrompt, renderOpenUi } from "./openui";
+import { renderOpenUiError } from "./openui-error";
 import { OpenUiPackRegistry, openUiPacksPath } from "./openui-pack";
 import { blockKind, blockLabel, chromeEnabled, createBlockChrome } from "./block-chrome";
 import type { BlockChrome } from "./block-chrome";
@@ -327,8 +328,9 @@ export class WidgetRenderer {
         if (shell.canceled) return;
         if (rendered.errors.length) {
           const message = rendered.errors.join("; ");
-          chrome?.setError(message);
-          this.renderLoadError(shell.host, `Janus – OpenUI: ${message}`);
+          const count = rendered.diagnostics?.length ?? 0;
+          chrome?.setError(count > 1 ? `${count} OpenUI errors` : message);
+          renderOpenUiError(shell.host, rendered.diagnostics ?? [], message);
           return;
         }
         const mountError = this.mount(shell, "OpenUI", block.config, rendered.markup, rendered.css, "", ctx, api, {
@@ -343,8 +345,9 @@ export class WidgetRenderer {
         else chrome?.setStatus("ok");
       } catch (error) {
         if (shell.canceled) return;
-        chrome?.setError(errorMessage(error));
-        this.renderLoadError(shell.host, `Janus – OpenUI: ${errorMessage(error)}`);
+        const message = errorMessage(error);
+        chrome?.setError(message);
+        renderOpenUiError(shell.host, [], message);
         console.error("Janus OpenUI error:", error);
       }
       return;

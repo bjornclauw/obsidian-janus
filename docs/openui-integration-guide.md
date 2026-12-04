@@ -2,8 +2,9 @@
 title: OpenUI integration guide
 summary: Official OpenUI vocabulary, vault packs, native renderers and the implementation decisions for Janus.
 status: active
-review_status: needs-review
+review_status: reviewed
 created: 2026-12-04
+last_reviewed: 2026-12-04
 ---
 
 # OpenUI integration guide
@@ -186,6 +187,12 @@ This is two separate layers.
 - Shows an inline placeholder when a component exists in the schema but has no renderer yet.
 
 So zod handles “is this props object valid?”; Janus core handles “can I render this component at all?”
+
+Validation errors render as a compact card inside the block: the first error's component,
+statement and field path, the problem, the component signature as the fix hint, the remaining
+errors behind “Show all N errors”, raw diagnostics behind “Raw details”, and Copy details /
+integration guide actions. The card uses Obsidian theme variables and stays a block in the
+note.
 
 ## Distribution
 
