@@ -29,7 +29,13 @@ Implementation follows [the OpenUI integration guide](../../docs/openui-integrat
 
 The official pack is built and released from the separate `janus-openui-pack` repository;
 this repository owns the pack format, loader, prompt assembly and fixture tests. See
-[the decision](../../docs/decisions/2026-12-04-official-openui-pack-repo.md).
+[the pack decision](../../docs/decisions/2026-12-04-official-openui-pack-repo.md).
+
+The OpenUI runtime (state and bindings, actions, queries/mutations, streaming and form
+validation) also lives in this repository; the pack stays renderer-only and will receive a
+native `ctx.openui` contract. See
+[the runtime decision](../../docs/decisions/2026-12-04-openui-runtime-in-plugin.md) and
+[the runtime contract](../../docs/openui-runtime-contract.md).
 
 ## Tasks
 
@@ -55,7 +61,49 @@ this repository owns the pack format, loader, prompt assembly and fixture tests.
 - [x] Add a showcase note that exercises all 82 components; installed as `Janus OpenUI component showcase.md` and versioned in the pack repo as `examples/component-showcase.md`.
 - [ ] Generate and release the first official pack from `@openuidev/react-ui@0.20.3`.
 - [ ] Add the official-pack install/update action after the pack repository publishes releases.
+- [x] Define the OpenUI runtime contract and component mapping in `docs/openui-runtime-contract.md`.
+- [ ] Milestone A: add the native `ctx.openui` local runtime contract to the pack renderer API.
+- [ ] Milestone A: implement state/bindings and local action dispatch (`@Set`, `@Reset`, `@OpenUrl`, local `Action`).
+- [ ] Milestone A: add the minimal `@OpenUrl` guard (http/https only, reject `javascript:`/`data:`/`file:`, confirm external).
+- [ ] Milestone A: implement the form field store, defaults and validation.
+- [ ] Milestone A: add local interaction browser/integration tests and advertise supported local actions in the prompt.
+- [ ] Milestone B: model/agent connection and `@ToAssistant`.
+- [ ] Milestone B: streaming/partial rendering.
+- [ ] Milestone B: Query/Mutation and tool provider.
+- [ ] Milestone B: persistent state across reloads.
+- [ ] Milestone B: full external action policy beyond the `@OpenUrl` guard.
+- [x] Add a pack-side `ctx.openui` contract mock and conformance tests.
+- [ ] Add a plugin integration test against a pinned pack artifact.
 - [ ] Verify the official pack note in Obsidian (manual).
+
+## Deferred host integrations (Milestone B)
+
+These are intentionally out of scope for the local interaction milestone. They need a source
+of generated content, a data layer or a policy decision, not just more renderers. The
+technical shape is in `docs/openui-runtime-contract.md`; this section is the "do not forget"
+list.
+
+- **Model/agent connection** — a transport to a model or agent that emits OpenUI Lang and
+  receives `@ToAssistant` messages. Unlocks generated UI and conversational follow-ups. Needs
+  provider settings, request/response plumbing, API-key/security handling, a protocol choice
+  and error/retry UX. Revisit when Janus gets an assistant/agent transport.
+- **Streaming** — render a program while it is still being generated: partial parse,
+  progressive mount, skeletons, disabled controls and deferred default hydration. Needs a
+  streaming source (the model/agent connection) and loading/retry UI. Revisit when generation
+  happens live; pasted complete blocks do not need it.
+- **Query/Mutation and tool provider** — host tools for data reads/writes plus `Query(...)`,
+  `Mutation(...)` and `@Run`. Unlocks data-driven tables/charts and save flows. Needs a tool
+  registry (function map or MCP-style client), argument validation, defaults, loading/error/
+  retry, permissions/allowlists and possibly Janus vault tools. Revisit when Janus exposes
+  data tools.
+- **Persistent state across reloads** — persist `$variables` and form fields per block across
+  note reloads/sessions. Needs a storage location (plugin data or note frontmatter), stable
+  block identity, versioning/migration, conflict handling and privacy decisions. Revisit when
+  users need forms to survive a reload; in-memory state is enough for local parity.
+- **Full external action policy** — a policy for actions with effects outside the block:
+  custom actions, network or vault mutations, domain allowlists, confirmations and audit.
+  Milestone A only needs the minimal `@OpenUrl` guard. Revisit when Janus has external
+  actions to govern.
 
 ## Review and verification
 

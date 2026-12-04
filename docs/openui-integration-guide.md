@@ -73,6 +73,37 @@ Janus does not run OpenUI actions, state, Query or Mutation yet; pack controls m
 `janus-openui-action`, `janus-openui-change` and `janus-openui-submit` DOM events for a
 future bridge, but nothing consumes them today.
 
+## Runtime boundary
+
+The OpenUI runtime lives in **this plugin**, built on the framework-free parts of
+`@openuidev/lang-core`. The pack stays renderer-only. See
+[the decision](decisions/2026-12-04-openui-runtime-in-plugin.md) and
+[the runtime contract](openui-runtime-contract.md) for the full capability list.
+
+The current milestone is **local interaction**: state and bindings, local `@Set`/`@Reset`/
+`@OpenUrl` actions, forms and validation. `@ToAssistant`, streaming, Query/Mutation and a
+model/tool provider are later host integrations.
+
+**Plugin runtime**
+
+- Evaluates `$variables` and bindings, stores state and rerenders on change.
+- Runs actions (`@Set`, `@Reset`, `@Run`, `@ToAssistant`, `@OpenUrl`, `Action([...])`).
+- Runs queries and mutations, manages loading/error state and feeds results into props.
+- Handles streaming/partial programs and form validation.
+
+**Pack contract**
+
+- Receives evaluated props.
+- Calls a plain `ctx.openui` object instead of implementing runtime state.
+- Uses `ctx.openui.run(action)`, `getFieldValue`, `setFieldValue`, `isStreaming`,
+  `isLoading` and `validateForm` equivalents.
+- Keeps local UI behaviour in `mount`; it does not own the state store, queries, the assistant
+  connection or trust policy.
+
+The React pack consumes the same capabilities through `@openuidev/react-lang` hooks. Those
+hooks are React-only; the native contract mirrors the capabilities, not the hook code. Until
+the runtime lands, the DOM events above are the temporary bridge.
+
 ## Pack format
 
 ```text
@@ -234,6 +265,9 @@ Match the existing Janus HTML widget model:
 
 ## Later
 
-- Interactivity: actions, state, Query/Mutation and the Janus API bridge.
+- Milestone B host integrations: model/agent connection and `@ToAssistant`, streaming,
+  Query/Mutation with a tool provider, persistent state across reloads, and a full external
+  action policy. The technical shape is in
+  [the runtime contract](openui-runtime-contract.md).
 - Pack catalogue and widget pack dependencies.
 - Parser weight: lazy runtime or a smaller parser.

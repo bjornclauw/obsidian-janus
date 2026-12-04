@@ -45,9 +45,10 @@ own prompt groups, examples and rules.
 
 The official pack is built and released from the separate
 [`janus-openui-pack`](https://github.com/bjornclauw/janus-openui-pack) repository. It provides
-native renderers for the full official component set; OpenUI actions, state and queries
-remain future work. Copy its `pack.json`, `render.js` and `style.css` to
-`Janus/openui/packs/openui-official/`. The pack in
+native renderers for the full official component set. The OpenUI runtime — state, actions,
+queries, streaming and validation — belongs to this plugin; the pack stays renderer-only and
+will receive a native `ctx.openui` contract. Copy the pack's `pack.json`, `render.js` and
+`style.css` to `Janus/openui/packs/openui-official/`. The pack in
 [`examples/openui-test-pack`](examples/openui-test-pack) is a loader fixture and shows both
 the static and mount contracts; it is not the normal installed pack. Component names are
 globally unique, so install only one of them.

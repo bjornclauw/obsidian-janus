@@ -29,5 +29,5 @@ Working state lives in Markdown files, not in chat. The dashboard reads them, so
 ## Conventions
 
 - Widget docs and skills live in the sibling `janus-catalog` repository (`docs/` and `skills/`); keep them in sync there, not in this repo.
-- The official OpenUI pack lives in the sibling `janus-openui-pack` repository. This repo owns the pack format, loader and fixture tests; see `docs/decisions/2026-12-04-official-openui-pack-repo.md`.
+- The official OpenUI pack lives in the sibling `janus-openui-pack` repository. This repo owns the pack format, loader, the OpenUI runtime (state, actions, queries, streaming, validation) and fixture tests; the pack stays renderer-only. See `docs/decisions/2026-12-04-official-openui-pack-repo.md` and `docs/decisions/2026-12-04-openui-runtime-in-plugin.md`.
 - All text in the project — docs, user-facing strings, code identifiers and comments — is English (agreed 2026-11-11; replaces the earlier Dutch strings convention). The default `dateField` is `date`; notes using older Dutch frontmatter keys must pass `dateField` explicitly.
