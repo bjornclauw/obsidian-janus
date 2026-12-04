@@ -28,7 +28,8 @@ import {
 } from "./janus-block";
 import type { ConfigPatch, ParsedBlock } from "./janus-block";
 import { InlineSaveController } from "./inline-save";
-import { JANUS_OPENUI_CSS, renderOpenUi } from "./openui";
+import { renderOpenUi } from "./openui";
+import { OpenUiPackRegistry, openUiPacksPath } from "./openui-pack";
 import { blockKind, blockLabel, chromeEnabled, createBlockChrome } from "./block-chrome";
 import type { BlockChrome } from "./block-chrome";
 import { addBlockActions } from "./block-actions";
@@ -260,12 +261,20 @@ function createScopedWindow(
 export class WidgetRenderer {
   private readonly mounted = new Set<MountedWidget>();
   private readonly heights = new Map<string, number>();
+  private readonly openUi: OpenUiPackRegistry;
 
   constructor(
     private readonly app: App,
     private readonly getSettings: () => JanusSettings,
     private readonly save: InlineSaveController
-  ) {}
+  ) {
+    this.openUi = new OpenUiPackRegistry(app, () => openUiPacksPath(this.getSettings().vaultRoot));
+  }
+
+  /** Drop the cached OpenUI pack runtime so the next render reads the vault again. */
+  reloadOpenUiPacks(): void {
+    this.openUi.reset();
+  }
 
   async renderWidget(
     source: string,
@@ -310,7 +319,7 @@ export class WidgetRenderer {
       const shell = this.createLoadingShell(el, ctx, "OpenUI", block.config, heightKey);
       chrome?.setAssets([]);
       try {
-        const rendered = renderOpenUi(block.content);
+        const rendered = await renderOpenUi(block.content, this.openUi, block.config);
         if (shell.canceled) return;
         if (rendered.errors.length) {
           const message = rendered.errors.join("; ");
@@ -318,12 +327,13 @@ export class WidgetRenderer {
           this.renderLoadError(shell.host, `Janus – OpenUI: ${message}`);
           return;
         }
-        const mountError = this.mount(shell, "OpenUI", block.config, rendered.markup, JANUS_OPENUI_CSS, "", ctx, api, {
+        const mountError = this.mount(shell, "OpenUI", block.config, rendered.markup, rendered.css, "", ctx, api, {
           instanceKey,
           heightKey,
           binding: { el, ctx },
           assets: [],
-          chrome: newChrome
+          chrome: newChrome,
+          mount: rendered.mount
         });
         if (mountError) chrome?.setError(mountError);
         else chrome?.setStatus("ok");
@@ -458,6 +468,7 @@ export class WidgetRenderer {
       binding: BlockBinding;
       assets: string[];
       chrome: ChromeHandle | null;
+      mount?: (root: HTMLElement, janus: WidgetApi, config: WidgetConfig) => (() => void) | void;
     }
   ): string | null {
     const { host, child } = shell;
@@ -586,6 +597,10 @@ export class WidgetRenderer {
     child.onunload = () => this.releaseOwner(entry, child);
 
     try {
+      if (options.mount) {
+        const cleanup = options.mount(htmlEl, widgetApi, readonlyConfig);
+        if (typeof cleanup === "function") unloadCallbacks.add(cleanup);
+      }
       const runner = new Function("janus", "root", "host", "document", "window", js);
       runner(widgetApi, scopedRoot, host, scopedDocument, scopedWindow);
       return null;

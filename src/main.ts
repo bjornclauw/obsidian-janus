@@ -38,7 +38,13 @@ import {
   widgetBlockSource
 } from "./janus-block";
 import { WidgetRenderer } from "./renderer";
-import { renderOpenUi } from "./openui";
+import { renderOpenUi, renderOpenUiTree } from "./openui";
+import {
+  OpenUiPackRegistry,
+  buildLibrarySchema,
+  openUiPacksPath,
+  validatePackManifest
+} from "./openui-pack";
 import { InlineSaveController } from "./inline-save";
 import { blockKind, blockLabel, chromeEnabled } from "./block-chrome";
 import { saveInlineWidget, slugifyWidgetId, uniqueWidgetId } from "./save-widget";
@@ -81,6 +87,15 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
       name: "Janus: save inline block as widget",
       callback: () => {
         void this.save.saveFromCommand();
+      }
+    });
+
+    this.addCommand({
+      id: "janus-reload-openui-packs",
+      name: "Janus: reload OpenUI component packs",
+      callback: () => {
+        this.renderer.reloadOpenUiPacks();
+        this.app.workspace.getActiveViewOfType(MarkdownView)?.previewMode?.rerender?.();
       }
     });
 
@@ -186,5 +201,10 @@ export const _internals = {
   updateConfig,
   widgetBlockSource,
   renderOpenUi,
+  renderOpenUiTree,
+  OpenUiPackRegistry,
+  buildLibrarySchema,
+  validatePackManifest,
+  openUiPacksPath,
   JanusApi
 };

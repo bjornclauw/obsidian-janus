@@ -27,16 +27,26 @@ For a one-off panel, write the HTML, CSS and JavaScript in the note:
 ```
 ````
 
-### OpenUI block (in progress)
+### OpenUI block (experimental)
 
-Janus recognizes `@openui` blocks and their optional trailing `@config`, but it ships no
-built-in OpenUI components. Components will come from vault packs; until the pack loader
-lands, an `@openui` block reports that component packs are not available. See
+Janus renders OpenUI Lang from vault component packs. It ships no built-in components.
+
+A pack lives in `Janus/openui/packs/<id>/`:
+
+```text
+pack.json    component names, props, signatures and root
+render.js    native renderers
+style.css    pack styles
+```
+
+`render.js` registers static renderers with `janus.openui.register` and may add a `mount`
+function for interactive components. The test pack in
+[`examples/openui-test-pack`](examples/openui-test-pack) shows both modes; copy it to
+`Janus/openui/packs/janus-test/` to try it.
+
+OpenUI blocks support the same optional trailing `@config` as inline blocks and follow
+the **Enable inline and OpenUI blocks** setting. See
 [the OpenUI integration guide](docs/openui-integration-guide.md).
-
-OpenUI blocks appear in the block header as `openui` and follow the **Enable inline and
-OpenUI blocks** setting. Pack loading, the official component pack and interactivity are
-the next implementation steps.
 
 ### Named widget
 
@@ -89,7 +99,7 @@ Through the `janus` object passed to every widget:
 - A **Live Preview header** on each block: widget/inline/openui label, id, health dot, asset and error badges, and actions — save as widget, show folder, copy source, copy widget id, edit config.
 - **Save as widget** turns an inline block into the three-file form and can replace the block with the widget name and its config. OpenUI blocks have no such action.
 - A **config editor** where existing keys are locked (values editable, keys not renamed or removed) and new keys can be added.
-- Commands to rebuild the current note, save an inline block as a widget, and create the vault folders.
+- Commands to rebuild the current note, save an inline block as a widget, reload OpenUI component packs, and create the vault folders.
 
 ## Things to know
 

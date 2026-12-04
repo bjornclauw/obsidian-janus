@@ -77,7 +77,29 @@ Janus/openui/packs/<id>/
 - JSON Schema for props;
 - renderer name.
 
-Manifests are read without executing pack code. Renderers are loaded lazily when used.
+Manifests are read without executing pack code. Renderers are loaded with the pack runtime and cached.
+
+`render.js` registers plain renderers:
+
+```js
+janus.openui.register("TextContent", (props, ctx) => {
+  return `<p>${ctx.escape(props.text)}</p>`;
+});
+
+janus.openui.register("Button", {
+  render(props, ctx) {
+    return `<button type="button">${ctx.escape(props.label)}</button>`;
+  },
+  mount(container, props, ctx) {
+    const button = container.querySelector("button");
+    const onClick = () => { /* local interaction */ };
+    button.addEventListener("click", onClick);
+    return () => button.removeEventListener("click", onClick);
+  }
+});
+```
+
+Static renderers return markup. Mounted renderers fill their placeholder after the block markup is inserted and return a cleanup function.
 
 ## Validation and availability
 
@@ -105,8 +127,8 @@ So zod handles “is this props object valid?”; Janus core handles “can I re
 ## Distribution
 
 - Official pack download lives in **Settings → OpenUI components**.
-- For now, create one manual `official` pack with a small component selection and copy it to `Janus/openui/packs/official/`.
-- Pack updates are independent of Janus releases. New components render after the pack is updated.
+- The first manual test pack lives in `examples/openui-test-pack/`; copy it to `Janus/openui/packs/janus-test/`.
+- Pack updates are independent of Janus releases. New components render after the pack is reloaded.
 - Obsidian policy: plugins must not install or update themselves or their dependencies. Confirm the download approach before a community release; bundled or manual install is the safe fallback.
 
 ## Precedence and collisions
@@ -121,20 +143,21 @@ So zod handles “is this props object valid?”; Janus core handles “can I re
 
 ## First manual test pack
 
-Use official names and props from the extracted manifest. Keep it small:
+Use official names and props from the extracted manifest. The first loader test pack contains:
 
 - Layout: `Stack` (root), `Card`, `CardHeader`
-- Content: `TextContent`, `BoldText`, `Tag`
-- Charts: `BarChart`, `LineChart`, `PieChart`; helper `Series`
-- Data: `Table`, `Col`
-- Optional: `Callout`
+- Content: `TextContent`, `MetricIndicatorInline`
+- Interaction: `Button` with local click handling through `mount`
+
+Everything outside this selection shows a placeholder until the pack grows.
+
+The next pack slice adds `BarChart`, `LineChart`, `PieChart`, `Series`, `Table` and `Col`.
 
 Notes:
 
 - `BarChart` and `LineChart` take `labels` plus `series`; each `Series(category, values)` is one series.
 - `PieChart` takes `labels` plus `values`.
 - `Table` takes `columns`; each `Col(label, data, type?)` holds one column.
-- Everything outside this selection shows a placeholder until the pack grows.
 
 ## Performance target
 

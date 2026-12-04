@@ -1,0 +1,121 @@
+{
+  "apiVersion": 1,
+  "id": "janus-test",
+  "name": "Janus OpenUI test pack",
+  "version": "0.1.0",
+  "root": "Stack",
+  "components": {
+    "Stack": {
+      "description": "Vertical or horizontal stack. Root component for this test pack.",
+      "signature": "Stack(children: (Card | TextContent | MetricIndicatorInline | Button)[], direction?: row | column, gap?: none | xs | s | m | l | xl | 2xl, align?: start | center | end | stretch | baseline, justify?: start | center | end | between | around | evenly, wrap?: boolean)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                { "$ref": "#/$defs/Card" },
+                { "$ref": "#/$defs/TextContent" },
+                { "$ref": "#/$defs/MetricIndicatorInline" },
+                { "$ref": "#/$defs/Button" }
+              ]
+            }
+          },
+          "direction": { "type": "string", "enum": ["row", "column"] },
+          "gap": { "type": "string", "enum": ["none", "xs", "s", "m", "l", "xl", "2xl"] },
+          "align": { "type": "string", "enum": ["start", "center", "end", "stretch", "baseline"] },
+          "justify": { "type": "string", "enum": ["start", "center", "end", "between", "around", "evenly"] },
+          "wrap": { "type": "boolean" }
+        },
+        "required": ["children"],
+        "additionalProperties": false
+      }
+    },
+    "Card": {
+      "description": "A bordered card that groups child components.",
+      "signature": "Card(children: (CardHeader | TextContent | MetricIndicatorInline | Button)[], variant?: card | sunk | clear)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                { "$ref": "#/$defs/CardHeader" },
+                { "$ref": "#/$defs/TextContent" },
+                { "$ref": "#/$defs/MetricIndicatorInline" },
+                { "$ref": "#/$defs/Button" }
+              ]
+            }
+          },
+          "variant": { "type": "string", "enum": ["card", "sunk", "clear"] }
+        },
+        "required": ["children"],
+        "additionalProperties": false
+      }
+    },
+    "CardHeader": {
+      "description": "Optional title and subtitle for a card.",
+      "signature": "CardHeader(title?: string, subtitle?: string)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "subtitle": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "TextContent": {
+      "description": "A paragraph of text.",
+      "signature": "TextContent(text: string, size?: small | default | large | small-heavy | large-heavy)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "text": { "type": "string" },
+          "size": { "type": "string", "enum": ["small", "default", "large", "small-heavy", "large-heavy"] }
+        },
+        "required": ["text"],
+        "additionalProperties": false
+      }
+    },
+    "MetricIndicatorInline": {
+      "description": "A headline metric with optional subtext and trend.",
+      "signature": "MetricIndicatorInline(value: string, subtext?: string, trend?: { direction: up | down, value: number })",
+      "props": {
+        "type": "object",
+        "properties": {
+          "value": { "type": "string" },
+          "subtext": { "type": "string" },
+          "trend": {
+            "type": "object",
+            "properties": {
+              "direction": { "type": "string", "enum": ["up", "down"] },
+              "value": { "type": "number" }
+            },
+            "required": ["direction", "value"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["value"],
+        "additionalProperties": false
+      }
+    },
+    "Button": {
+      "description": "A button. This test pack only demonstrates the mount contract; actions are not wired yet.",
+      "signature": "Button(label: string, variant?: primary | secondary | tertiary, type?: normal | destructive, size?: extra-small | small | medium | large)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string" },
+          "variant": { "type": "string", "enum": ["primary", "secondary", "tertiary"] },
+          "type": { "type": "string", "enum": ["normal", "destructive"] },
+          "size": { "type": "string", "enum": ["extra-small", "small", "medium", "large"] }
+        },
+        "required": ["label"],
+        "additionalProperties": false
+      }
+    }
+  }
+}

@@ -37,18 +37,18 @@ Implementation follows [the OpenUI integration guide](../../docs/openui-integrat
 - [x] Install dependencies, run the typecheck, unit suite and browser lifecycle suite.
 - [x] Publish the build to the `werk-vault` Janus plugin folder and add `Janus OpenUI demo.md` with chart examples.
 - [x] Remove the built-in OpenUI components from core; an `@openui` block now reports that packs are unavailable.
-- [ ] Implement the pack format and loader from the design guide.
-- [ ] Create the first manual official pack with the initial component selection.
+- [x] Implement the pack format, loader, schema merge and static + mount renderer contract.
+- [x] Create a manual plain-JS test pack with `Stack`, `Card`, `CardHeader`, `TextContent`, `MetricIndicatorInline` and `Button`.
 - [ ] Add Settings → OpenUI components with the official-pack download option.
-- [ ] Verify an `@openui` block in Obsidian (manual).
+- [ ] Verify the pack test note in Obsidian (manual).
 
 ## Review and verification
 
 Two independent reviews checked the integration. Fixed: OpenUI blocks were excluded from live adoption, `hasInlineConfig` was misleading for OpenUI, `JanusRoot([...])` failed because an optional title took the first positional argument (titles are now required; `""` omits the heading), render errors could return markup, the root component was not enforced, and the invalid-block card only offered `@inline`.
 
-`npm test` passes 84 unit tests after removing the built-in component tests. `npm run typecheck` passes. The production `main.js` is now about 86 KB because core no longer imports the OpenUI parser; the pack loader will bring `lang-core` and `zod` back when it lands. The dependency's install-time telemetry was documented with an opt-out; the bundled plugin sends none.
+`npm test` passes 86 unit tests, including a fake-vault end-to-end check of the pack loader, static rendering, the mount contract, missing-component placeholders and collision validation. `npm run typecheck` passes. The production `main.js` is about 611 KB again because the pack loader imports `lang-core` and `zod`.
 
-Published `main.js`, `styles.css` and `manifest.json` to `C:\Users\Bjorn\Documents\werk-vault\.obsidian\plugins\janus`, with pre-OpenUI and pre-chart backups of `main.js` and `styles.css`. Added `Janus OpenUI demo.md` at the vault root with six `@openui` blocks, including bar, line, donut and sparkline examples; all six parse and render in the Node check. Rendering inside a real Obsidian note remains a manual check.
+Published `main.js`, `styles.css` and `manifest.json` to `C:\Users\Bjorn\Documents\werk-vault\.obsidian\plugins\janus`, with a pre-pack-loader backup. Installed the `janus-test` pack under `Janus/openui/packs/janus-test` and replaced `Janus OpenUI demo.md` with two pack-based examples. A headless Chromium check confirmed the loader, pack CSS, static markup, mount cleanup and a real button click. Rendering inside Obsidian remains a manual check.
 
 ## Result
 

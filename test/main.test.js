@@ -88,10 +88,186 @@ test("parseBlock classifies picker, widget and marker-only inline blocks", () =>
   });
 });
 
-test("OpenUI rendering reports that component packs are not available", () => {
-  const result = H.renderOpenUi("root = Stack([])");
+test("OpenUI rendering reports that component packs are not available", async () => {
+  const result = await H.renderOpenUi("root = Stack([])");
   assert.equal(result.markup, "");
   assert.match(result.errors[0], /component packs are not available/i);
+});
+
+function openUiTestApp(files) {
+  return {
+    vault: {
+      adapter: {
+        async list(dir) {
+          const folders = new Set();
+          const entries = [];
+          for (const file of Object.keys(files)) {
+            if (!file.startsWith(`${dir}/`)) continue;
+            const rest = file.slice(dir.length + 1);
+            const parts = rest.split("/");
+            if (parts.length === 1) entries.push(file);
+            else folders.add(`${dir}/${parts[0]}`);
+          }
+          return { files: entries, folders: [...folders] };
+        },
+        async exists(file) {
+          return file in files;
+        },
+        async read(file) {
+          return files[file];
+        }
+      }
+    }
+  };
+}
+
+function openUiTestPack() {
+  const root = "Janus/openui/packs/test";
+  return {
+    [`${root}/pack.json`]: JSON.stringify({
+      apiVersion: 1,
+      id: "test",
+      name: "Test pack",
+      version: "1.0.0",
+      root: "Stack",
+      components: {
+        Stack: {
+          description: "A stack",
+          signature: "Stack(children: (TextContent | Button)[])",
+          props: {
+            type: "object",
+            properties: {
+              children: {
+                type: "array",
+                items: { anyOf: [{ $ref: "#/$defs/TextContent" }, { $ref: "#/$defs/Button" }] }
+              }
+            },
+            required: ["children"],
+            additionalProperties: false
+          }
+        },
+        TextContent: {
+          description: "Text",
+          signature: "TextContent(text: string)",
+          props: {
+            type: "object",
+            properties: { text: { type: "string" } },
+            required: ["text"],
+            additionalProperties: false
+          }
+        },
+        Button: {
+          description: "A button",
+          signature: "Button(label: string)",
+          props: {
+            type: "object",
+            properties: { label: { type: "string" } },
+            required: ["label"],
+            additionalProperties: false
+          }
+        }
+      }
+    }),
+    [`${root}/render.js`]: `
+      janus.openui.register("Stack", (props, ctx) =>
+        '<div class="test-stack">' + ctx.renderChildren(props.children) + '</div>');
+      janus.openui.register("TextContent", (props, ctx) =>
+        '<p class="test-text">' + ctx.escape(props.text) + '</p>');
+      janus.openui.register("Button", {
+        render(props, ctx) {
+          return '<button class="test-button">' + ctx.escape(props.label) + '</button>';
+        },
+        mount(container, props, ctx) {
+          const button = container.querySelector("button");
+          let clicks = 0;
+          const onClick = () => {
+            clicks += 1;
+            button.dataset.clicks = String(clicks);
+          };
+          button.addEventListener("click", onClick);
+          return () => {
+            button.removeEventListener("click", onClick);
+            container.dataset.destroyed = "yes";
+          };
+        }
+      });
+    `,
+    [`${root}/style.css`]: ".test-stack { display: grid; gap: 4px; }"
+  };
+}
+
+test("OpenUI pack loader builds a parser and renders static and mount components", async () => {
+  const app = openUiTestApp(openUiTestPack());
+  const registry = new H.OpenUiPackRegistry(app, () => "Janus/openui/packs");
+  const result = await H.renderOpenUi(
+    'root = Stack([TextContent("Hello <world>"), Button("Go")])',
+    registry,
+    {}
+  );
+  assert.deepEqual(result.errors, []);
+  assert.match(result.markup, /test-stack/);
+  assert.match(result.markup, /Hello &lt;world&gt;/);
+  assert.match(result.markup, /<button class="test-button">Go<\/button>/);
+  assert.match(result.markup, /data-janus-openui-mount/);
+  assert.equal(typeof result.mount, "function");
+  assert.match(result.css, /\.test-stack/);
+
+  const button = {
+    dataset: {},
+    listeners: {},
+    addEventListener(type, listener) { this.listeners[type] = listener; },
+    removeEventListener(type) { delete this.listeners[type]; }
+  };
+  const container = { dataset: {}, querySelector: () => button };
+  const cleanup = result.mount({ querySelector: () => container }, {}, {});
+  assert.equal(typeof cleanup, "function");
+  button.listeners.click();
+  assert.equal(button.dataset.clicks, "1");
+  cleanup();
+  assert.equal(container.dataset.destroyed, "yes");
+  assert.equal(button.listeners.click, undefined);
+
+  const missing = H.renderOpenUiTree(
+    {
+      type: "element",
+      typeName: "Stack",
+      props: { children: [{ type: "element", typeName: "Missing", props: {} }] }
+    },
+    { root: "Stack", renderers: new Map(), css: "", packs: [] },
+    {}
+  );
+  assert.match(missing.markup, /component <strong>Missing<\/strong> is not installed/);
+});
+
+test("OpenUI pack manifests are validated and component names cannot collide", () => {
+  assert.equal(H.openUiPacksPath("Janus"), "Janus/openui/packs");
+  const manifest = H.validatePackManifest({
+    apiVersion: 1,
+    id: "test",
+    root: "Stack",
+    components: {
+      Stack: { props: { type: "object", properties: {}, required: [], additionalProperties: false } }
+    }
+  });
+  assert.equal(manifest.id, "test");
+  assert.throws(
+    () => H.validatePackManifest({ apiVersion: 1, id: "bad", root: "Stack", components: { Stack: { props: { type: "array" } } } }),
+    /props must describe an object/
+  );
+
+  const pack = (id, name) => ({
+    dir: id,
+    manifest: H.validatePackManifest({
+      apiVersion: 1,
+      id,
+      root: "Stack",
+      components: {
+        [name]: { props: { type: "object", properties: {}, required: [], additionalProperties: false } },
+        Stack: { props: { type: "object", properties: {}, required: [], additionalProperties: false } }
+      }
+    })
+  });
+  assert.throws(() => H.buildLibrarySchema([pack("a", "Card"), pack("b", "Card")]), /declared by both/);
 });
 
 test("parseBlock keeps widget blocks even with non-config lines", () => {
