@@ -283,6 +283,31 @@ test("OpenUI error details format the location, fix and code", () => {
   assert.match(text, /type-mismatch \(parser\)/);
 });
 
+test("OpenUI user copy stays separate from raw diagnostics", () => {
+  const diagnostic = {
+    source: "parser",
+    code: "type-mismatch",
+    message: "field \"/rules\" expects object but got string",
+    component: "Chips",
+    statementId: "woTypeChips",
+    path: "/rules",
+    hint: "Signature: Chips(name, type, items, rules, defaultValue)"
+  };
+  assert.equal(H.humanProblem(diagnostic), "rules has the wrong type.");
+  assert.match(H.humanFix(diagnostic), /Use the official signature: Chips\(/);
+  const raw = H.formatOpenUiErrorDetails([diagnostic]);
+  assert.match(raw, /field "\/rules" expects object but got string/);
+  assert.match(raw, /Signature: Chips/);
+  assert.equal(
+    H.humanProblem({ ...diagnostic, code: "missing-required", path: "/rows/0/rightVariant" }),
+    "rows → 0 → rightVariant is required."
+  );
+  assert.equal(
+    H.humanProblem({ ...diagnostic, code: "unknown-component", component: "DeliveryMap", path: "" }),
+    "DeliveryMap is not in the installed component pack."
+  );
+});
+
 test("OpenUI prompt is built from the installed packs", async () => {
   const registry = new H.OpenUiPackRegistry(openUiTestApp(openUiTestPack()), () => "Janus/openui/packs");
   const prompt = await H.openUiSystemPrompt(registry);

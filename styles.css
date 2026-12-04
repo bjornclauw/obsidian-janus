@@ -311,8 +311,7 @@
   box-sizing: border-box;
   width: 100%;
   max-width: 720px;
-  border: 1px solid var(--background-modifier-error);
-  border-left: 3px solid var(--text-error);
+  border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m, 8px);
   background: var(--background-secondary);
   color: var(--text-normal);
@@ -332,8 +331,8 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--background-modifier-error);
-  color: var(--text-error);
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
 }
 .janus-openui-error-icon .svg-icon {
   width: 14px;
@@ -343,7 +342,7 @@
   min-width: 0;
 }
 .janus-openui-error-title {
-  color: var(--text-error);
+  color: var(--text-normal);
   font-family: var(--font-interface);
   font-size: .95rem;
   font-weight: 700;
@@ -358,8 +357,8 @@
   flex: 0 0 auto;
   padding: 2px 9px;
   border-radius: 999px;
-  background: var(--background-modifier-error);
-  color: var(--text-error);
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
   font-size: var(--font-smaller);
   font-weight: 600;
   white-space: nowrap;
@@ -418,6 +417,11 @@
 }
 .janus-openui-error-list .janus-openui-error-fix {
   margin-top: 2px;
+}
+.janus-openui-error-raw-note {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: var(--font-smaller);
 }
 .janus-openui-error-raw pre {
   max-height: 180px;

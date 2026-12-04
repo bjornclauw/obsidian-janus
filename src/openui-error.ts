@@ -24,6 +24,56 @@ export function formatOpenUiErrorDetails(
   return lines.join("\n");
 }
 
+function humanPath(path?: string): string {
+  if (!path) return "";
+  return path
+    .replace(/^\//, "")
+    .split("/")
+    .map(part => part.replace(/~1/g, "/").replace(/~0/g, "~"))
+    .join(" → ");
+}
+
+/** User-facing problem text. The raw diagnostic stays in the details. */
+export function humanProblem(diagnostic: OpenUiDiagnostic): string {
+  const field = humanPath(diagnostic.path);
+  const component = diagnostic.component || "This component";
+  switch (diagnostic.code) {
+    case "missing-required":
+      return field ? `${field} is required.` : `${component} is missing a required field.`;
+    case "null-required":
+      return field ? `${field} cannot be empty.` : `${component} has an empty required field.`;
+    case "type-mismatch":
+      return field ? `${field} has the wrong type.` : `${component} has a value with the wrong type.`;
+    case "excess-args":
+      return `Too many arguments were passed to ${component}.`;
+    case "unknown-component":
+      return `${component} is not in the installed component pack.`;
+    case "unknown-function":
+      return `${component} is not a supported function.`;
+    case "inline-reserved":
+      return `${component} is a reserved name.`;
+    case "query-cycle":
+      return "A query refers back to itself.";
+    case "no-root":
+      return "The program has no root component.";
+    case "parse-exception":
+      return "The program could not be parsed.";
+    default:
+      return diagnostic.message;
+  }
+}
+
+/** User-facing next step. Signature hints stay readable without the raw error. */
+export function humanFix(diagnostic: OpenUiDiagnostic): string {
+  if (diagnostic.hint?.startsWith("Signature: ")) {
+    return `Use the official signature: ${diagnostic.hint.slice("Signature: ".length)}`;
+  }
+  if (diagnostic.code === "unknown-component") {
+    return "Check the name or install a pack that provides it.";
+  }
+  return diagnostic.hint || "Fix the value at this path, then reload the note.";
+}
+
 function addLocation(parent: HTMLElement, diagnostic: OpenUiDiagnostic): void {
   const where = parent.createDiv({ cls: "janus-openui-error-where" });
   const addSeparator = () => where.createSpan({ cls: "janus-openui-error-sep", text: "·" });
@@ -39,11 +89,11 @@ function addErrorSummary(parent: HTMLElement, diagnostic: OpenUiDiagnostic): voi
   addLocation(parent, diagnostic);
   parent.createDiv({
     cls: "janus-openui-error-problem",
-    text: diagnostic.message
+    text: humanProblem(diagnostic)
   });
   parent.createDiv({
     cls: "janus-openui-error-fix",
-    text: diagnostic.hint || "Fix the value at this path, then reload the note."
+    text: humanFix(diagnostic)
   });
 }
 
@@ -126,6 +176,10 @@ export function renderOpenUiError(
   if (count) {
     const raw = card.createEl("details", { cls: "janus-openui-error-raw" });
     raw.createEl("summary", { text: "Raw details" });
+    raw.createDiv({
+      cls: "janus-openui-error-raw-note",
+      text: "Structured diagnostics for debugging or an agent."
+    });
     raw.createEl("pre", { text: formatOpenUiErrorDetails(diagnostics, fallback) });
   }
 
