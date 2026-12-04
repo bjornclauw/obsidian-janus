@@ -1,4 +1,4 @@
-import type { ElementNode, ParseResult, ValidationError } from "@openuidev/lang-core";
+import type { ElementNode, ParseResult } from "@openuidev/lang-core";
 import type { WidgetConfig } from "./types";
 import type { WidgetApi } from "./widget-api";
 import {
@@ -174,38 +174,6 @@ export async function openUiSystemPrompt(registry: OpenUiPackRegistry): Promise<
   return buildSystemPrompt(runtime);
 }
 
-function componentSignature(runtime: OpenUiRuntime, name?: string): string | undefined {
-  if (!name) return undefined;
-  for (const pack of runtime.packs) {
-    const signature = pack.manifest.components[name]?.signature;
-    if (signature) return signature;
-  }
-  return undefined;
-}
-
-function validationHint(error: ValidationError, runtime: OpenUiRuntime): string | undefined {
-  const signature = componentSignature(runtime, error.component);
-  switch (error.code) {
-    case "type-mismatch":
-    case "missing-required":
-    case "null-required":
-    case "excess-args":
-      return signature ? `Signature: ${signature}` : "Check the component signature for this field.";
-    case "unknown-component":
-      return "Check the component name or install a pack that provides it.";
-    case "inline-reserved":
-      return "This name is reserved; choose a different component name.";
-    case "unknown-function":
-      return "Use a supported built-in function or remove the call.";
-    case "query-cycle":
-      return "Break the query reference cycle.";
-    case "no-root":
-      return `Wrap the program in root = ${runtime.root}([...]).`;
-    default:
-      return undefined;
-  }
-}
-
 export async function renderOpenUi(
   source: string,
   registry?: OpenUiPackRegistry | null,
@@ -269,7 +237,6 @@ export async function renderOpenUi(
       statementId: error.statementId,
       component: error.component,
       path: error.path,
-      hint: validationHint(error, runtime),
       severity: error.severity
     }));
   const errors = diagnostics.map(error => error.message);
@@ -277,24 +244,18 @@ export async function renderOpenUi(
   if (result.meta.incomplete) {
     const message = "The OpenUI program is incomplete.";
     errors.push(message);
-    diagnostics.push(diagnostic("parser", "parse-failed", message, {
-      hint: "Complete the program and reload the note."
-    }));
+    diagnostics.push(diagnostic("parser", "parse-failed", message));
   }
   if (result.meta.unresolved.length) {
     const message = `Unresolved OpenUI references: ${result.meta.unresolved.join(", ")}.`;
     errors.push(message);
-    diagnostics.push(diagnostic("parser", "parse-failed", message, {
-      hint: "Define the missing statement or remove the reference."
-    }));
+    diagnostics.push(diagnostic("parser", "parse-failed", message));
   }
   if (!result.root) {
     if (!errors.length) {
       const message = `OpenUI did not produce a ${runtime.root} component.`;
       errors.push(message);
-      diagnostics.push(diagnostic("parser", "no-root", message, {
-        hint: `Wrap the program in root = ${runtime.root}([...]).`
-      }));
+      diagnostics.push(diagnostic("parser", "no-root", message));
     }
     return { markup: "", errors, diagnostics, css: runtime.css };
   }
@@ -303,9 +264,7 @@ export async function renderOpenUi(
   if (rootName !== runtime.root) {
     const message = `OpenUI root must be ${runtime.root}, not ${rootName ?? "(unknown)"}.`;
     errors.push(message);
-    diagnostics.push(diagnostic("parser", "root-mismatch", message, {
-      hint: `Use root = ${runtime.root}([...]).`
-    }));
+    diagnostics.push(diagnostic("parser", "root-mismatch", message));
   }
   if (errors.length) return { markup: "", errors, diagnostics, css: runtime.css };
 

@@ -283,29 +283,48 @@ test("OpenUI error details format the location, fix and code", () => {
   assert.match(text, /type-mismatch \(parser\)/);
 });
 
-test("OpenUI user copy stays separate from raw diagnostics", () => {
+test("OpenUI user copy formats the parser message instead of rewriting it", () => {
   const diagnostic = {
     source: "parser",
     code: "type-mismatch",
-    message: "field \"/rules\" expects object but got string",
+    message: 'field "/rules" expects object but got string',
     component: "Chips",
     statementId: "woTypeChips",
     path: "/rules",
     hint: "Signature: Chips(name, type, items, rules, defaultValue)"
   };
-  assert.equal(H.humanProblem(diagnostic), "rules has the wrong type.");
-  assert.match(H.humanFix(diagnostic), /Use the official signature: Chips\(/);
+  assert.deepEqual(H.formatOpenUiProblem(diagnostic), {
+    problem: 'Field "rules" expects object but got string',
+    fix: "Signature: Chips(name, type, items, rules, defaultValue)"
+  });
+  assert.deepEqual(
+    H.formatOpenUiProblem({
+      ...diagnostic,
+      code: "missing-required",
+      message: 'missing required field "/rows/0/rightVariant" — signature: EntityList(rows, size, header, footer)',
+      hint: undefined
+    }),
+    {
+      problem: 'Missing required field "rows[0].rightVariant"',
+      fix: "Signature: EntityList(rows, size, header, footer)"
+    }
+  );
+  const unknown = H.formatOpenUiProblem({
+    ...diagnostic,
+    code: "unknown-component",
+    message: 'Unknown component "DeliveryMap" - not found in catalog or builtins. Available components: Stack, TextContent',
+    component: "DeliveryMap",
+    path: "",
+    hint: "Available components: Stack, TextContent"
+  });
+  assert.equal(
+    unknown.problem,
+    'Unknown component "DeliveryMap" - not found in catalog or builtins. Available components: Stack, TextContent'
+  );
+  assert.equal(unknown.fix, undefined);
   const raw = H.formatOpenUiErrorDetails([diagnostic]);
   assert.match(raw, /field "\/rules" expects object but got string/);
   assert.match(raw, /Signature: Chips/);
-  assert.equal(
-    H.humanProblem({ ...diagnostic, code: "missing-required", path: "/rows/0/rightVariant" }),
-    "rows → 0 → rightVariant is required."
-  );
-  assert.equal(
-    H.humanProblem({ ...diagnostic, code: "unknown-component", component: "DeliveryMap", path: "" }),
-    "DeliveryMap is not in the installed component pack."
-  );
 });
 
 test("OpenUI prompt is built from the installed packs", async () => {

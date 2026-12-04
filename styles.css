@@ -356,9 +356,10 @@
   margin-left: auto;
   flex: 0 0 auto;
   padding: 2px 9px;
+  border: 1px solid var(--background-modifier-error);
   border-radius: 999px;
-  background: var(--background-modifier-hover);
-  color: var(--text-muted);
+  background: transparent;
+  color: var(--text-error);
   font-size: var(--font-smaller);
   font-weight: 600;
   white-space: nowrap;
@@ -424,10 +425,9 @@
   font-size: var(--font-smaller);
 }
 .janus-openui-error-raw pre {
-  max-height: 180px;
   margin: 0;
   padding: 8px 10px;
-  overflow: auto;
+  overflow-x: auto;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-s, 4px);
   background: var(--background-primary);

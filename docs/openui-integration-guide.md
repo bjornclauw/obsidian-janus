@@ -189,10 +189,13 @@ This is two separate layers.
 So zod handles “is this props object valid?”; Janus core handles “can I render this component at all?”
 
 Validation errors render as a compact card inside the block: the first error's component,
-statement and field path, a plain-language problem, the component signature as the fix hint,
-the remaining errors behind “Show all N errors”, raw agent-facing diagnostics behind
-“Raw details”, and Copy details / integration guide actions. The card uses Obsidian theme variables and stays a block in the
-note. It is neutral by design; only the block header carries the red error badge.
+statement and field path, the parser's own problem text with paths humanised and its wording
+untouched, the signature or available-components hint, the remaining errors behind
+“Show the other N errors”, raw agent-facing diagnostics behind “Raw details”, and Copy details /
+integration guide actions. With more than one error the first is numbered 1 in the body and the
+disclosure continues at 2, so every error looks the same. There is no per-code copy: whatever
+zod/lang-core returns is what the card shows. The card uses Obsidian theme variables and stays a
+block in the note. It is neutral except the outlined red count pill and block-header badge.
 
 ## Distribution
 

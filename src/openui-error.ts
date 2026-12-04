@@ -24,54 +24,46 @@ export function formatOpenUiErrorDetails(
   return lines.join("\n");
 }
 
-function humanPath(path?: string): string {
+/** Read a JSON pointer as dotted paths, e.g. `/rows/0/rightVariant` → `rows[0].rightVariant`. */
+export function humanPath(path?: string): string {
   if (!path) return "";
   return path
     .replace(/^\//, "")
     .split("/")
     .map(part => part.replace(/~1/g, "/").replace(/~0/g, "~"))
-    .join(" → ");
+    .reduce((result, part) => {
+      if (!result) return /^\d+$/.test(part) ? `[${part}]` : part;
+      return /^\d+$/.test(part) ? `${result}[${part}]` : `${result}.${part}`;
+    }, "");
 }
 
-/** User-facing problem text. The raw diagnostic stays in the details. */
-export function humanProblem(diagnostic: OpenUiDiagnostic): string {
-  const field = humanPath(diagnostic.path);
-  const component = diagnostic.component || "This component";
-  switch (diagnostic.code) {
-    case "missing-required":
-      return field ? `${field} is required.` : `${component} is missing a required field.`;
-    case "null-required":
-      return field ? `${field} cannot be empty.` : `${component} has an empty required field.`;
-    case "type-mismatch":
-      return field ? `${field} has the wrong type.` : `${component} has a value with the wrong type.`;
-    case "excess-args":
-      return `Too many arguments were passed to ${component}.`;
-    case "unknown-component":
-      return `${component} is not in the installed component pack.`;
-    case "unknown-function":
-      return `${component} is not a supported function.`;
-    case "inline-reserved":
-      return `${component} is a reserved name.`;
-    case "query-cycle":
-      return "A query refers back to itself.";
-    case "no-root":
-      return "The program has no root component.";
-    case "parse-exception":
-      return "The program could not be parsed.";
-    default:
-      return diagnostic.message;
-  }
+const SIGNATURE = /\s*[-–—]\s*signature:\s*/i;
+
+/** Quote the paths the parser writes, without touching the parser's wording. */
+function readableMessage(message: string): string {
+  return message
+    .replace(/"\/((?:[^"\\]|\\.)*)"/g, (_match, pointer: string) => `"${humanPath(`/${pointer}`)}"`)
+    .replace(/^([a-z])/, first => first.toUpperCase());
 }
 
-/** User-facing next step. Signature hints stay readable without the raw error. */
-export function humanFix(diagnostic: OpenUiDiagnostic): string {
-  if (diagnostic.hint?.startsWith("Signature: ")) {
-    return `Use the official signature: ${diagnostic.hint.slice("Signature: ".length)}`;
-  }
-  if (diagnostic.code === "unknown-component") {
-    return "Check the name or install a pack that provides it.";
-  }
-  return diagnostic.hint || "Fix the value at this path, then reload the note.";
+/**
+ * Present the parser's own message. This only humanises paths and separates the
+ * trailing signature; the wording always comes from lang-core/zod, never from a
+ * list of per-code replacements.
+ */
+export function formatOpenUiProblem(
+  diagnostic: OpenUiDiagnostic
+): { problem: string; fix?: string } {
+  const [head, ...signature] = diagnostic.message.split(SIGNATURE);
+  const problem = readableMessage(head);
+  const hint = diagnostic.hint?.trim();
+  const signatureText = signature.join(" ").trim();
+  const fix = hint && !problem.includes(hint)
+    ? hint
+    : signatureText
+      ? `Signature: ${signatureText}`
+      : undefined;
+  return fix ? { problem, fix } : { problem };
 }
 
 function addLocation(parent: HTMLElement, diagnostic: OpenUiDiagnostic): void {
@@ -81,20 +73,23 @@ function addLocation(parent: HTMLElement, diagnostic: OpenUiDiagnostic): void {
   if (diagnostic.component && (diagnostic.statementId || diagnostic.path)) addSeparator();
   if (diagnostic.statementId) where.createSpan({ text: diagnostic.statementId });
   if ((diagnostic.component || diagnostic.statementId) && diagnostic.path) addSeparator();
-  if (diagnostic.path) where.createEl("code", { text: diagnostic.path });
+  if (diagnostic.path) where.createEl("code", { text: humanPath(diagnostic.path) });
   if (!where.hasChildNodes()) where.createSpan({ text: diagnostic.code });
 }
 
 function addErrorSummary(parent: HTMLElement, diagnostic: OpenUiDiagnostic): void {
   addLocation(parent, diagnostic);
+  const { problem, fix } = formatOpenUiProblem(diagnostic);
   parent.createDiv({
     cls: "janus-openui-error-problem",
-    text: humanProblem(diagnostic)
+    text: problem
   });
-  parent.createDiv({
-    cls: "janus-openui-error-fix",
-    text: humanFix(diagnostic)
-  });
+  if (fix) {
+    parent.createDiv({
+      cls: "janus-openui-error-fix",
+      text: fix
+    });
+  }
 }
 
 async function copyDetails(button: HTMLButtonElement, text: string): Promise<void> {
@@ -141,7 +136,7 @@ export function renderOpenUiError(
   heading.createDiv({
     cls: "janus-openui-error-subtitle",
     text: count
-      ? `${count} schema ${count === 1 ? "error" : "errors"}. Fix the first one, then reload the note.`
+      ? `${count} ${count === 1 ? "problem" : "problems"} in this block. Fix the first one, then reload the note.`
       : fallback || "The block could not render."
   });
   if (count) {
@@ -153,7 +148,15 @@ export function renderOpenUiError(
 
   const body = card.createDiv({ cls: "janus-openui-error-body" });
   if (diagnostics[0]) {
-    addErrorSummary(body, diagnostics[0]);
+    if (count > 1) {
+      const lead = body.createEl("ol", {
+        cls: "janus-openui-error-list janus-openui-error-list-lead",
+        attr: { start: "1" }
+      });
+      addErrorSummary(lead.createEl("li"), diagnostics[0]);
+    } else {
+      addErrorSummary(body, diagnostics[0]);
+    }
   } else {
     body.createDiv({
       cls: "janus-openui-error-problem",
@@ -164,9 +167,12 @@ export function renderOpenUiError(
   if (count > 1) {
     const more = card.createEl("details", { cls: "janus-openui-error-more" });
     more.createEl("summary", {
-      text: `Show all ${count} errors`
+      text: `Show the other ${count - 1} ${count === 2 ? "error" : "errors"}`
     });
-    const list = more.createEl("ol", { cls: "janus-openui-error-list" });
+    const list = more.createEl("ol", {
+      cls: "janus-openui-error-list",
+      attr: { start: "2" }
+    });
     diagnostics.slice(1).forEach(diagnostic => {
       const item = list.createEl("li");
       addErrorSummary(item, diagnostic);
