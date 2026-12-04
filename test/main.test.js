@@ -624,6 +624,22 @@ test("OpenUI host bridges hydrate markdown and resolve icons and assets", async 
   assert.deepEqual(opened, [["Target note", "Note.md", false]]);
 });
 
+test("OpenUI state reuses the widget state store", () => {
+  const { api } = makeApi();
+  const state = api.createStateAccessor("instance");
+  const handle = H.createOpenUiRuntime({ defaults: { "$count": 0 }, state });
+  assert.equal(handle.openui.getState("count"), 0);
+  handle.openui.setState("count", 5);
+  assert.equal(state.get(`${H.OPENUI_STATE_PREFIX}$count`), 5);
+  handle.dispose();
+
+  const next = H.createOpenUiRuntime({ defaults: { "$count": 0 }, state });
+  assert.equal(next.openui.getState("count"), 5);
+  next.openui.resetState("count");
+  assert.equal(state.get(`${H.OPENUI_STATE_PREFIX}$count`), 0);
+  next.dispose();
+});
+
 test("OpenUI prompt is built from the installed packs", async () => {
   const registry = new H.OpenUiPackRegistry(openUiTestApp(openUiTestPack()), () => "Janus/openui/packs");
   const prompt = await H.openUiSystemPrompt(registry);

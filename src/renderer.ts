@@ -330,7 +330,10 @@ export class WidgetRenderer {
           sourcePath: ctx.sourcePath,
           component: shell.child
         });
-        const rendered = await renderOpenUi(block.content, this.openUi, block.config, host);
+        const rendered = await renderOpenUi(block.content, this.openUi, block.config, {
+          host,
+          state: api.createStateAccessor(instanceKey)
+        });
         if (shell.canceled) return;
         if (rendered.errors.length) {
           const message = rendered.errors.join("; ");

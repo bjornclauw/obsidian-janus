@@ -40,7 +40,7 @@ import {
 import { WidgetRenderer } from "./renderer";
 import { openUiSystemPrompt, renderOpenUi, renderOpenUiTree } from "./openui";
 import { formatOpenUiErrorDetails, formatOpenUiProblem, renderOpenUiError } from "./openui-error";
-import { createOpenUiRuntime } from "./openui-runtime";
+import { createOpenUiRuntime, OPENUI_STATE_PREFIX } from "./openui-runtime";
 import { createOpenUiHost, OPENUI_MARKDOWN_CSS } from "./openui-host";
 import {
   OpenUiPackRegistry,
@@ -342,6 +342,7 @@ export const _internals = {
   renderOpenUi,
   renderOpenUiTree,
   createOpenUiRuntime,
+  OPENUI_STATE_PREFIX,
   createOpenUiHost,
   OPENUI_MARKDOWN_CSS,
   formatOpenUiErrorDetails,

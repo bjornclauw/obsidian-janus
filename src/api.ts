@@ -40,6 +40,15 @@ export interface StateEntry {
   value: unknown;
 }
 
+/** Internal access to the same per-block state store used by `ui.state`. */
+export interface StateAccessor {
+  get(key: string): unknown;
+  set(key: string, value: unknown): boolean;
+  has(key: string): boolean;
+  delete(key: string): boolean;
+  clear(): number;
+}
+
 type EventPayload = Record<string, unknown>;
 
 function normalizeConfigPatch(value: unknown): ConfigPatch {
@@ -187,6 +196,18 @@ export class JanusApi {
     private readonly policy: WritePolicy,
     private readonly stateStore: Map<string, StateEntry>
   ) {}
+
+  /** Reuse the widget state store for internal per-block state. */
+  createStateAccessor(instanceKey: string): StateAccessor {
+    const context = { instanceKey } as ApiContext;
+    return {
+      get: key => this.stateGet(key, context),
+      set: (key, value) => this.stateSet(key, value, context),
+      has: key => this.stateStore.has(this.stateKey(context, key)),
+      delete: key => this.stateDelete(key, context),
+      clear: () => this.stateClear(context)
+    };
+  }
 
   createWidgetApi(
     widget: string,

@@ -68,6 +68,7 @@ native `ctx.openui` contract. See
 - [x] Milestone A: add the minimal `@OpenUrl` guard (http/https only, reject `javascript:`/`data:`/`file:`, confirm external).
 - [x] Milestone A: implement the form field store, defaults and validation.
 - [x] Milestone A: implement host bridges for Markdown, icons and vault assets; keep the code-highlight fallback.
+- [x] Milestone A: reuse the widget state store for OpenUI `$variables` instead of a separate state map.
 - [ ] Milestone A: add local interaction browser/integration tests and advertise supported local actions in the prompt.
 - [ ] Milestone B: model/agent connection and `@ToAssistant`.
 - [ ] Milestone B: streaming/partial rendering.
@@ -157,6 +158,10 @@ still falls back to escaped code.
 
 The real-pair check against the adopted pack confirmed the required-field error on empty, its
 clearance after typing, and a primary `@Set` action updating the block.
+
+OpenUI `$variables` now use the existing per-block state store that backs `ui.state`, under an
+`openui:` prefix. They survive note rerenders and config-only writes and are cleared when the
+plugin unloads; form fields stay in memory for the block. `npm test` passes 99 checks.
 
 Published `main.js`, `styles.css` and `manifest.json` to `C:\Users\Bjorn\Documents\werk-vault\.obsidian\plugins\janus`, with a pre-pack-loader backup. Installed the `janus-test` pack under `Janus/openui/packs/janus-test` and expanded `Janus OpenUI demo.md` with charts and a table. Added `Janus OpenUI vs inline demo.md`, pairing each OpenUI example with an `@inline` block using the same markup, shared stylesheet and button script; all four pairs match the pack-rendered markup. A headless Chromium check confirmed the loader, pack CSS, static markup, chart SVG, table rows, mount cleanup and a real button click. Rendering inside Obsidian remains a manual check.
 

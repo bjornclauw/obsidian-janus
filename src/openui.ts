@@ -12,7 +12,8 @@ import {
   createOpenUiRuntime,
   type OpenUiHostBridges,
   type OpenUiRuntimeContext,
-  type OpenUiRuntimeHandle
+  type OpenUiRuntimeHandle,
+  type OpenUiStateAccessor
 } from "./openui-runtime";
 
 export interface OpenUiDiagnostic {
@@ -32,6 +33,11 @@ export interface OpenUiRenderResult {
   diagnostics?: OpenUiDiagnostic[];
   css: string;
   mount?: (root: HTMLElement, config: WidgetConfig) => (() => void) | void;
+}
+
+export interface OpenUiRenderOptions {
+  host?: OpenUiHostBridges;
+  state?: OpenUiStateAccessor;
 }
 
 function diagnostic(
@@ -497,7 +503,7 @@ export async function renderOpenUi(
   source: string,
   registry?: OpenUiPackRegistry | null,
   config: WidgetConfig = {},
-  host?: OpenUiHostBridges
+  options: OpenUiRenderOptions = {}
 ): Promise<OpenUiRenderResult> {
   if (!registry) {
     const message = "OpenUI component packs are not available yet. Janus does not ship built-in OpenUI components.";
@@ -592,7 +598,8 @@ export async function renderOpenUi(
   const handle = createOpenUiRuntime({
     defaults: result.stateDeclarations,
     library,
-    host,
+    host: options.host,
+    state: options.state,
     onDiagnostic: message => console.warn("Janus OpenUI runtime:", message.message)
   });
   const block = new OpenUiBlock({ parseResult: result, runtime, config, handle, library });
@@ -602,7 +609,7 @@ export async function renderOpenUi(
     handle.dispose();
     return { markup: "", errors: initial.errors, diagnostics, css: runtime.css };
   }
-  const markup = await hydrateOpenUiMarkup(initial.markup, host?.markdown);
+  const markup = await hydrateOpenUiMarkup(initial.markup, options.host?.markdown);
   return {
     markup,
     errors: [],

@@ -89,10 +89,21 @@ interface RuntimeAction {
   [key: string]: unknown;
 }
 
+/** Namespace for OpenUI state kept in the plugin's existing per-block state store. */
+export const OPENUI_STATE_PREFIX = "openui:";
+
+/** The plugin's existing per-block state store, used for `$variables`. */
+export interface OpenUiStateAccessor {
+  get(key: string): unknown;
+  set(key: string, value: unknown): void | boolean;
+  has?(key: string): boolean;
+}
+
 export interface OpenUiRuntimeOptions {
   defaults?: Record<string, unknown>;
   library?: Library;
   host?: OpenUiHostBridges;
+  state?: OpenUiStateAccessor;
   onDiagnostic?: (diagnostic: OpenUiDiagnostic) => void;
   openUrl?: (url: string) => void;
   confirmExternal?: (url: string) => boolean;
@@ -158,9 +169,35 @@ function sameValue(left: unknown, right: unknown): boolean {
  */
 export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiRuntimeHandle {
   const defaults = { ...(options.defaults ?? {}) };
+  const state = options.state;
+  const persisted: Record<string, unknown> = {};
+  if (state) {
+    for (const key of Object.keys(defaults)) {
+      const storageKey = OPENUI_STATE_PREFIX + key;
+      try {
+        const found = typeof state.has === "function"
+          ? state.has(storageKey)
+          : state.get(storageKey) !== null;
+        if (found) persisted[key] = state.get(storageKey);
+      } catch {
+        // A value the state store rejects simply falls back to the declared default.
+      }
+    }
+  }
   const store = createStore();
-  store.initialize(defaults, {});
+  store.initialize(defaults, persisted);
   const library = options.library ?? EMPTY_LIBRARY;
+
+  const persist = (): void => {
+    if (!state) return;
+    for (const [key, value] of Object.entries(store.getSnapshot())) {
+      try {
+        state.set(OPENUI_STATE_PREFIX + key, value);
+      } catch {
+        // Non-serializable or oversized state stays in memory for this block.
+      }
+    }
+  };
 
   const fields = new Map<string, FieldEntry>();
   const forms = new Map<string, FormContext>();
@@ -431,7 +468,10 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
     resolveAsset: options.host?.resolveAsset
   };
 
-  const unsubscribeStore = store.subscribe(notify);
+  const unsubscribeStore = store.subscribe(() => {
+    persist();
+    notify();
+  });
 
   return {
     openui,
@@ -442,6 +482,7 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
     },
     handleContentClick: options.host?.handleContentClick,
     dispose: () => {
+      persist();
       unsubscribeStore();
       listeners.clear();
       fields.clear();

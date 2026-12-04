@@ -120,8 +120,10 @@ prompt. That is a capability subset, not a Janus-specific dialect.
 - Seed it from block state and, when available, persisted OpenUI state.
 - Resolve `$variables` and `$binding` props with `resolveStateField`.
 - Support get, set, reset and per-block isolation.
+- Persist `$variables` through the plugin's existing per-block state store (the same map as
+  `ui.state`), under a reserved `openui:` prefix. This survives note rerenders and config-only
+  writes, and is cleared when the plugin unloads. Form fields remain in memory for the block.
 - Call an `onStateUpdate` hook when values change so the host can persist them if desired.
-- Keep state across config-only writes and rerenders; clean it up when the block unloads.
 
 ### 1.3 Actions
 
