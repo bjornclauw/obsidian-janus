@@ -9,7 +9,7 @@ import type {
 import type { App } from "obsidian";
 import { vaultPaths } from "./core";
 import type { WidgetConfig } from "./types";
-import type { WidgetApi } from "./widget-api";
+import type { OpenUiRuntimeContext } from "./openui-runtime";
 
 /** Where OpenUI component packs live inside the vault root. */
 export function openUiPacksPath(vaultRoot: string): string {
@@ -58,11 +58,10 @@ export interface OpenUiRenderContext {
   formatNumber: (value: number) => string;
   renderChildren: (value: unknown) => string;
   config: WidgetConfig;
+  openui?: OpenUiRuntimeContext;
 }
 
-export interface OpenUiMountContext extends OpenUiRenderContext {
-  janus: WidgetApi;
-}
+export type OpenUiMountContext = OpenUiRenderContext;
 
 export type OpenUiRenderer = {
   render?: (props: Record<string, unknown>, context: OpenUiRenderContext) => string;

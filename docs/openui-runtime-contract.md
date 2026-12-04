@@ -275,6 +275,13 @@ interface FormValidationContextValue {
 }
 ```
 
+`beginForm`/`endForm` are synchronous. A component that renders a form's children (`Form`)
+wraps that child render in them. Janus records the active form with each child mount and
+re-enters the scope while that child mounts, so `getFormName()` and `formValidation` work in
+the child mount. The component's own mount runs after its render scope ended; use its `name`
+prop there. Event handlers run after the mount scope too, so capture the form name in mount and
+pass it to `run(..., { formName })`, `getFieldValue` and `setFieldValue`.
+
 Pack renderers feature-detect `ctx.openui` and its optional host bridges. A missing runtime
 leaves contract interactions inert; it does not fall back to DOM events, while host bridges
 keep their local fallbacks:

@@ -63,9 +63,10 @@ native `ctx.openui` contract. See
 - [ ] Add the official-pack install/update action after the pack repository publishes releases.
 - [x] Define the OpenUI runtime contract and component mapping in `docs/openui-runtime-contract.md`.
 - [ ] Milestone A: add the native `ctx.openui` local runtime contract to the pack renderer API.
-- [ ] Milestone A: implement state/bindings and local action dispatch (`@Set`, `@Reset`, `@OpenUrl`, local `Action`).
-- [ ] Milestone A: add the minimal `@OpenUrl` guard (http/https only, reject `javascript:`/`data:`/`file:`, confirm external).
-- [ ] Milestone A: implement the form field store, defaults and validation.
+- [x] Milestone A: implement state/bindings and local action dispatch (`@Set`, `@Reset`, `@OpenUrl`, local `Action`).
+- [x] Milestone A: remove the widget API from pack mounts; packs receive `ctx.openui` only.
+- [x] Milestone A: add the minimal `@OpenUrl` guard (http/https only, reject `javascript:`/`data:`/`file:`, confirm external).
+- [x] Milestone A: implement the form field store, defaults and validation.
 - [ ] Milestone A: add local interaction browser/integration tests and advertise supported local actions in the prompt.
 - [ ] Milestone B: model/agent connection and `@ToAssistant`.
 - [ ] Milestone B: streaming/partial rendering.
@@ -126,6 +127,22 @@ DOM-event fallback. Without the runtime, contract interactions are inert and mar
 `data-openui-runtime="missing"` while local UI behaviour stays live. The installed pack is a
 visual preview in Obsidian until Milestone A lands; the release/install action waits for it.
 See [the decision](../docs/decisions/2026-12-04-openui-no-dom-fallback.md).
+
+Slice 1 of the local runtime landed: `ctx.openui` has a per-block store, `$variables` are
+evaluated before rendering, `@Set`/`@Reset`/local `Action` run through `run()`, `@OpenUrl`
+checks http/https and asks before opening, and a state change re-renders the block with focus,
+selection and scroll restored. `ctx.janus` is no longer passed to pack mounts.
+
+Slice 2 adds the form field store, defaults, per-form validation contexts, `registerField` /
+`validateField` / `validateForm` and mount-time form scopes, so child mounts see the form their
+`Form` renderer opened. Validation error changes re-render the block; plain field writes do not,
+to avoid replacing the input on every keystroke. The full-body re-render still does not preserve
+pack-local DOM state such as the open tab or modal; keep that in `ctx.openui` once those
+components adopt it, or accept the reset for now.
+
+`npm test` passes 97 checks. Headless Chromium confirmed a `$count` button updated from 0 to 1,
+remounted its listener and restored focus/selection, and a required `Input` showed its error on
+empty, cleared it on a value, and kept focus and the selection through both re-renders.
 
 Published `main.js`, `styles.css` and `manifest.json` to `C:\Users\Bjorn\Documents\werk-vault\.obsidian\plugins\janus`, with a pre-pack-loader backup. Installed the `janus-test` pack under `Janus/openui/packs/janus-test` and expanded `Janus OpenUI demo.md` with charts and a table. Added `Janus OpenUI vs inline demo.md`, pairing each OpenUI example with an `@inline` block using the same markup, shared stylesheet and button script; all four pairs match the pack-rendered markup. A headless Chromium check confirmed the loader, pack CSS, static markup, chart SVG, table rows, mount cleanup and a real button click. Rendering inside Obsidian remains a manual check.
 

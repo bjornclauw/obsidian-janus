@@ -182,6 +182,8 @@ function openUiTestPack() {
         },
         mount(container, props, ctx) {
           const button = container.querySelector("button");
+          if (ctx.openui?.version === 1) button.dataset.openui = "1";
+          else button.dataset.openui = "missing";
           let clicks = 0;
           const onClick = () => {
             clicks += 1;
@@ -198,6 +200,101 @@ function openUiTestPack() {
     [`${root}/style.css`]: ".test-stack { display: grid; gap: 4px; }"
   };
 }
+
+function openUiFormPack() {
+  const root = "Janus/openui/packs/form";
+  return {
+    [`${root}/pack.json`]: JSON.stringify({
+      apiVersion: 1,
+      id: "form",
+      name: "Form pack",
+      version: "1.0.0",
+      root: "Stack",
+      components: {
+        Stack: {
+          signature: "Stack(children: Form[])",
+          props: {
+            type: "object",
+            properties: { children: { type: "array", items: { $ref: "#/$defs/Form" } } },
+            required: ["children"],
+            additionalProperties: false
+          }
+        },
+        Form: {
+          signature: "Form(name: string, fields: Input[])",
+          props: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              fields: { type: "array", items: { $ref: "#/$defs/Input" } }
+            },
+            required: ["name", "fields"],
+            additionalProperties: false
+          }
+        },
+        Input: {
+          signature: "Input(name: string, value?: string)",
+          props: {
+            type: "object",
+            properties: { name: { type: "string" }, value: { type: "string" } },
+            required: ["name"],
+            additionalProperties: false
+          }
+        }
+      }
+    }),
+    [`${root}/render.js`]: `
+      janus.openui.register("Stack", (props, ctx) =>
+        '<div class="form-stack">' + ctx.renderChildren(props.children) + '</div>');
+      janus.openui.register("Form", {
+        render(props, ctx) {
+          ctx.openui?.beginForm(props.name);
+          try {
+            return '<form data-form="' + ctx.escape(props.name) + '">' + ctx.renderChildren(props.fields) + '</form>';
+          } finally {
+            ctx.openui?.endForm();
+          }
+        }
+      });
+      janus.openui.register("Input", {
+        render(props, ctx) {
+          const form = ctx.openui?.getFormName();
+          const value = ctx.openui?.getFieldValue(form, props.name) ?? props.value ?? "";
+          return '<input name="' + ctx.escape(props.name) + '" value="' + ctx.escape(value) + '">';
+        },
+        mount(container, props, ctx) {
+          const input = container.querySelector("input");
+          input.dataset.form = ctx.openui?.getFormName() ?? "missing";
+          input.dataset.validation = ctx.openui?.formValidation ? "yes" : "no";
+        }
+      });
+    `
+  };
+}
+
+test("OpenUI form scope reaches child mounts", async () => {
+  const app = openUiTestApp(openUiFormPack());
+  const registry = new H.OpenUiPackRegistry(app, () => "Janus/openui/packs");
+  const result = await H.renderOpenUi(
+    'root = Stack([Form("check", [Input("notes", "hello")])])',
+    registry,
+    {}
+  );
+  assert.deepEqual(result.errors, []);
+  assert.match(result.markup, /<form data-form="check">/);
+  assert.match(result.markup, /value="hello"/);
+
+  const input = { dataset: {} };
+  const container = {
+    dataset: {},
+    querySelector: selector => selector === "input" ? input : null
+  };
+  const cleanup = result.mount({ querySelector: () => container }, {});
+  assert.equal(typeof cleanup, "function");
+  assert.equal(input.dataset.form, "check");
+  assert.equal(input.dataset.validation, "yes");
+  cleanup();
+});
 
 test("OpenUI pack loader builds a parser and renders static and mount components", async () => {
   const app = openUiTestApp(openUiTestPack());
@@ -222,8 +319,9 @@ test("OpenUI pack loader builds a parser and renders static and mount components
     removeEventListener(type) { delete this.listeners[type]; }
   };
   const container = { dataset: {}, querySelector: () => button };
-  const cleanup = result.mount({ querySelector: () => container }, {}, {});
+  const cleanup = result.mount({ querySelector: () => container }, {});
   assert.equal(typeof cleanup, "function");
+  assert.equal(button.dataset.openui, "1");
   button.listeners.click();
   assert.equal(button.dataset.clicks, "1");
   cleanup();
@@ -325,6 +423,144 @@ test("OpenUI user copy formats the parser message instead of rewriting it", () =
   const raw = H.formatOpenUiErrorDetails([diagnostic]);
   assert.match(raw, /field "\/rules" expects object but got string/);
   assert.match(raw, /Signature: Chips/);
+});
+
+test("OpenUI evaluates state bindings before rendering", async () => {
+  const app = openUiTestApp(openUiTestPack());
+  const registry = new H.OpenUiPackRegistry(app, () => "Janus/openui/packs");
+  const result = await H.renderOpenUi('$label = "Hello"\nroot = Stack([TextContent($label)])', registry, {});
+  assert.deepEqual(result.errors, []);
+  assert.match(result.markup, /<p class="test-text">Hello<\/p>/);
+});
+
+test("OpenUI runtime stores state and runs local actions", () => {
+  const opened = [];
+  const diagnostics = [];
+  const handle = H.createOpenUiRuntime({
+    defaults: { "$count": 0 },
+    openUrl: url => opened.push(url),
+    onDiagnostic: diagnostic => diagnostics.push(diagnostic)
+  });
+  const { openui } = handle;
+  assert.equal(openui.version, 1);
+  assert.equal(openui.getState("count"), 0);
+  openui.setState("count", 2);
+  assert.equal(openui.getState("$count"), 2);
+  const field = openui.getStateField("count", 0);
+  assert.equal(field.isReactive, true);
+  assert.equal(field.value, 2);
+  field.setValue(3);
+  assert.equal(openui.getState("count"), 3);
+  openui.resetState("count");
+  assert.equal(openui.getState("count"), 0);
+  openui.run({ steps: [{ type: "set", target: "$count", valueAST: { k: "Num", v: 5 } }] });
+  assert.equal(openui.getState("count"), 5);
+  openui.run({
+    steps: [{
+      type: "set",
+      target: "$count",
+      valueAST: {
+        k: "BinOp",
+        op: "+",
+        left: { k: "StateRef", n: "$count" },
+        right: { k: "Num", v: 1 }
+      }
+    }]
+  });
+  assert.equal(openui.getState("count"), 6);
+  openui.run({ steps: [{ type: "reset", targets: ["$count"] }] });
+  assert.equal(openui.getState("count"), 0);
+  openui.run({ steps: [{ type: "open_url", url: "javascript:alert(1)" }] });
+  assert.equal(opened.length, 0);
+  assert.ok(diagnostics.some(item => item.code === "unsupported-url"));
+  openui.run({ steps: [{ type: "open_url", url: "https://example.com/docs" }] });
+  assert.deepEqual(opened, ["https://example.com/docs"]);
+  openui.run({ steps: [{ type: "continue_conversation", message: "hi" }] });
+  assert.ok(diagnostics.some(item => item.code === "unsupported-action"));
+  handle.dispose();
+});
+
+test("OpenUI runtime stores form fields and validates them", () => {
+  const handle = H.createOpenUiRuntime({ defaults: { "$count": 0 } });
+  const { openui } = handle;
+  let changes = 0;
+  const unsubscribe = handle.subscribe(() => { changes += 1; });
+
+  openui.beginForm("check");
+  assert.equal(openui.getFormName(), "check");
+  assert.ok(openui.formValidation);
+  openui.setDefaultValue({
+    formName: "check",
+    componentType: "Input",
+    name: "notes",
+    existingValue: undefined,
+    defaultValue: "hello"
+  });
+  assert.equal(openui.getFieldValue("check", "notes"), "hello");
+  openui.setDefaultValue({
+    formName: "check",
+    componentType: "Input",
+    name: "notes",
+    existingValue: "hello",
+    defaultValue: "ignored"
+  });
+  assert.equal(openui.getFieldValue("check", "notes"), "hello");
+
+  const validation = openui.formValidation;
+  validation.registerField("notes", { required: true, minLength: 3 }, () => openui.getFieldValue("check", "notes"));
+  assert.equal(validation.validateForm(), true);
+  assert.equal(validation.getFieldError("notes"), undefined);
+
+  openui.setFieldValue("check", "Input", "notes", "");
+  assert.equal(validation.validateForm(), false);
+  assert.equal(validation.getFieldError("notes"), "This field is required");
+
+  assert.equal(validation.validateField("notes", "ok", { minLength: 3 }), false);
+  assert.equal(validation.getFieldError("notes"), "Must be at least 3 characters");
+
+  openui.setFieldValue("check", "Input", "notes", "okay");
+  assert.equal(validation.validateForm(), true);
+  validation.clearFieldError("notes");
+  assert.equal(validation.getFieldError("notes"), undefined);
+  assert.ok(changes > 0);
+
+  openui.setFieldValue("check", "Input", "notes", "okay");
+  const settled = changes;
+  openui.setFieldValue("check", "Input", "notes", "okay");
+  assert.equal(changes, settled);
+
+  openui.beginForm("other");
+  openui.setFieldValue(undefined, "Input", "notes", "other value");
+  assert.equal(openui.getFieldValue("other", "notes"), "other value");
+  assert.equal(openui.getFieldValue("check", "notes"), "okay");
+  openui.endForm();
+  assert.equal(openui.getFormName(), "check");
+  openui.endForm();
+  assert.equal(openui.getFormName(), undefined);
+  assert.equal(openui.formValidation, null);
+  unsubscribe();
+  handle.dispose();
+});
+
+test("OpenUI form scopes reach child mounts and block contract actions", () => {
+  const diagnostics = [];
+  const handle = H.createOpenUiRuntime({
+    defaults: { "$count": 0 },
+    onDiagnostic: diagnostic => diagnostics.push(diagnostic)
+  });
+  const { openui } = handle;
+  assert.equal(openui.getFormName(), undefined);
+  openui.beginForm("check");
+  const validation = openui.formValidation;
+  validation.registerField("notes", { required: true }, () => openui.getFieldValue("check", "notes"));
+  openui.setFieldValue("check", "Input", "notes", "");
+  openui.run({ steps: [{ type: "set", target: "$count", valueAST: { k: "Num", v: 1 } }] }, { formName: "check" });
+  assert.equal(openui.getState("count"), 1);
+  openui.run({ steps: [{ type: "continue_conversation", message: "hi" }] }, { formName: "check" });
+  assert.equal(validation.getFieldError("notes"), "This field is required");
+  assert.equal(diagnostics.filter(item => item.code === "unsupported-action").length, 0);
+  openui.endForm();
+  handle.dispose();
 });
 
 test("OpenUI prompt is built from the installed packs", async () => {

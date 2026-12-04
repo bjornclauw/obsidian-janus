@@ -1,0 +1,430 @@
+import { createStore, evaluate, parseStructuredRules, validate } from "@openuidev/lang-core";
+import type {
+  ActionPlan,
+  ActionStep,
+  ASTNode,
+  Library,
+  ParsedRule,
+  StateField,
+  Store
+} from "@openuidev/lang-core";
+import type { OpenUiDiagnostic } from "./openui";
+
+type RuleInput = ParsedRule[] | Record<string, unknown> | null | undefined;
+
+function normalizeRules(rules: RuleInput): ParsedRule[] {
+  if (Array.isArray(rules)) return rules;
+  return parseStructuredRules(rules);
+}
+
+/** The subset of the form validation context the runtime exposes in Milestone A. */
+export interface OpenUiFormValidation {
+  errors: Record<string, string | undefined>;
+  getFieldError(name: string): string | undefined;
+  validateField(name: string, value: unknown, rules?: RuleInput): boolean;
+  registerField(name: string, rules: RuleInput, getValue: () => unknown): void;
+  unregisterField(name: string): void;
+  validateForm(): boolean;
+  clearFieldError(name: string): void;
+}
+
+/** The pack-facing `ctx.openui` object. Keep this in sync with the v1 contract. */
+export interface OpenUiRuntimeContext {
+  version: 1;
+  isStreaming: boolean;
+  isQueryLoading: boolean;
+  getState(name: string): unknown;
+  setState(name: string, value: unknown): void;
+  resetState(...names: string[]): void;
+  getStateField<T>(name: string, value?: T): StateField<T>;
+  run(
+    action?: ActionPlan | ActionStep | RuntimeAction | null,
+    options?: { userMessage?: string; formName?: string }
+  ): void | Promise<void>;
+  getFormName(): string | undefined;
+  beginForm(name: string): void;
+  endForm(): void;
+  getFieldValue(formName: string | undefined, name: string): unknown;
+  setFieldValue(
+    formName: string | undefined,
+    componentType: string | undefined,
+    name: string,
+    value: unknown,
+    shouldTriggerSaveCallback?: boolean
+  ): void;
+  setDefaultValue(args: {
+    formName?: string;
+    componentType?: string;
+    name: string;
+    existingValue: unknown;
+    defaultValue: unknown;
+    shouldTriggerSaveCallback?: boolean;
+  }): void;
+  formValidation: OpenUiFormValidation | null;
+  markdown?: { render(text: string): string };
+  icon?: (name: string, category?: string) => string;
+  highlight?: (code: string, language: string) => string;
+  resolveAsset?: (src: string) => string;
+}
+
+/** Legacy JSON action shape accepted by lang-core, kept for compatibility. */
+interface RuntimeAction {
+  type: string;
+  [key: string]: unknown;
+}
+
+export interface OpenUiRuntimeOptions {
+  defaults?: Record<string, unknown>;
+  library?: Library;
+  onDiagnostic?: (diagnostic: OpenUiDiagnostic) => void;
+  openUrl?: (url: string) => void;
+  confirmExternal?: (url: string) => boolean;
+}
+
+export interface OpenUiRuntimeHandle {
+  openui: OpenUiRuntimeContext;
+  store: Store;
+  subscribe(listener: () => void): () => void;
+  dispose(): void;
+}
+
+const EMPTY_LIBRARY = { components: {} } as unknown as Library;
+
+function stepsOf(action?: ActionPlan | ActionStep | RuntimeAction | null): ActionStep[] {
+  if (!action || typeof action !== "object") return [];
+  const plan = action as { steps?: unknown };
+  if (Array.isArray(plan.steps)) return plan.steps as ActionStep[];
+  if (typeof (action as RuntimeAction).type === "string") return [action as ActionStep];
+  return [];
+}
+
+interface FieldEntry {
+  value: unknown;
+  componentType?: string;
+}
+
+interface RegisteredField {
+  rules: ParsedRule[];
+  getValue: () => unknown;
+}
+
+interface FormContext extends OpenUiFormValidation {
+  formName: string;
+  registered: Map<string, RegisteredField>;
+}
+
+function fieldKey(formName: string | undefined, name: string): string {
+  return `${formName ?? ""}\u0000${name}`;
+}
+
+function sameValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((value, index) => Object.is(value, right[index]));
+  }
+  if (
+    left && right && typeof left === "object" && typeof right === "object"
+    && !Array.isArray(left) && !Array.isArray(right)
+  ) {
+    const leftKeys = Object.keys(left);
+    const rightKeys = Object.keys(right);
+    return leftKeys.length === rightKeys.length
+      && leftKeys.every(key => Object.is((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]));
+  }
+  return false;
+}
+
+/**
+ * Create the per-block `ctx.openui` runtime: state and bindings, local actions, and the
+ * form field store with per-form validation.
+ */
+export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiRuntimeHandle {
+  const defaults = { ...(options.defaults ?? {}) };
+  const store = createStore();
+  store.initialize(defaults, {});
+  const library = options.library ?? EMPTY_LIBRARY;
+
+  const fields = new Map<string, FieldEntry>();
+  const forms = new Map<string, FormContext>();
+  const formStack: string[] = [];
+  const listeners = new Set<() => void>();
+  const notify = (): void => {
+    for (const listener of [...listeners]) listener();
+  };
+
+  const getFormName = (): string | undefined =>
+    formStack.length ? formStack[formStack.length - 1] : undefined;
+
+  const getFieldValue = (formName: string | undefined, name: string): unknown =>
+    fields.get(fieldKey(formName ?? getFormName(), name))?.value;
+
+  const setFieldValue = (
+    formName: string | undefined,
+    componentType: string | undefined,
+    name: string,
+    value: unknown,
+    _shouldTriggerSaveCallback = false
+  ): void => {
+    const form = formName ?? getFormName();
+    const key = fieldKey(form, name);
+    const current = fields.get(key);
+    if (current && sameValue(current.value, value)) {
+      if (componentType && current.componentType !== componentType) current.componentType = componentType;
+      return;
+    }
+    fields.set(key, { value, componentType });
+  };
+
+  const getFormContext = (formName: string): FormContext => {
+    const existing = forms.get(formName);
+    if (existing) return existing;
+    const errors: Record<string, string | undefined> = {};
+    const registered = new Map<string, RegisteredField>();
+    const setError = (name: string, error: string | undefined): void => {
+      if (errors[name] === error) return;
+      if (error) errors[name] = error;
+      else delete errors[name];
+      notify();
+    };
+    const context: FormContext = {
+      formName,
+      errors,
+      registered,
+      getFieldError: name => errors[name],
+      validateField: (name, value, rules) => {
+        const parsed = rules === undefined ? registered.get(name)?.rules ?? [] : normalizeRules(rules);
+        const error = validate(value, parsed);
+        setError(name, error);
+        return !error;
+      },
+      registerField: (name, rules, getValue) => {
+        registered.set(name, { rules: normalizeRules(rules), getValue });
+      },
+      unregisterField: name => {
+        registered.delete(name);
+        delete errors[name];
+      },
+      validateForm: () => {
+        let valid = true;
+        for (const [name, field] of registered) {
+          const value = typeof field.getValue === "function"
+            ? field.getValue()
+            : getFieldValue(formName, name);
+          const error = validate(value, field.rules);
+          if (error) valid = false;
+          setError(name, error);
+        }
+        return valid;
+      },
+      clearFieldError: name => setError(name, undefined)
+    };
+    forms.set(formName, context);
+    return context;
+  };
+
+  const beginForm = (name: string): void => {
+    formStack.push(name);
+    getFormContext(name);
+  };
+
+  const endForm = (): void => {
+    formStack.pop();
+  };
+
+  const setDefaultValue = (args: {
+    formName?: string;
+    componentType?: string;
+    name: string;
+    existingValue: unknown;
+    defaultValue: unknown;
+    shouldTriggerSaveCallback?: boolean;
+  }): void => {
+    if (args.existingValue !== undefined || args.defaultValue === undefined) return;
+    const form = args.formName ?? getFormName();
+    const before = getFieldValue(form, args.name);
+    setFieldValue(
+      args.formName,
+      args.componentType,
+      args.name,
+      args.defaultValue,
+      args.shouldTriggerSaveCallback
+    );
+    if (!sameValue(before, args.defaultValue)) notify();
+  };
+
+  const report = (code: string, message: string): void => {
+    options.onDiagnostic?.({
+      source: "runtime",
+      code,
+      message
+    });
+  };
+
+  const hasKey = (key: string): boolean =>
+    Object.prototype.hasOwnProperty.call(defaults, key) || store.get(key) !== undefined;
+
+  /** `$count` and `count` name the same state; prefer the declared `$` form. */
+  const keyFor = (name: string): string => {
+    if (name.startsWith("$")) return name;
+    if (hasKey(`$${name}`)) return `$${name}`;
+    if (hasKey(name)) return name;
+    return `$${name}`;
+  };
+
+  const getState = (name: string): unknown => store.get(keyFor(name));
+
+  const setState = (name: string, value: unknown): void => {
+    store.set(keyFor(name), value);
+  };
+
+  const resetState = (...names: string[]): void => {
+    if (names.length === 0) {
+      for (const [key, value] of Object.entries(defaults)) store.set(key, value);
+      return;
+    }
+    for (const name of names) {
+      const key = keyFor(name);
+      store.set(key, Object.prototype.hasOwnProperty.call(defaults, key) ? defaults[key] : undefined);
+    }
+  };
+
+  const getStateField = <T>(name: string, value?: T): StateField<T> => {
+    const key = keyFor(name);
+    const current = store.get(key);
+    return {
+      name,
+      value: (current !== undefined ? current : value) as T,
+      isReactive: Object.prototype.hasOwnProperty.call(defaults, key),
+      setValue: next => store.set(key, next)
+    };
+  };
+
+  const evalContext = {
+    getState: (name: string) => store.get(name),
+    resolveRef: (_name: string) => undefined
+  };
+
+  const openUrl = (raw: string): void => {
+    let url: URL;
+    try {
+      url = new URL(raw);
+    } catch {
+      report("invalid-url", `OpenURL ignored an invalid URL: ${raw}`);
+      return;
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      report("unsupported-url", `OpenURL only allows http and https, not ${url.protocol}`);
+      return;
+    }
+    const confirmed = options.confirmExternal
+      ? options.confirmExternal(url.href)
+      : typeof window !== "undefined" && typeof window.confirm === "function"
+        ? window.confirm(`Open ${url.href}?`)
+        : true;
+    if (!confirmed) return;
+    if (options.openUrl) {
+      options.openUrl(url.href);
+      return;
+    }
+    if (typeof window !== "undefined" && typeof window.open === "function") {
+      window.open(url.href, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  const run = (
+    action?: ActionPlan | ActionStep | RuntimeAction | null,
+    runOptions?: { userMessage?: string; formName?: string }
+  ): void => {
+    const steps = stepsOf(action);
+    if (steps.length === 0) {
+      if (action) {
+        report(
+          "unsupported-action",
+          runOptions?.userMessage
+            ? `The action "${runOptions.userMessage}" has no steps yet.`
+            : "This action has no steps yet."
+        );
+      }
+      return;
+    }
+    const formName = runOptions?.formName ?? getFormName();
+    const requiresValidation = steps.some(step =>
+      step.type === "continue_conversation" || step.type === "run" || step.type === "custom_action"
+    );
+    if (requiresValidation && formName !== undefined) {
+      const validation = getFormContext(formName);
+      if (!validation.validateForm()) return;
+    }
+    for (const step of steps) {
+      try {
+        switch (step.type) {
+          case "set":
+            store.set(keyFor(step.target), evaluate(step.valueAST as ASTNode, evalContext, { library }));
+            break;
+          case "reset":
+            resetState(...step.targets);
+            break;
+          case "open_url":
+            openUrl(step.url);
+            break;
+          case "continue_conversation":
+            report("unsupported-action", "Sending a message to the assistant is not available yet.");
+            break;
+          case "run":
+            report("unsupported-action", "Running a query or mutation is not available yet.");
+            break;
+          case "custom_action":
+            report("unsupported-action", `The action "${step.name}" is not available yet.`);
+            break;
+          default:
+            report("unsupported-action", `The action step "${String((step as RuntimeAction).type)}" is not available yet.`);
+        }
+      } catch (error) {
+        report(
+          "runtime-error",
+          `An action step failed: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+    }
+  };
+
+  const openui: OpenUiRuntimeContext = {
+    version: 1,
+    isStreaming: false,
+    isQueryLoading: false,
+    getState,
+    setState,
+    resetState,
+    getStateField,
+    run,
+    getFormName,
+    beginForm,
+    endForm,
+    getFieldValue,
+    setFieldValue,
+    setDefaultValue,
+    get formValidation() {
+      const formName = getFormName();
+      return formName === undefined ? null : getFormContext(formName);
+    }
+  };
+
+  const unsubscribeStore = store.subscribe(notify);
+
+  return {
+    openui,
+    store,
+    subscribe: listener => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    dispose: () => {
+      unsubscribeStore();
+      listeners.clear();
+      fields.clear();
+      forms.clear();
+      formStack.length = 0;
+      store.dispose();
+    }
+  };
+}

@@ -40,6 +40,7 @@ import {
 import { WidgetRenderer } from "./renderer";
 import { openUiSystemPrompt, renderOpenUi, renderOpenUiTree } from "./openui";
 import { formatOpenUiErrorDetails, formatOpenUiProblem, renderOpenUiError } from "./openui-error";
+import { createOpenUiRuntime } from "./openui-runtime";
 import {
   OpenUiPackRegistry,
   buildLibrarySchema,
@@ -339,6 +340,7 @@ export const _internals = {
   widgetBlockSource,
   renderOpenUi,
   renderOpenUiTree,
+  createOpenUiRuntime,
   formatOpenUiErrorDetails,
   formatOpenUiProblem,
   renderOpenUiError,

@@ -1,6 +1,6 @@
-import type { ElementNode, ParseResult } from "@openuidev/lang-core";
+import { evaluateRoot } from "@openuidev/lang-core";
+import type { ElementNode, Library, OpenUIError, ParseResult } from "@openuidev/lang-core";
 import type { WidgetConfig } from "./types";
-import type { WidgetApi } from "./widget-api";
 import {
   buildSystemPrompt,
   type OpenUiPackRegistry,
@@ -8,6 +8,11 @@ import {
   type OpenUiRenderer,
   type OpenUiRuntime
 } from "./openui-pack";
+import {
+  createOpenUiRuntime,
+  type OpenUiRuntimeContext,
+  type OpenUiRuntimeHandle
+} from "./openui-runtime";
 
 export interface OpenUiDiagnostic {
   source: "parser" | "runtime" | "query" | "mutation";
@@ -25,7 +30,7 @@ export interface OpenUiRenderResult {
   errors: string[];
   diagnostics?: OpenUiDiagnostic[];
   css: string;
-  mount?: (root: HTMLElement, janus: WidgetApi, config: WidgetConfig) => (() => void) | void;
+  mount?: (root: HTMLElement, config: WidgetConfig) => (() => void) | void;
 }
 
 function diagnostic(
@@ -62,13 +67,15 @@ interface MountTask {
   typeName: string;
   renderer: OpenUiRenderer;
   props: Record<string, unknown>;
+  formName?: string;
 }
 
 /** Render a parsed OpenUI tree with the pack renderers that are installed. */
 export function renderOpenUiTree(
   tree: ElementNode,
   runtime: OpenUiRuntime,
-  config: WidgetConfig
+  config: WidgetConfig,
+  openui?: OpenUiRuntimeContext
 ): Pick<OpenUiRenderResult, "markup" | "errors" | "mount"> {
   const errors: string[] = [];
   const mounts: MountTask[] = [];
@@ -88,7 +95,8 @@ export function renderOpenUiTree(
       escape: escapeHtml,
       formatNumber,
       renderChildren: render,
-      config
+      config,
+      openui
     };
 
     const renderer = runtime.renderers.get(typeName);
@@ -111,7 +119,7 @@ export function renderOpenUiTree(
           inner = `<div class="janus-openui-error">${escapeHtml(`OpenUI component ${typeName} failed to render.`)}</div>`;
         }
       }
-      mounts.push({ id, typeName, renderer, props });
+      mounts.push({ id, typeName, renderer, props, formName: openui?.getFormName() });
       return `<div class="janus-openui-mount" data-janus-openui-mount="${id}">${inner}</div>`;
     }
 
@@ -132,18 +140,19 @@ export function renderOpenUiTree(
   const markup = render(tree);
 
   const mount = mounts.length
-    ? (root: HTMLElement, janus: WidgetApi, blockConfig: WidgetConfig): (() => void) => {
+    ? (root: HTMLElement, blockConfig: WidgetConfig): (() => void) => {
         const cleanups: Array<() => void> = [];
         for (const task of mounts) {
           const container = root.querySelector<HTMLElement>(`[data-janus-openui-mount="${task.id}"]`);
           if (!container || !task.renderer.mount) continue;
-          const context: OpenUiRenderContext & { janus: WidgetApi } = {
+          const context: OpenUiRenderContext = {
             escape: escapeHtml,
             formatNumber,
             renderChildren: render,
             config: blockConfig,
-            janus
+            openui
           };
+          if (task.formName !== undefined) openui?.beginForm(task.formName);
           try {
             const result = task.renderer.mount(container, task.props, context);
             if (typeof result === "function") cleanups.push(result);
@@ -151,6 +160,8 @@ export function renderOpenUiTree(
           } catch (error) {
             errors.push(`OpenUI component ${task.typeName}: ${error instanceof Error ? error.message : String(error)}`);
             console.error("Janus OpenUI mount error:", error);
+          } finally {
+            if (task.formName !== undefined) openui?.endForm();
           }
         }
         return () => {
@@ -166,6 +177,260 @@ export function renderOpenUiTree(
     : undefined;
 
   return { markup, errors, mount };
+}
+
+/** Map a lang-core runtime error to the card's structured diagnostic shape. */
+function openUiErrorDiagnostic(error: OpenUIError): OpenUiDiagnostic {
+  return {
+    source: error.source,
+    code: error.code,
+    message: error.message,
+    statementId: error.statementId,
+    component: error.component,
+    path: error.path,
+    hint: error.hint,
+    severity: error.severity
+  };
+}
+
+interface OpenUiBlockOptions {
+  parseResult: ParseResult;
+  runtime: OpenUiRuntime;
+  config: WidgetConfig;
+  handle: OpenUiRuntimeHandle;
+  library: Library;
+}
+
+interface OpenUiBlockRender {
+  markup: string;
+  errors: string[];
+  diagnostics: OpenUiDiagnostic[];
+  mount?: (root: HTMLElement, config: WidgetConfig) => (() => void) | void;
+}
+
+interface FocusSnapshot {
+  selector: string;
+  start?: number;
+  end?: number;
+  scrollTop: number;
+  scrollLeft: number;
+}
+
+function cssEscape(value: string): string {
+  return typeof CSS !== "undefined" && typeof CSS.escape === "function"
+    ? CSS.escape(value)
+    : value.replace(/["\\]/g, "\\$&");
+}
+
+function focusSelector(active: HTMLElement): string {
+  const mount = active.closest<HTMLElement>("[data-janus-openui-mount]");
+  const mountId = mount?.getAttribute("data-janus-openui-mount");
+  if (mount && mountId) {
+    const path: string[] = [];
+    let node: HTMLElement | null = active;
+    while (node && node !== mount) {
+      const parent: HTMLElement | null = node.parentElement;
+      if (!parent) break;
+      const index = Array.prototype.indexOf.call(parent.children, node) + 1;
+      path.unshift(`${node.tagName.toLowerCase()}:nth-child(${index})`);
+      node = parent;
+    }
+    if (path.length) {
+      return `[data-janus-openui-mount="${cssEscape(mountId)}"] ${path.join(" > ")}`;
+    }
+  }
+  if (active.id) return `#${cssEscape(active.id)}`;
+  for (const attribute of ["data-name", "data-value", "name", "aria-label"]) {
+    const value = active.getAttribute(attribute);
+    if (value) return `[${attribute}="${cssEscape(value)}"]`;
+  }
+  return active.tagName.toLowerCase();
+}
+
+function captureFocus(root: HTMLElement): FocusSnapshot | null {
+  const scope = root.getRootNode() as Document | ShadowRoot;
+  const active = scope.activeElement;
+  if (!(active instanceof HTMLElement) || !root.contains(active)) return null;
+  const body = root.querySelector<HTMLElement>("body");
+  const snapshot: FocusSnapshot = {
+    selector: focusSelector(active),
+    scrollTop: body?.scrollTop ?? root.scrollTop,
+    scrollLeft: body?.scrollLeft ?? root.scrollLeft
+  };
+  if (
+    (typeof HTMLInputElement !== "undefined" && active instanceof HTMLInputElement)
+    || (typeof HTMLTextAreaElement !== "undefined" && active instanceof HTMLTextAreaElement)
+  ) {
+    const input = active as HTMLInputElement | HTMLTextAreaElement;
+    snapshot.start = input.selectionStart ?? undefined;
+    snapshot.end = input.selectionEnd ?? undefined;
+  }
+  return snapshot;
+}
+
+function restoreFocus(root: HTMLElement, snapshot: FocusSnapshot | null): void {
+  if (!snapshot) return;
+  const body = root.querySelector<HTMLElement>("body");
+  if (body) {
+    body.scrollTop = snapshot.scrollTop;
+    body.scrollLeft = snapshot.scrollLeft;
+  }
+  const next = root.querySelector<HTMLElement>(snapshot.selector);
+  if (!next) return;
+  try {
+    next.focus({ preventScroll: true });
+  } catch {
+    next.focus();
+  }
+  if (
+    (typeof HTMLInputElement !== "undefined" && next instanceof HTMLInputElement)
+    || (typeof HTMLTextAreaElement !== "undefined" && next instanceof HTMLTextAreaElement)
+  ) {
+    const input = next as HTMLInputElement | HTMLTextAreaElement;
+    if (snapshot.start !== undefined && snapshot.end !== undefined) {
+      try {
+        input.setSelectionRange(snapshot.start, snapshot.end);
+      } catch {
+        // Some input types (number, date) reject selection ranges.
+      }
+    }
+  }
+}
+
+/** Evaluate, render and re-render one OpenUI block against its runtime store. */
+class OpenUiBlock {
+  private config: WidgetConfig;
+  private root: HTMLElement | null = null;
+  private body: HTMLElement | null = null;
+  private mountFn: ((root: HTMLElement, config: WidgetConfig) => (() => void) | void) | null = null;
+  private cleanup: (() => void) | null = null;
+  private unsubscribe: (() => void) | null = null;
+  private scheduled = false;
+  private destroyed = false;
+
+  constructor(private readonly options: OpenUiBlockOptions) {
+    this.config = options.config;
+  }
+
+  render(): OpenUiBlockRender {
+    const evaluationErrors: OpenUIError[] = [];
+    const tree = evaluateRoot(this.options.parseResult, {
+      ctx: {
+        getState: name => this.options.handle.store.get(name),
+        resolveRef: () => undefined
+      },
+      library: this.options.library,
+      store: this.options.handle.store,
+      errors: evaluationErrors
+    });
+    const diagnostics = evaluationErrors.map(openUiErrorDiagnostic);
+    if (!tree) {
+      const message = `OpenUI did not produce a ${this.options.runtime.root} component.`;
+      return {
+        markup: "",
+        errors: [message],
+        diagnostics: [...diagnostics, diagnostic("parser", "no-root", message)]
+      };
+    }
+    const rootName = componentName(tree);
+    if (rootName !== this.options.runtime.root) {
+      const message = `OpenUI root must be ${this.options.runtime.root}, not ${rootName ?? "(unknown)"}.`;
+      return {
+        markup: "",
+        errors: [message],
+        diagnostics: [...diagnostics, diagnostic("parser", "root-mismatch", message)]
+      };
+    }
+
+    const rendered = renderOpenUiTree(tree, this.options.runtime, this.config, this.options.handle.openui);
+    const renderDiagnostics = rendered.errors.map(message =>
+      diagnostic("runtime", "render-error", message)
+    );
+    const errors = [...diagnostics.map(error => error.message), ...rendered.errors];
+    if (!errors.length) this.mountFn = rendered.mount ?? null;
+    return {
+      markup: rendered.markup,
+      errors,
+      diagnostics: [...diagnostics, ...renderDiagnostics],
+      mount: rendered.mount
+    };
+  }
+
+  attach(root: HTMLElement, config: WidgetConfig): () => void {
+    this.root = root;
+    this.config = config;
+    this.body = root.querySelector<HTMLElement>("body") ?? root;
+    this.unsubscribe = this.options.handle.subscribe(() => this.schedule());
+    try {
+      const cleanup = this.mountFn?.(root, config);
+      this.cleanup = typeof cleanup === "function" ? cleanup : null;
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
+    return () => this.dispose();
+  }
+
+  private schedule(): void {
+    if (this.destroyed || this.scheduled) return;
+    this.scheduled = true;
+    queueMicrotask(() => {
+      this.scheduled = false;
+      if (!this.destroyed) this.rerender();
+    });
+  }
+
+  private rerender(): void {
+    if (!this.root || !this.body) return;
+    let next: OpenUiBlockRender;
+    try {
+      next = this.render();
+    } catch (error) {
+      console.error("Janus OpenUI re-render error:", error);
+      return;
+    }
+    if (next.errors.length) {
+      console.error("Janus OpenUI re-render errors:", next.errors.join("; "));
+      return;
+    }
+    const focus = captureFocus(this.root);
+    if (this.cleanup) {
+      try {
+        this.cleanup();
+      } catch (error) {
+        console.error("Janus OpenUI cleanup error:", error);
+      }
+    }
+    this.cleanup = null;
+    this.body.innerHTML = next.markup;
+    const cleanup = this.mountFn?.(this.root, this.config);
+    this.cleanup = typeof cleanup === "function" ? cleanup : null;
+    restoreFocus(this.root, focus);
+  }
+
+  private dispose(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    if (this.cleanup) {
+      try {
+        this.cleanup();
+      } catch (error) {
+        console.error("Janus OpenUI cleanup error:", error);
+      }
+    }
+    this.cleanup = null;
+    this.options.handle.dispose();
+  }
+}
+
+function evaluationLibrary(runtime: OpenUiRuntime): Library {
+  const components: Record<string, unknown> = {};
+  for (const name of Object.keys(runtime.schema.properties ?? {})) {
+    components[name] = { name, props: { shape: {} } };
+  }
+  return { components } as unknown as Library;
 }
 
 export async function openUiSystemPrompt(registry: OpenUiPackRegistry): Promise<string> {
@@ -268,10 +533,24 @@ export async function renderOpenUi(
   }
   if (errors.length) return { markup: "", errors, diagnostics, css: runtime.css };
 
-  const tree = renderOpenUiTree(result.root, runtime, config);
+  const library = evaluationLibrary(runtime);
+  const handle = createOpenUiRuntime({
+    defaults: result.stateDeclarations,
+    library,
+    onDiagnostic: message => console.warn("Janus OpenUI runtime:", message.message)
+  });
+  const block = new OpenUiBlock({ parseResult: result, runtime, config, handle, library });
+  const initial = block.render();
+  diagnostics.push(...initial.diagnostics);
+  if (initial.errors.length) {
+    handle.dispose();
+    return { markup: "", errors: initial.errors, diagnostics, css: runtime.css };
+  }
   return {
-    ...tree,
-    diagnostics: tree.errors.map(message => diagnostic("runtime", "render-error", message)),
-    css: runtime.css
+    markup: initial.markup,
+    errors: [],
+    diagnostics,
+    css: runtime.css,
+    mount: (root, blockConfig) => block.attach(root, blockConfig)
   };
 }

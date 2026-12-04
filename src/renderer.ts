@@ -475,7 +475,7 @@ export class WidgetRenderer {
       binding: BlockBinding;
       assets: string[];
       chrome: ChromeHandle | null;
-      mount?: (root: HTMLElement, janus: WidgetApi, config: WidgetConfig) => (() => void) | void;
+      mount?: (root: HTMLElement, config: WidgetConfig) => (() => void) | void;
     }
   ): string | null {
     const { host, child } = shell;
@@ -605,7 +605,7 @@ export class WidgetRenderer {
 
     try {
       if (options.mount) {
-        const cleanup = options.mount(htmlEl, widgetApi, readonlyConfig);
+        const cleanup = options.mount(htmlEl, readonlyConfig);
         if (typeof cleanup === "function") unloadCallbacks.add(cleanup);
       }
       const runner = new Function("janus", "root", "host", "document", "window", js);
