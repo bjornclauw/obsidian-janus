@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, Plugin } from "obsidian";
+import { MarkdownView, Notice, Plugin, type TAbstractFile } from "obsidian";
 import { JanusApi, parseMaxWriteBytes, parsePolicy } from "./api";
 import type { StateEntry } from "./api";
 import { assetPath, readLocalAsset } from "./assets";
@@ -144,12 +144,39 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
 
   async createVaultFolders(): Promise<void> {
     const paths = vaultPaths(this.settings.vaultRoot);
-    for (const path of [paths.root, paths.widgets, paths.data]) {
+    const packs = openUiPacksPath(this.settings.vaultRoot);
+    const openui = `${paths.root}/openui`;
+    for (const path of [paths.root, paths.widgets, paths.data, openui, packs]) {
       if (!this.app.vault.getAbstractFileByPath(path)) {
         await this.app.vault.createFolder(path);
       }
     }
-    new Notice(`Janus: created ${paths.widgets} and ${paths.data}.`);
+    new Notice(`Janus: created ${paths.widgets}, ${paths.data} and ${packs}.`);
+  }
+
+  async openOpenUiPacksFolder(): Promise<void> {
+    const root = openUiPacksPath(this.settings.vaultRoot);
+    if (!this.app.vault.getAbstractFileByPath(root)) {
+      await this.createVaultFolders();
+    }
+    const folder = this.app.vault.getAbstractFileByPath(root);
+    if (!folder) {
+      new Notice(`Janus: component packs folder not found: ${root}`);
+      return;
+    }
+    const view = this.app.workspace.getLeavesOfType("file-explorer")[0]?.view as unknown as
+      | { revealInFolder?: (file: TAbstractFile) => void }
+      | undefined;
+    if (view?.revealInFolder) {
+      view.revealInFolder(folder);
+      return;
+    }
+    new Notice("Janus: open the File explorer to show the component packs folder.");
+  }
+
+  reloadOpenUiPacks(): void {
+    this.renderer.reloadOpenUiPacks();
+    this.app.workspace.getActiveViewOfType(MarkdownView)?.previewMode?.rerender?.();
   }
 }
 

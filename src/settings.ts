@@ -10,11 +10,14 @@ import {
   vaultPaths
 } from "./core";
 import type { JanusSettings } from "./types";
+import { openUiPacksPath } from "./openui-pack";
 
 export interface SettingsHost extends Plugin {
   settings: JanusSettings;
   saveSettings(): Promise<void>;
   createVaultFolders(): Promise<void>;
+  openOpenUiPacksFolder(): Promise<void>;
+  reloadOpenUiPacks(): void;
 }
 
 const MIN_WRITE_KB = 1;
@@ -213,6 +216,27 @@ export class JanusSettingTab extends PluginSettingTab {
         .onChange(async value => {
           this.host.settings.enableInline = value;
           await this.host.saveSettings();
+        }));
+
+    new Setting(containerEl).setName("OpenUI components").setHeading();
+
+    const packsRoot = openUiPacksPath(this.host.settings.vaultRoot);
+    containerEl.createEl("p", {
+      text: `Packs live in ${packsRoot}. Each pack needs pack.json, render.js and style.css.`
+    });
+
+    new Setting(containerEl)
+      .setName("Component packs")
+      .setDesc("Open the packs folder or reload packs after editing them.")
+      .addButton(button => button
+        .setButtonText("Open folder")
+        .onClick(() => {
+          void this.host.openOpenUiPacksFolder();
+        }))
+      .addButton(button => button
+        .setButtonText("Reload")
+        .onClick(() => {
+          this.host.reloadOpenUiPacks();
         }));
 
     new Setting(containerEl).setName("Local assets").setHeading();

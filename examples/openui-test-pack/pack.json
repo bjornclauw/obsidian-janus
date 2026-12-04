@@ -2,12 +2,12 @@
   "apiVersion": 1,
   "id": "janus-test",
   "name": "Janus OpenUI test pack",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "root": "Stack",
   "components": {
     "Stack": {
       "description": "Vertical or horizontal stack. Root component for this test pack.",
-      "signature": "Stack(children: (Card | TextContent | MetricIndicatorInline | Button)[], direction?: row | column, gap?: none | xs | s | m | l | xl | 2xl, align?: start | center | end | stretch | baseline, justify?: start | center | end | between | around | evenly, wrap?: boolean)",
+      "signature": "Stack(children: (Card | TextContent | MetricIndicatorInline | Button | BarChart | LineChart | PieChart | Table)[], direction?: row | column, gap?: none | xs | s | m | l | xl | 2xl, align?: start | center | end | stretch | baseline, justify?: start | center | end | between | around | evenly, wrap?: boolean)",
       "props": {
         "type": "object",
         "properties": {
@@ -18,7 +18,11 @@
                 { "$ref": "#/$defs/Card" },
                 { "$ref": "#/$defs/TextContent" },
                 { "$ref": "#/$defs/MetricIndicatorInline" },
-                { "$ref": "#/$defs/Button" }
+                { "$ref": "#/$defs/Button" },
+                { "$ref": "#/$defs/BarChart" },
+                { "$ref": "#/$defs/LineChart" },
+                { "$ref": "#/$defs/PieChart" },
+                { "$ref": "#/$defs/Table" }
               ]
             }
           },
@@ -34,7 +38,7 @@
     },
     "Card": {
       "description": "A bordered card that groups child components.",
-      "signature": "Card(children: (CardHeader | TextContent | MetricIndicatorInline | Button)[], variant?: card | sunk | clear)",
+      "signature": "Card(children: (CardHeader | TextContent | MetricIndicatorInline | Button | BarChart | LineChart | PieChart | Table)[], variant?: card | sunk | clear)",
       "props": {
         "type": "object",
         "properties": {
@@ -45,7 +49,11 @@
                 { "$ref": "#/$defs/CardHeader" },
                 { "$ref": "#/$defs/TextContent" },
                 { "$ref": "#/$defs/MetricIndicatorInline" },
-                { "$ref": "#/$defs/Button" }
+                { "$ref": "#/$defs/Button" },
+                { "$ref": "#/$defs/BarChart" },
+                { "$ref": "#/$defs/LineChart" },
+                { "$ref": "#/$defs/PieChart" },
+                { "$ref": "#/$defs/Table" }
               ]
             }
           },
@@ -114,6 +122,102 @@
           "size": { "type": "string", "enum": ["extra-small", "small", "medium", "large"] }
         },
         "required": ["label"],
+        "additionalProperties": false
+      }
+    },
+    "BarChart": {
+      "description": "Vertical bars. Use labels plus one or more Series.",
+      "signature": "BarChart(labels: string[], series: Series[], variant?: grouped | stacked, xLabel?: string, yLabel?: string, height?: number)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "series": { "type": "array", "items": { "$ref": "#/$defs/Series" } },
+          "variant": { "type": "string", "enum": ["grouped", "stacked"] },
+          "xLabel": { "type": "string" },
+          "yLabel": { "type": "string" },
+          "height": { "type": "number" }
+        },
+        "required": ["labels", "series"],
+        "additionalProperties": false
+      }
+    },
+    "LineChart": {
+      "description": "Lines over categories. Use labels plus one or more Series.",
+      "signature": "LineChart(labels: string[], series: Series[], variant?: linear | natural | step, xLabel?: string, yLabel?: string, height?: number)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "series": { "type": "array", "items": { "$ref": "#/$defs/Series" } },
+          "variant": { "type": "string", "enum": ["linear", "natural", "step"] },
+          "xLabel": { "type": "string" },
+          "yLabel": { "type": "string" },
+          "height": { "type": "number" }
+        },
+        "required": ["labels", "series"],
+        "additionalProperties": false
+      }
+    },
+    "PieChart": {
+      "description": "Circular or donut slices. Use labels plus numeric values.",
+      "signature": "PieChart(labels: string[], values: number[], variant?: pie | donut, appearance?: circular | semiCircular)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "values": { "type": "array", "items": { "type": "number" } },
+          "variant": { "type": "string", "enum": ["pie", "donut"] },
+          "appearance": { "type": "string", "enum": ["circular", "semiCircular"] }
+        },
+        "required": ["labels", "values"],
+        "additionalProperties": false
+      }
+    },
+    "Series": {
+      "description": "One data series for BarChart or LineChart.",
+      "signature": "Series(category: string, values: (number | null)[])",
+      "props": {
+        "type": "object",
+        "properties": {
+          "category": { "type": "string" },
+          "values": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                { "type": "number" },
+                { "type": "null" }
+              ]
+            }
+          }
+        },
+        "required": ["category", "values"],
+        "additionalProperties": false
+      }
+    },
+    "Table": {
+      "description": "Column-oriented table. Each Col holds its own data array.",
+      "signature": "Table(columns: Col[])",
+      "props": {
+        "type": "object",
+        "properties": {
+          "columns": { "type": "array", "items": { "$ref": "#/$defs/Col" } }
+        },
+        "required": ["columns"],
+        "additionalProperties": false
+      }
+    },
+    "Col": {
+      "description": "A table column: label plus data array.",
+      "signature": "Col(label: string, data: unknown[], type?: string | number | action)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string" },
+          "data": {},
+          "type": { "type": "string", "enum": ["string", "number", "action"] }
+        },
+        "required": ["label", "data"],
         "additionalProperties": false
       }
     }

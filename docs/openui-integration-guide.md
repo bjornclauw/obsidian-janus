@@ -126,7 +126,7 @@ So zod handles “is this props object valid?”; Janus core handles “can I re
 
 ## Distribution
 
-- Official pack download lives in **Settings → OpenUI components**.
+- Official pack download lives in **Settings → OpenUI components**. The current section opens the packs folder and reloads packs; the download button comes with the official pack.
 - The first manual test pack lives in `examples/openui-test-pack/`; copy it to `Janus/openui/packs/janus-test/`.
 - Pack updates are independent of Janus releases. New components render after the pack is reloaded.
 - Obsidian policy: plugins must not install or update themselves or their dependencies. Confirm the download approach before a community release; bundled or manual install is the safe fallback.
@@ -143,21 +143,36 @@ So zod handles “is this props object valid?”; Janus core handles “can I re
 
 ## First manual test pack
 
-Use official names and props from the extracted manifest. The first loader test pack contains:
+Use official names and props from the extracted manifest. The loader test pack contains:
 
 - Layout: `Stack` (root), `Card`, `CardHeader`
 - Content: `TextContent`, `MetricIndicatorInline`
 - Interaction: `Button` with local click handling through `mount`
+- Charts: `BarChart`, `LineChart`, `PieChart` with `Series`
+- Data: `Table` with `Col`
 
 Everything outside this selection shows a placeholder until the pack grows.
-
-The next pack slice adds `BarChart`, `LineChart`, `PieChart`, `Series`, `Table` and `Col`.
 
 Notes:
 
 - `BarChart` and `LineChart` take `labels` plus `series`; each `Series(category, values)` is one series.
 - `PieChart` takes `labels` plus `values`.
 - `Table` takes `columns`; each `Col(label, data, type?)` holds one column.
+
+## Theming
+
+Classic widgets and OpenUI packs render in the same Shadow DOM inside the note.
+
+- Obsidian theme variables such as `--text-normal`, `--background-primary` and
+  `--interactive-accent` are CSS custom properties. Custom properties inherit, including
+  across the Shadow DOM boundary.
+- When the user switches theme or light/dark mode, Obsidian updates those variables and
+  every widget and pack using them updates without a re-render.
+- Pack CSS must use `var(--...)` values. Hardcoded colours will not follow the theme.
+- The upstream React UI stylesheet is not used; the native pack CSS is authored against
+  Obsidian's variables.
+- Janus copies the current `document.body.className` onto the widget body, so widget CSS
+  can also key off theme classes such as `theme-dark` and `theme-light`.
 
 ## Performance target
 

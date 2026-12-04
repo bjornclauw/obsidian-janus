@@ -90,6 +90,7 @@ Through the `janus` object passed to every widget:
 - **Config** - read the `key: value` lines (after the widget id, or after a trailing `@config` line in an inline or OpenUI block) through `janus.context.config`. Config is author-controlled by default; an explicit `janus.block.setConfig` call can update the current block. Janus keeps the widget mounted across that write, updates `janus.context.config` in place and does not run `script.js` again, so open menus and dialogs and in-memory state survive; when the move detaches the host, Janus restores focus, selection and inner scroll unless the user has already moved focus elsewhere. Values are single-line; Janus stores a string with newlines, tabs or surrounding spaces as `@json "..."` and returns the decoded value. A hand-written value without the marker stays literal.
 - **Runtime data** — use `janus.state` for temporary UI state and note properties for durable runtime values. A small durable choice may instead live in block config when the widget explicitly updates it. `Janus/data/` is for files a widget creates, such as exports.
 - **Loading shell** — a static skeleton appears while widget files and local assets load. Janus measures the rendered widget and reuses that height the next time the block loads, so the note keeps its shape. The skeleton has no animation or delay timer.
+- **Theming** — widgets and OpenUI packs render in a Shadow DOM inside the note and use Obsidian's CSS variables, so theme and light/dark changes apply automatically without a re-render.
 - **Conveniences** — today's date, a toast notification, a confirm dialog, and `janus.onUnload` for cleaning up timers and listeners.
 - **Local assets** — classic `.js` and `.css` files in a widget's own `assets/` folder, loaded with `./assets/...`. Inline blocks may use a vault-relative path. Remote URLs and ES modules are refused.
 - **Floating layers** — mark a menu `role="menu"` and a panel `role="dialog"` or `role="alertdialog"`; Janus moves it out of the widget while visible, closes it on outside click, Escape and resize, and returns focus. Menus also close when the note scrolls by default; **Settings → Janus → Floating panels** can turn that off or make dialogs close on scroll too. A `popover` or native `<dialog>` is not portalled; the browser positions it, and Janus only applies the scroll rules. Show and hide with normal `hidden`; handlers keep working.
@@ -122,7 +123,7 @@ Janus/
 
 The root is configurable in **Settings → Janus → Vault folder**, and **Create folders** creates both. The folder can be hidden from the File explorer without affecting links, search or the picker.
 
-The other settings control write folders, writable and readable extensions, maximum write size, delete confirmation, inline and OpenUI blocks, and local assets. Each field shows the effective policy below it and reports invalid values inline. These settings guard actions through the `janus` API only; they are not a sandbox.
+The other settings control write folders, writable and readable extensions, maximum write size, delete confirmation, inline and OpenUI blocks, OpenUI component packs, and local assets. Each field shows the effective policy below it and reports invalid values inline. These settings guard actions through the `janus` API only; they are not a sandbox.
 
 ## What it deliberately does not do
 
