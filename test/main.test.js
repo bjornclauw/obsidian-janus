@@ -239,6 +239,17 @@ test("OpenUI pack loader builds a parser and renders static and mount components
   assert.match(missing.markup, /component <strong>Missing<\/strong> is not installed/);
 });
 
+test("OpenUI prompt is built from the installed packs", async () => {
+  const registry = new H.OpenUiPackRegistry(openUiTestApp(openUiTestPack()), () => "Janus/openui/packs");
+  const prompt = await H.openUiSystemPrompt(registry);
+  assert.match(prompt, /Stack\(/);
+  assert.match(prompt, /TextContent\(/);
+  assert.match(prompt, /Button\(/);
+
+  const empty = new H.OpenUiPackRegistry(openUiTestApp({}), () => "Janus/openui/packs");
+  await assert.rejects(() => H.openUiSystemPrompt(empty), /component packs are not installed/i);
+});
+
 test("OpenUI pack manifests are validated and component names cannot collide", () => {
   assert.equal(H.openUiPacksPath("Janus"), "Janus/openui/packs");
   const manifest = H.validatePackManifest({

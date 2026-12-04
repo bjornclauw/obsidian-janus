@@ -45,7 +45,8 @@ function for interactive components. The test pack in
 `Janus/openui/packs/janus-test/` to try it.
 
 OpenUI blocks support the same optional trailing `@config` as inline blocks and follow
-the **Enable inline and OpenUI blocks** setting. See
+the **Enable inline and OpenUI blocks** setting. Use **Janus: copy OpenUI component
+prompt** to copy a prompt generated from the installed packs. See
 [the OpenUI integration guide](docs/openui-integration-guide.md).
 
 ### Named widget

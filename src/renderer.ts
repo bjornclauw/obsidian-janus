@@ -28,7 +28,7 @@ import {
 } from "./janus-block";
 import type { ConfigPatch, ParsedBlock } from "./janus-block";
 import { InlineSaveController } from "./inline-save";
-import { renderOpenUi } from "./openui";
+import { openUiSystemPrompt, renderOpenUi } from "./openui";
 import { OpenUiPackRegistry, openUiPacksPath } from "./openui-pack";
 import { blockKind, blockLabel, chromeEnabled, createBlockChrome } from "./block-chrome";
 import type { BlockChrome } from "./block-chrome";
@@ -274,6 +274,10 @@ export class WidgetRenderer {
   /** Drop the cached OpenUI pack runtime so the next render reads the vault again. */
   reloadOpenUiPacks(): void {
     this.openUi.reset();
+  }
+
+  async openUiPrompt(): Promise<string> {
+    return openUiSystemPrompt(this.openUi);
   }
 
   async renderWidget(

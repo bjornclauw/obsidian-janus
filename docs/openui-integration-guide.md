@@ -101,6 +101,12 @@ janus.openui.register("Button", {
 
 Static renderers return markup. Mounted renderers fill their placeholder after the block markup is inserted and return a cleanup function.
 
+## Agent prompt
+
+The **Janus: copy OpenUI component prompt** command builds the prompt from the packs that
+are installed. The prompt lists only the component names, signatures and descriptions
+Janus can actually parse, so the agent and the renderer share one vocabulary.
+
 ## Validation and availability
 
 This is two separate layers.

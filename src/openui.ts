@@ -1,11 +1,12 @@
 import type { ElementNode, ParseResult } from "@openuidev/lang-core";
 import type { WidgetConfig } from "./types";
 import type { WidgetApi } from "./widget-api";
-import type {
-  OpenUiPackRegistry,
-  OpenUiRenderContext,
-  OpenUiRenderer,
-  OpenUiRuntime
+import {
+  buildSystemPrompt,
+  type OpenUiPackRegistry,
+  type OpenUiRenderContext,
+  type OpenUiRenderer,
+  type OpenUiRuntime
 } from "./openui-pack";
 
 export interface OpenUiRenderResult {
@@ -142,6 +143,12 @@ export function renderOpenUiTree(
     : undefined;
 
   return { markup, errors, mount };
+}
+
+export async function openUiSystemPrompt(registry: OpenUiPackRegistry): Promise<string> {
+  const runtime = await registry.getRuntime();
+  if (!runtime) throw new Error("OpenUI component packs are not installed.");
+  return buildSystemPrompt(runtime);
 }
 
 export async function renderOpenUi(

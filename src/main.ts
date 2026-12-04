@@ -38,7 +38,7 @@ import {
   widgetBlockSource
 } from "./janus-block";
 import { WidgetRenderer } from "./renderer";
-import { renderOpenUi, renderOpenUiTree } from "./openui";
+import { openUiSystemPrompt, renderOpenUi, renderOpenUiTree } from "./openui";
 import {
   OpenUiPackRegistry,
   buildLibrarySchema,
@@ -96,6 +96,14 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
       callback: () => {
         this.renderer.reloadOpenUiPacks();
         this.app.workspace.getActiveViewOfType(MarkdownView)?.previewMode?.rerender?.();
+      }
+    });
+
+    this.addCommand({
+      id: "janus-copy-openui-prompt",
+      name: "Janus: copy OpenUI component prompt",
+      callback: () => {
+        void this.copyOpenUiPrompt();
       }
     });
 
@@ -178,6 +186,20 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
     this.renderer.reloadOpenUiPacks();
     this.app.workspace.getActiveViewOfType(MarkdownView)?.previewMode?.rerender?.();
   }
+
+  private async copyOpenUiPrompt(): Promise<void> {
+    if (!navigator.clipboard?.writeText) {
+      new Notice("Janus: clipboard access is unavailable.");
+      return;
+    }
+    try {
+      const prompt = await this.renderer.openUiPrompt();
+      await navigator.clipboard.writeText(prompt);
+      new Notice("Janus: OpenUI component prompt copied.");
+    } catch (error) {
+      new Notice(`Janus: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
 }
 
 export const _internals = {
@@ -229,6 +251,7 @@ export const _internals = {
   widgetBlockSource,
   renderOpenUi,
   renderOpenUiTree,
+  openUiSystemPrompt,
   OpenUiPackRegistry,
   buildLibrarySchema,
   validatePackManifest,

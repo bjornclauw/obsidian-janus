@@ -1,5 +1,10 @@
-import { createParser } from "@openuidev/lang-core";
-import type { LibraryJSONSchema, Parser } from "@openuidev/lang-core";
+import { createParser, generateSystemPrompt } from "@openuidev/lang-core";
+import type {
+  ComponentPromptSpec,
+  LibraryJSONSchema,
+  LibrarySpec,
+  Parser
+} from "@openuidev/lang-core";
 import type { App } from "obsidian";
 import { vaultPaths } from "./core";
 import type { WidgetConfig } from "./types";
@@ -56,6 +61,7 @@ export type OpenUiRenderer = {
 export interface OpenUiRuntime {
   root: string;
   parser: Parser;
+  schema: LibraryJSONSchema;
   renderers: Map<string, OpenUiRenderer>;
   css: string;
   packs: OpenUiPack[];
@@ -238,6 +244,37 @@ export class OpenUiPackRegistry {
       if (await adapter.exists(cssPath)) css += `${css ? "\n" : ""}${await adapter.read(cssPath)}`;
     }
 
-    return { root, parser, renderers, css, packs };
+    return { root, parser, schema, renderers, css, packs };
   }
+}
+
+/** Build the agent prompt from the components that are actually installed. */
+export function buildSystemPrompt(runtime: OpenUiRuntime): string {
+  const components: Record<string, ComponentPromptSpec> = {};
+  for (const pack of runtime.packs) {
+    for (const [name, component] of Object.entries(pack.manifest.components)) {
+      components[name] = {
+        signature: component.signature ?? `${name}()`,
+        description: component.description
+      };
+    }
+  }
+
+  const library: LibrarySpec = {
+    root: runtime.root,
+    components,
+    schema: runtime.schema
+  };
+
+  return generateSystemPrompt({
+    library,
+    promptOptions: {
+      preamble: "Create a clear, compact interface for an Obsidian note. Use only the installed Janus OpenUI components.",
+      additionalRules: [
+        "Keep the layout compact and readable at note width.",
+        "Use Card and CardHeader for titled sections.",
+        "Never ask for custom CSS; the component pack owns the styling."
+      ]
+    }
+  });
 }
