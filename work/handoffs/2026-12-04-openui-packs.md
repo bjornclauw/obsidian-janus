@@ -143,4 +143,4 @@ decision is blocked, implement the Markdown bridge as the next small vertical sl
 Commands: `npm test`, `npm run test:browser:smoke`, `npm run test:browser`,
 `npm run typecheck`.
 
-`work/selftest-widget/` is untracked user work and is not part of this feature.
+`work/selftest-widget/` was untracked user work and was removed on 2026-12-04.
