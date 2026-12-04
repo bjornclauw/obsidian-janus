@@ -32,7 +32,11 @@ Paste OpenUI Lang written for the **official OpenUI vocabulary** into a `janus` 
 - Exact official component names and props. No Janus subset.
 - The official pack manifest is generated from `@openuidev/react-ui/genui-lib` at build time, pinned to an upstream version.
 - The official pack is a **native port** of those components. React never ships.
-- The current built-in `JanusRoot`, `Metric`, `Badge`, `DonutChart` and `Sparkline` set is a prototype and is not the official vocabulary. It will be replaced by the official pack.
+- The pack is built and released from the separate `janus-openui-pack` repository. This
+  repository owns the format and loader; see
+  [the decision](decisions/2026-12-04-official-openui-pack-repo.md).
+- Janus core ships no built-in OpenUI components. The prototype `JanusRoot`, `Metric`,
+  `Badge`, `DonutChart` and `Sparkline` set was removed; all components come from packs.
 
 ## Architecture
 
@@ -40,7 +44,7 @@ Paste OpenUI Lang written for the **official OpenUI vocabulary** into a `janus` 
 
 - Parses `@openui` blocks and block config.
 - Loads packs, builds the parser, dispatches rendering.
-- Shows install/update prompts for missing packs or components.
+- Reports missing packs and components and points to the packs folder.
 - Contains no component names, schemas, root or renderers.
 
 **Official pack**
@@ -48,6 +52,9 @@ Paste OpenUI Lang written for the **official OpenUI vocabulary** into a `janus` 
 - Owns the official vocabulary: component names, props, signatures, descriptions, root and child unions.
 - Owns the native renderers and CSS.
 - Declares the OpenUI root (`Stack` in the current official library).
+- Is generated, tested and released from `janus-openui-pack`, not from this repository.
+- May declare the full official vocabulary while only some components have native renderers
+  yet; the prompt lists only components with renderers, and the rest show a placeholder.
 
 **Custom packs**
 
@@ -60,11 +67,17 @@ Paste OpenUI Lang written for the **official OpenUI vocabulary** into a `janus` 
 - Render the tree to one HTML/SVG string, then one `innerHTML`.
 - No React, no per-component shadow roots, no framework runtime.
 
+Interactive pack renderers may add local behaviour in `mount` and return cleanup. They can
+open tabs, switch accordions, close modals and update form controls without a framework.
+Janus does not run OpenUI actions, state, Query or Mutation yet; pack controls may emit
+`janus-openui-action`, `janus-openui-change` and `janus-openui-submit` DOM events for a
+future bridge, but nothing consumes them today.
+
 ## Pack format
 
 ```text
 Janus/openui/packs/<id>/
-  pack.json      apiVersion, version, minJanus, root, components
+  pack.json      apiVersion, id, version, minJanus, source, root, defs, componentGroups, prompt, components
   render.js      classic script registering native renderers
   style.css      scoped by the block's Shadow DOM
 ```
@@ -76,6 +89,13 @@ Janus/openui/packs/<id>/
 - prompt signature;
 - JSON Schema for props;
 - renderer name.
+
+The manifest also supports:
+
+- `defs`: shared JSON Schema definitions referenced by component props, such as
+  `ActionExpression` in the official pack;
+- `componentGroups`: prompt grouping and notes owned by the pack;
+- `prompt`: pack-owned preamble, examples and additional rules.
 
 Manifests are read without executing pack code. Renderers are loaded with the pack runtime and cached.
 
@@ -104,8 +124,14 @@ Static renderers return markup. Mounted renderers fill their placeholder after t
 ## Agent prompt
 
 The **Janus: copy OpenUI component prompt** command builds the prompt from the packs that
-are installed. The prompt lists only the component names, signatures and descriptions
-Janus can actually parse, so the agent and the renderer share one vocabulary.
+are installed. It lists only components that have a native renderer, so the agent and the
+renderer share one vocabulary. A component that is declared in the schema but has no
+renderer is not advertised; using it shows a "no native renderer yet" placeholder.
+
+The pack owns the prompt's grouping, notes, examples and extra rules. Janus adds only the
+generic layout and styling rules. Unsupported `ActionExpression` and `$binding<T>` annotations
+are rewritten to `any` and `T` in the prompt so positional argument slots stay intact
+without teaching action or state syntax.
 
 ## Validation and availability
 
@@ -124,16 +150,24 @@ This is two separate layers.
 - Detects an `@openui` block.
 - Checks whether the official pack is installed.
 - Builds the parser schema from all installed packs.
-- Shows an install card when the official pack is missing.
-- Shows an update/install hint when a block uses a component that is not in the installed schema.
+- Reports that no packs are installed, with a pointer to the packs folder.
+- Reports when a block uses a component that is not in the installed schema.
 - Shows an inline placeholder when a component exists in the schema but has no renderer yet.
 
 So zod handles “is this props object valid?”; Janus core handles “can I render this component at all?”
 
 ## Distribution
 
-- Official pack download lives in **Settings → OpenUI components**. The current section opens the packs folder and reloads packs; the download button comes with the official pack.
-- The first manual test pack lives in `examples/openui-test-pack/`; copy it to `Janus/openui/packs/janus-test/`.
+- The official pack is built and released from the separate `janus-openui-pack` repository.
+  Its manifest is generated from a pinned `@openuidev/react-ui` version and its releases
+  contain `pack.json`, `render.js` and `style.css`.
+- **Settings → OpenUI components** currently opens the packs folder and reloads packs. The
+  install/update action comes after the pack repository publishes releases.
+- Until that action exists, install a release manually: copy the three pack files to
+  `Janus/openui/packs/openui-official/`. Remove `janus-test` first; component names are
+  globally unique, so both packs cannot be installed together.
+- The test pack lives in `examples/openui-test-pack/` and is a loader fixture. It is not the
+  normal installed pack.
 - Pack updates are independent of Janus releases. Janus watches the packs folder, clears the cached runtime and rerenders open notes after a debounced change.
 - Obsidian policy: plugins must not install or update themselves or their dependencies. Confirm the download approach before a community release; bundled or manual install is the safe fallback.
 
@@ -149,7 +183,8 @@ So zod handles “is this props object valid?”; Janus core handles “can I re
 
 ## First manual test pack
 
-Use official names and props from the extracted manifest. The loader test pack contains:
+The test pack is a loader fixture. The official pack in `janus-openui-pack` uses the same
+names and props and implements the full official vocabulary natively. The fixture contains:
 
 - Layout: `Stack` (root), `Card`, `CardHeader`
 - Content: `TextContent`, `MetricIndicatorInline`
@@ -200,6 +235,5 @@ Match the existing Janus HTML widget model:
 ## Later
 
 - Interactivity: actions, state, Query/Mutation and the Janus API bridge.
-- Full official component coverage.
 - Pack catalogue and widget pack dependencies.
 - Parser weight: lazy runtime or a smaller parser.

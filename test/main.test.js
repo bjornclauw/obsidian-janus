@@ -227,16 +227,24 @@ test("OpenUI pack loader builds a parser and renders static and mount components
   assert.equal(container.dataset.destroyed, "yes");
   assert.equal(button.listeners.click, undefined);
 
+  const tree = {
+    type: "element",
+    typeName: "Stack",
+    props: { children: [{ type: "element", typeName: "Missing", props: {} }] }
+  };
   const missing = H.renderOpenUiTree(
-    {
-      type: "element",
-      typeName: "Stack",
-      props: { children: [{ type: "element", typeName: "Missing", props: {} }] }
-    },
+    tree,
     { root: "Stack", renderers: new Map(), css: "", packs: [] },
     {}
   );
   assert.match(missing.markup, /component <strong>Missing<\/strong> is not installed/);
+
+  const known = H.renderOpenUiTree(
+    tree,
+    { root: "Stack", renderers: new Map(), css: "", packs: [], schema: { $defs: { Missing: {} } } },
+    {}
+  );
+  assert.match(known.markup, /component <strong>Missing<\/strong> has no native renderer yet/);
 });
 
 test("OpenUI prompt is built from the installed packs", async () => {
@@ -248,6 +256,162 @@ test("OpenUI prompt is built from the installed packs", async () => {
 
   const empty = new H.OpenUiPackRegistry(openUiTestApp({}), () => "Janus/openui/packs");
   await assert.rejects(() => H.openUiSystemPrompt(empty), /component packs are not installed/i);
+});
+
+function openUiPromptPack() {
+  const root = "Janus/openui/packs/prompt";
+  return {
+    [`${root}/pack.json`]: JSON.stringify({
+      apiVersion: 1,
+      id: "prompt",
+      name: "Prompt pack",
+      version: "1.0.0",
+      source: "test@1.0.0",
+      root: "Stack",
+      defs: {
+        Tone: { type: "string", enum: ["info", "danger"] }
+      },
+      componentGroups: [
+        { name: "Layout", components: ["Stack", "Hidden"], notes: ["Use Stack for layout."] },
+        { name: "Hidden only", components: ["Hidden"], notes: ["Should disappear."] }
+      ],
+      prompt: {
+        preamble: "Pack preamble.",
+        examples: ['root = Stack([Badge("Hi")])'],
+        additionalRules: ["Pack rule."]
+      },
+      components: {
+        Stack: {
+          description: "A stack",
+          signature: "Stack(children: (Badge | Hidden)[])",
+          props: {
+            type: "object",
+            properties: {
+              children: {
+                type: "array",
+                items: { anyOf: [{ $ref: "#/$defs/Badge" }, { $ref: "#/$defs/Hidden" }] }
+              }
+            },
+            required: ["children"],
+            additionalProperties: false
+          }
+        },
+        Badge: {
+          description: "A badge",
+          signature: "Badge(text: string, tone?: Tone)",
+          props: {
+            type: "object",
+            properties: {
+              text: { type: "string" },
+              tone: { $ref: "#/$defs/Tone" }
+            },
+            required: ["text"],
+            additionalProperties: false
+          }
+        },
+        Hidden: {
+          description: "No renderer yet",
+          signature: "Hidden()",
+          props: { type: "object", properties: {}, required: [], additionalProperties: false }
+        }
+      }
+    }),
+    [`${root}/render.js`]: `
+      janus.openui.register("Stack", (props, ctx) =>
+        '<div class="prompt-stack">' + ctx.renderChildren(props.children) + '</div>');
+      janus.openui.register("Badge", (props, ctx) =>
+        '<span data-tone="' + ctx.escape(props.tone || "info") + '">' + ctx.escape(props.text) + '</span>');
+    `
+  };
+}
+
+function openUiActionPack() {
+  const root = "Janus/openui/packs/action";
+  return {
+    [`${root}/pack.json`]: JSON.stringify({
+      apiVersion: 1,
+      id: "action",
+      root: "Stack",
+      defs: { ActionExpression: { type: "object" } },
+      components: {
+        Stack: {
+          signature: "Stack(children: any[])",
+          props: {
+            type: "object",
+            properties: { children: { type: "array", items: {} } },
+            required: ["children"],
+            additionalProperties: false
+          }
+        },
+        Button: {
+          signature: 'Button(label: string, action?: ActionExpression, variant?: "primary" | "secondary")',
+          props: {
+            type: "object",
+            properties: {
+              label: { type: "string" },
+              action: { $ref: "#/$defs/ActionExpression" },
+              variant: { type: "string", enum: ["primary", "secondary"] }
+            },
+            required: ["label"],
+            additionalProperties: false
+          }
+        },
+        Callout: {
+          signature: "Callout(variant: string, title: string, description: string, visible?: $binding<boolean>)",
+          props: {
+            type: "object",
+            properties: {
+              variant: { type: "string" },
+              title: { type: "string" },
+              description: { type: "string" },
+              visible: { type: "boolean" }
+            },
+            required: ["variant", "title", "description"],
+            additionalProperties: false
+          }
+        }
+      }
+    }),
+    [`${root}/render.js`]: `
+      janus.openui.register("Stack", (props, ctx) =>
+        '<div class="action-stack">' + ctx.renderChildren(props.children) + '</div>');
+      janus.openui.register("Button", (props, ctx) =>
+        '<button type="button">' + ctx.escape(props.label) + '</button>');
+      janus.openui.register("Callout", (props, ctx) =>
+        '<div>' + ctx.escape(props.title) + '</div>');
+    `
+  };
+}
+
+test("OpenUI prompt strips unsupported action and state syntax", async () => {
+  const registry = new H.OpenUiPackRegistry(openUiTestApp(openUiActionPack()), () => "Janus/openui/packs");
+  const prompt = await H.openUiSystemPrompt(registry);
+  assert.match(prompt, /Button\(label: string, action\?: any, variant\?:/);
+  assert.match(prompt, /Callout\(variant: string, title: string, description: string, visible\?: boolean\)/);
+  assert.doesNotMatch(prompt, /ActionExpression/);
+  assert.doesNotMatch(prompt, /\$binding/);
+  assert.doesNotMatch(prompt, /@ToAssistant/);
+});
+
+test("OpenUI shared defs, pack prompt data and renderer filtering work together", async () => {
+  const registry = new H.OpenUiPackRegistry(openUiTestApp(openUiPromptPack()), () => "Janus/openui/packs");
+  const result = await H.renderOpenUi('root = Stack([Badge("Hi", "danger")])', registry, {});
+  assert.deepEqual(result.errors, []);
+  assert.match(result.markup, /<span data-tone="danger">Hi<\/span>/);
+
+  const missing = await H.renderOpenUi("root = Stack([Hidden()])", registry, {});
+  assert.deepEqual(missing.errors, []);
+  assert.match(missing.markup, /has no native renderer yet/);
+
+  const prompt = await H.openUiSystemPrompt(registry);
+  assert.match(prompt, /Pack preamble\./);
+  assert.match(prompt, /Pack rule\./);
+  assert.match(prompt, /root = Stack\(\[Badge\("Hi"\)\]\)/);
+  assert.match(prompt, /Badge\(text: string, tone\?: Tone\)/);
+  assert.match(prompt, /Use Stack for layout\./);
+  assert.doesNotMatch(prompt, /Hidden\(/);
+  assert.doesNotMatch(prompt, /Hidden only/);
+  assert.doesNotMatch(prompt, /Should disappear\./);
 });
 
 test("OpenUI pack manifests are validated and component names cannot collide", () => {
@@ -266,6 +430,23 @@ test("OpenUI pack manifests are validated and component names cannot collide", (
     /props must describe an object/
   );
 
+  const extended = H.validatePackManifest({
+    apiVersion: 1,
+    id: "extended",
+    root: "Stack",
+    source: "upstream@1.0.0",
+    defs: { Tone: { type: "string" } },
+    componentGroups: [{ name: "Layout", components: ["Stack"], notes: ["Use Stack."] }],
+    prompt: { preamble: "Hi", examples: ["root = Stack([])"], additionalRules: ["Rule"] },
+    components: {
+      Stack: { props: { type: "object", properties: {}, required: [], additionalProperties: false } }
+    }
+  });
+  assert.equal(extended.source, "upstream@1.0.0");
+  assert.deepEqual(extended.defs, { Tone: { type: "string" } });
+  assert.deepEqual(extended.componentGroups, [{ name: "Layout", components: ["Stack"], notes: ["Use Stack."] }]);
+  assert.deepEqual(extended.prompt, { preamble: "Hi", examples: ["root = Stack([])"], additionalRules: ["Rule"] });
+
   const pack = (id, name) => ({
     dir: id,
     manifest: H.validatePackManifest({
@@ -278,7 +459,42 @@ test("OpenUI pack manifests are validated and component names cannot collide", (
       }
     })
   });
-  assert.throws(() => H.buildLibrarySchema([pack("a", "Card"), pack("b", "Card")]), /declared by both/);
+  assert.throws(() => H.buildLibrarySchema([pack("a", "Card"), pack("b", "Card")]), /already declared/);
+
+  const withDefs = {
+    dir: "defs",
+    manifest: H.validatePackManifest({
+      apiVersion: 1,
+      id: "defs",
+      root: "Stack",
+      defs: { Tone: { type: "string" } },
+      components: {
+        Stack: { props: { type: "object", properties: {}, required: [], additionalProperties: false } },
+        Badge: {
+          props: {
+            type: "object",
+            properties: { tone: { $ref: "#/$defs/Tone" } },
+            required: [],
+            additionalProperties: false
+          }
+        }
+      }
+    })
+  };
+  assert.deepEqual(H.buildLibrarySchema([withDefs]).schema.$defs.Tone, { type: "string" });
+
+  const conflictingDef = {
+    dir: "other",
+    manifest: H.validatePackManifest({
+      apiVersion: 1,
+      id: "other",
+      defs: { Tone: { type: "number" } },
+      components: {
+        Badge: { props: { type: "object", properties: {}, required: [], additionalProperties: false } }
+      }
+    })
+  };
+  assert.throws(() => H.buildLibrarySchema([withDefs, conflictingDef]), /already declared/);
 });
 
 test("parseBlock keeps widget blocks even with non-config lines", () => {

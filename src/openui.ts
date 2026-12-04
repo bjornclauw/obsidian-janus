@@ -72,7 +72,9 @@ export function renderOpenUiTree(
 
     const renderer = runtime.renderers.get(typeName);
     if (!renderer) {
-      return `<div class="janus-openui-missing" data-janus-openui-component="${escapeHtml(typeName)}" role="note"><span>OpenUI component <strong>${escapeHtml(typeName)}</strong> is not installed.</span>${children()}</div>`;
+      const known = Boolean(runtime.schema?.$defs?.[typeName]);
+      const reason = known ? "has no native renderer yet" : "is not installed";
+      return `<div class="janus-openui-missing" data-janus-openui-component="${escapeHtml(typeName)}" role="note"><span>OpenUI component <strong>${escapeHtml(typeName)}</strong> ${reason}.</span>${children()}</div>`;
     }
 
     if (renderer.mount) {

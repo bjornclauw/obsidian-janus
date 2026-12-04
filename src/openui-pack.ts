@@ -1,5 +1,6 @@
 import { createParser, generateSystemPrompt } from "@openuidev/lang-core";
 import type {
+  ComponentGroup,
   ComponentPromptSpec,
   LibraryJSONSchema,
   LibrarySpec,
@@ -22,14 +23,28 @@ export interface OpenUiComponentManifest {
   render?: string;
 }
 
+export interface OpenUiPackPrompt {
+  preamble?: string;
+  examples?: string[];
+  additionalRules?: string[];
+}
+
 export interface OpenUiPackManifest {
   apiVersion: number;
   id: string;
   name?: string;
   version?: string;
   minJanus?: string;
+  /** Upstream source and version the manifest was generated from. */
+  source?: string;
   /** Only the official pack should declare the root. */
   root?: string;
+  /** Shared JSON Schema definitions referenced by component props. */
+  defs?: Record<string, unknown>;
+  /** Prompt grouping and notes owned by the pack. */
+  componentGroups?: ComponentGroup[];
+  /** Prompt examples and rules owned by the pack. */
+  prompt?: OpenUiPackPrompt;
   components: Record<string, OpenUiComponentManifest>;
 }
 
@@ -65,10 +80,59 @@ export interface OpenUiRuntime {
   renderers: Map<string, OpenUiRenderer>;
   css: string;
   packs: OpenUiPack[];
+  componentGroups: ComponentGroup[];
+  prompt: { preamble?: string; examples: string[]; additionalRules: string[] };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function optionalString(value: unknown, field: string, where: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") throw new Error(`OpenUI pack ${field} must be a string${where}.`);
+  return value;
+}
+
+function optionalStringList(value: unknown, field: string, where: string): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.some(item => typeof item !== "string")) {
+    throw new Error(`OpenUI pack ${field} must be an array of strings${where}.`);
+  }
+  return value as string[];
+}
+
+function optionalRecord(value: unknown, field: string, where: string): Record<string, unknown> | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) throw new Error(`OpenUI pack ${field} must be an object${where}.`);
+  return value;
+}
+
+function optionalComponentGroups(value: unknown, where: string): ComponentGroup[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) throw new Error(`OpenUI pack componentGroups must be an array${where}.`);
+  return value.map((group, index) => {
+    if (!isRecord(group) || typeof group.name !== "string" || !Array.isArray(group.components)
+      || group.components.some(name => typeof name !== "string")) {
+      throw new Error(`OpenUI pack componentGroups[${index}] must have a name and a components array${where}.`);
+    }
+    const notes = optionalStringList(group.notes, `componentGroups[${index}].notes`, where);
+    return {
+      name: group.name,
+      components: group.components as string[],
+      ...(notes ? { notes } : {})
+    };
+  });
+}
+
+function optionalPrompt(value: unknown, where: string): OpenUiPackPrompt | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) throw new Error(`OpenUI pack prompt must be an object${where}.`);
+  return {
+    preamble: optionalString(value.preamble, "prompt.preamble", where),
+    examples: optionalStringList(value.examples, "prompt.examples", where),
+    additionalRules: optionalStringList(value.additionalRules, "prompt.additionalRules", where)
+  };
 }
 
 /** Validate one pack manifest and normalise its optional fields. */
@@ -117,7 +181,11 @@ export function validatePackManifest(value: unknown, dir = ""): OpenUiPackManife
     name: typeof value.name === "string" ? value.name : id,
     version: typeof value.version === "string" ? value.version : undefined,
     minJanus: typeof value.minJanus === "string" ? value.minJanus : undefined,
+    source: optionalString(value.source, "source", where),
     root,
+    defs: optionalRecord(value.defs, "defs", where),
+    componentGroups: optionalComponentGroups(value.componentGroups, where),
+    prompt: optionalPrompt(value.prompt, where),
     components
   };
 }
@@ -130,16 +198,30 @@ export function buildLibrarySchema(packs: OpenUiPack[]): { schema: LibraryJSONSc
   if (roots.size > 1) throw new Error("OpenUI packs declare more than one root component.");
   const root = [...roots][0];
 
-  const defs: Record<string, Record<string, unknown>> = {};
+  const defs: Record<string, unknown> = {};
   const properties: Record<string, unknown> = {};
   const required: string[] = [];
   const owners = new Map<string, string>();
 
   for (const pack of packs) {
+    for (const [name, definition] of Object.entries(pack.manifest.defs ?? {})) {
+      if (!isRecord(definition)) {
+        throw new Error(`OpenUI schema definition "${name}" must be an object (${pack.manifest.id}).`);
+      }
+      const owner = owners.get(name);
+      if (owner) {
+        throw new Error(`OpenUI name "${name}" is already declared by "${owner}" and cannot be reused by "${pack.manifest.id}".`);
+      }
+      owners.set(name, pack.manifest.id);
+      defs[name] = definition;
+    }
+  }
+
+  for (const pack of packs) {
     for (const [name, component] of Object.entries(pack.manifest.components)) {
       const owner = owners.get(name);
       if (owner) {
-        throw new Error(`OpenUI component "${name}" is declared by both "${owner}" and "${pack.manifest.id}".`);
+        throw new Error(`OpenUI name "${name}" is already declared by "${owner}" and cannot be reused by "${pack.manifest.id}".`);
       }
       owners.set(name, pack.manifest.id);
       defs[name] = {
@@ -244,35 +326,79 @@ export class OpenUiPackRegistry {
       if (await adapter.exists(cssPath)) css += `${css ? "\n" : ""}${await adapter.read(cssPath)}`;
     }
 
-    return { root, parser, schema, renderers, css, packs };
+    const componentGroups = packs.flatMap(pack => pack.manifest.componentGroups ?? []);
+    const examples = packs.flatMap(pack => pack.manifest.prompt?.examples ?? []);
+    const additionalRules = packs.flatMap(pack => pack.manifest.prompt?.additionalRules ?? []);
+    const preamble = packs
+      .map(pack => pack.manifest.prompt?.preamble?.trim())
+      .filter((value): value is string => Boolean(value))
+      .join("\n\n");
+
+    return {
+      root,
+      parser,
+      schema,
+      renderers,
+      css,
+      packs,
+      componentGroups,
+      prompt: { preamble: preamble || undefined, examples, additionalRules }
+    };
   }
 }
 
-/** Build the agent prompt from the components that are actually installed. */
+/** Keep unsupported action and state syntax out of the prompt while preserving positional slots. */
+function promptSignature(signature: string): string {
+  return signature
+    .replace(/ActionExpression/g, "any")
+    .replace(/\$binding<([^>]+)>/g, "$1");
+}
+
+/** Build the agent prompt from the components that have native renderers. */
 export function buildSystemPrompt(runtime: OpenUiRuntime): string {
-  const components: Record<string, ComponentPromptSpec> = {};
+  const specs = new Map<string, OpenUiComponentManifest>();
   for (const pack of runtime.packs) {
     for (const [name, component] of Object.entries(pack.manifest.components)) {
-      components[name] = {
-        signature: component.signature ?? `${name}()`,
-        description: component.description
-      };
+      specs.set(name, component);
     }
   }
+
+  const components: Record<string, ComponentPromptSpec> = {};
+  for (const name of runtime.renderers.keys()) {
+    const component = specs.get(name);
+    if (!component) continue;
+    components[name] = {
+      signature: promptSignature(component.signature ?? `${name}()`),
+      description: component.description
+    };
+  }
+  if (!Object.keys(components).length) {
+    throw new Error("No OpenUI components with native renderers are installed.");
+  }
+
+  const available = new Set(Object.keys(components));
+  const componentGroups = runtime.componentGroups
+    .map(group => ({ ...group, components: group.components.filter(name => available.has(name)) }))
+    .filter(group => group.components.length);
 
   const library: LibrarySpec = {
     root: runtime.root,
     components,
+    componentGroups,
     schema: runtime.schema
   };
 
   return generateSystemPrompt({
     library,
     promptOptions: {
-      preamble: "Create a clear, compact interface for an Obsidian note. Use only the installed Janus OpenUI components.",
+      preamble: runtime.prompt.preamble ?? "Create a clear, compact interface for an Obsidian note. Use only the installed Janus OpenUI components.",
+      examples: runtime.prompt.examples.length ? runtime.prompt.examples : undefined,
+      toolCalls: false,
+      bindings: false,
+      builtinFunctions: false,
       additionalRules: [
+        ...runtime.prompt.additionalRules,
         "Keep the layout compact and readable at note width.",
-        "Use Card and CardHeader for titled sections.",
         "Never ask for custom CSS; the component pack owns the styling."
       ]
     }

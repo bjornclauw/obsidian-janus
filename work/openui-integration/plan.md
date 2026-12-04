@@ -27,6 +27,10 @@ The visual Workbench, model-provider integration, streaming, Query/Mutation, act
 
 Implementation follows [the OpenUI integration guide](../../docs/openui-integration-guide.md). It supersedes the prototype component set: the official pack will use the exact official OpenUI names and props, and Janus core will own no component implementations.
 
+The official pack is built and released from the separate `janus-openui-pack` repository;
+this repository owns the pack format, loader, prompt assembly and fixture tests. See
+[the decision](../../docs/decisions/2026-12-04-official-openui-pack-repo.md).
+
 ## Tasks
 
 - [x] Add OpenUI block parsing and identity.
@@ -45,8 +49,13 @@ Implementation follows [the OpenUI integration guide](../../docs/openui-integrat
 - [x] Watch the packs folder and auto-reload changed packs; keep the manual command as a fallback.
 - [x] Watch `Janus/widgets` too, so widget file changes rerender open notes without a command.
 - [x] Keep native theming: pack CSS uses Obsidian variables and the shared Shadow DOM, so theme changes apply automatically.
-- [ ] Add the official-pack download action when a pack source exists.
-- [ ] Verify the pack test note in Obsidian (manual).
+- [x] Move the official pack to its own repository, `janus-openui-pack`; keep the test pack as a loader fixture.
+- [x] Support shared schema `defs`, pack-owned prompt groups/examples/rules and prompt filtering by native renderers.
+- [x] Port all 82 official components to native renderers in `janus-openui-pack`.
+- [x] Add a showcase note that exercises all 82 components; installed as `Janus OpenUI component showcase.md` and versioned in the pack repo as `examples/component-showcase.md`.
+- [ ] Generate and release the first official pack from `@openuidev/react-ui@0.20.3`.
+- [ ] Add the official-pack install/update action after the pack repository publishes releases.
+- [ ] Verify the official pack note in Obsidian (manual).
 
 ## Review and verification
 
@@ -54,11 +63,15 @@ Two independent reviews checked the integration. Fixed: OpenUI blocks were exclu
 
 Theming is native for both classic widgets and OpenUI packs: Obsidian's CSS custom properties inherit through the Shadow DOM, so installing or switching a theme updates both without a re-render. Pack CSS uses the same `var(--...)` variables as classic widgets.
 
-`npm test` passes 87 unit tests, including a fake-vault end-to-end check of the pack loader, static rendering, the mount contract, prompt generation, missing-component placeholders and collision validation. `npm run test:browser` passes 62 lifecycle checks. `npm run typecheck` passes. The production `main.js` is about 643 KB because the pack loader and prompt generator import `lang-core` and `zod`.
+`npm test` passes 89 unit tests, including a fake-vault end-to-end check of the pack loader, static rendering, the mount contract, prompt generation, shared schema definitions, pack-owned prompt data, renderer filtering, missing-component placeholders and collision validation. `npm run test:browser:smoke` passes 3 checks; the full 62-check matrix was last run before the pack-format change. `npm run typecheck` passes. The production `main.js` is about 643 KB because the pack loader and prompt generator import `lang-core` and `zod`.
+
+The official pack moved to `janus-openui-pack`. The `0.1.0` build from `@openuidev/react-ui@0.20.3` declares all 82 official components and registers a native renderer for every one. The pack's own suite passes 20 checks: 11 static/schema checks and 9 jsdom mount checks for buttons, tabs, accordion, form submit, chips, slider, modal open/close and promotion, and editable-table change events. A one-off integration check loaded the generated pack through this repository's real `OpenUiPackRegistry`, rendered KPI cards, tabs, a form, tags, charts and card blocks, confirmed escaped hostile text, and verified the 28 KB prompt contains no unsupported action, state, query or mutation syntax. The prompt keeps positional slots but rewrites `ActionExpression` to `any` and `$binding<T>` to `T`.
 
 Pack hot reload is automatic: vault events under `Janus/openui/packs` are debounced, the cached runtime is reset and open Markdown previews are rerendered. The same watcher pattern rerenders open notes when files under `Janus/widgets` change. Reading mode uses `previewMode.rerender(true)`; Live Preview forces a CM6 edit refresh with selection and scroll preserved. The redundant command-palette reload entry was removed; Settings still has a Reload button.
 
 Published `main.js`, `styles.css` and `manifest.json` to `C:\Users\Bjorn\Documents\werk-vault\.obsidian\plugins\janus`, with a pre-pack-loader backup. Installed the `janus-test` pack under `Janus/openui/packs/janus-test` and expanded `Janus OpenUI demo.md` with charts and a table. Added `Janus OpenUI vs inline demo.md`, pairing each OpenUI example with an `@inline` block using the same markup, shared stylesheet and button script; all four pairs match the pack-rendered markup. A headless Chromium check confirmed the loader, pack CSS, static markup, chart SVG, table rows, mount cleanup and a real button click. Rendering inside Obsidian remains a manual check.
+
+Installed the 82-component official pack at `Janus/openui/packs/openui-official` and moved `janus-test` to `Janus/openui/packs-backup/janus-test-2026-12-04`. Published the new `main.js`, `styles.css` and `manifest.json` to the `werk-vault` plugin folder with `pre-official-pack` backups; file hashes match the repository. Obsidian still needs a reload, and the demo notes need a visual check in reading view and Live Preview before the manual verification task can be marked done.
 
 ## Result
 
