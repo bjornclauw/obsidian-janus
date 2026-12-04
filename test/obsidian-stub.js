@@ -127,6 +127,24 @@ function setIcon(el, name) {
   el.dataset.icon = name;
 }
 
+function getIcon() {
+  return null;
+}
+
+class MarkdownRenderer {
+  static async render(app, markdown, el) {
+    el.innerHTML = `<p>${markdown}</p>`;
+  }
+
+  static async renderMarkdown(markdown, el) {
+    el.innerHTML = `<p>${markdown}</p>`;
+  }
+}
+
+function normalizePath(path) {
+  return String(path).replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+}
+
 function getAllTags(cache) {
   const tags = [];
   for (const tag of cache?.tags ?? []) {
@@ -153,6 +171,9 @@ module.exports = {
   PluginSettingTab,
   Setting,
   Vault,
+  MarkdownRenderer,
   getAllTags,
+  getIcon,
+  normalizePath,
   setIcon
 };

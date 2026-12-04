@@ -29,6 +29,7 @@ import {
 import type { ConfigPatch, ParsedBlock } from "./janus-block";
 import { InlineSaveController } from "./inline-save";
 import { openUiSystemPrompt, renderOpenUi } from "./openui";
+import { createOpenUiHost, OPENUI_MARKDOWN_CSS } from "./openui-host";
 import { renderOpenUiError } from "./openui-error";
 import { OpenUiPackRegistry, openUiPacksPath } from "./openui-pack";
 import { blockKind, blockLabel, chromeEnabled, createBlockChrome } from "./block-chrome";
@@ -324,7 +325,12 @@ export class WidgetRenderer {
       const shell = this.createLoadingShell(el, ctx, "OpenUI", block.config, heightKey);
       chrome?.setAssets([]);
       try {
-        const rendered = await renderOpenUi(block.content, this.openUi, block.config);
+        const host = createOpenUiHost({
+          app: this.app,
+          sourcePath: ctx.sourcePath,
+          component: shell.child
+        });
+        const rendered = await renderOpenUi(block.content, this.openUi, block.config, host);
         if (shell.canceled) return;
         if (rendered.errors.length) {
           const message = rendered.errors.join("; ");
@@ -333,7 +339,7 @@ export class WidgetRenderer {
           renderOpenUiError(shell.host, rendered.diagnostics ?? [], message);
           return;
         }
-        const mountError = this.mount(shell, "OpenUI", block.config, rendered.markup, rendered.css, "", ctx, api, {
+        const mountError = this.mount(shell, "OpenUI", block.config, rendered.markup, rendered.css + "\n" + OPENUI_MARKDOWN_CSS, "", ctx, api, {
           instanceKey,
           heightKey,
           binding: { el, ctx },

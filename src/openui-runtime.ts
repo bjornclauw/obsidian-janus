@@ -28,6 +28,22 @@ export interface OpenUiFormValidation {
   clearFieldError(name: string): void;
 }
 
+/** Optional host bridges for content fidelity. */
+export interface OpenUiMarkdownBridge {
+  render(text: string): string;
+  renderInline?(text: string): string;
+  hydrate?(root: HTMLElement): void | Promise<void>;
+}
+
+export interface OpenUiHostBridges {
+  markdown?: OpenUiMarkdownBridge;
+  icon?: (name: string, category?: string) => string;
+  highlight?: (code: string, language: string) => string;
+  resolveAsset?: (src: string) => string;
+  /** Handle clicks on host-rendered content such as internal links. */
+  handleContentClick?: (event: MouseEvent) => boolean;
+}
+
 /** The pack-facing `ctx.openui` object. Keep this in sync with the v1 contract. */
 export interface OpenUiRuntimeContext {
   version: 1;
@@ -61,7 +77,7 @@ export interface OpenUiRuntimeContext {
     shouldTriggerSaveCallback?: boolean;
   }): void;
   formValidation: OpenUiFormValidation | null;
-  markdown?: { render(text: string): string };
+  markdown?: OpenUiMarkdownBridge;
   icon?: (name: string, category?: string) => string;
   highlight?: (code: string, language: string) => string;
   resolveAsset?: (src: string) => string;
@@ -76,6 +92,7 @@ interface RuntimeAction {
 export interface OpenUiRuntimeOptions {
   defaults?: Record<string, unknown>;
   library?: Library;
+  host?: OpenUiHostBridges;
   onDiagnostic?: (diagnostic: OpenUiDiagnostic) => void;
   openUrl?: (url: string) => void;
   confirmExternal?: (url: string) => boolean;
@@ -85,6 +102,7 @@ export interface OpenUiRuntimeHandle {
   openui: OpenUiRuntimeContext;
   store: Store;
   subscribe(listener: () => void): () => void;
+  handleContentClick?: (event: MouseEvent) => boolean;
   dispose(): void;
 }
 
@@ -406,7 +424,11 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
     get formValidation() {
       const formName = getFormName();
       return formName === undefined ? null : getFormContext(formName);
-    }
+    },
+    markdown: options.host?.markdown,
+    icon: options.host?.icon,
+    highlight: options.host?.highlight,
+    resolveAsset: options.host?.resolveAsset
   };
 
   const unsubscribeStore = store.subscribe(notify);
@@ -418,6 +440,7 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    handleContentClick: options.host?.handleContentClick,
     dispose: () => {
       unsubscribeStore();
       listeners.clear();

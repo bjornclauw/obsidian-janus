@@ -194,6 +194,16 @@ the native pack needs host equivalents for visual parity:
 - **Formatting**: number/date/currency formatting stays pack-side with `Intl` or a small
   formatter; it is not a host contract.
 
+Implemented: Markdown, icons and vault assets. Markdown uses a placeholder during pack render;
+the plugin resolves placeholders with the async Obsidian renderer **before** injecting the
+block markup, so there is no blank frame or initial layout shift. `markdown.render` is
+block-level; `markdown.renderInline` flattens paragraphs, headings and lists so it is safe in
+titles, labels and table cells. Icons use `getIcon`, assets use the vault adapter, and scoped
+host CSS styles the rendered Markdown inside the shadow. Internal links in rendered Markdown
+are delegated to `workspace.openLinkText`, because Obsidian's document-level link handler does
+not see clicks inside a shadow root. Code highlighting is not provided yet; the pack keeps its
+escaped-code fallback.
+
 ### 1.8 Lifecycle, trust and diagnostics
 
 - Bind the runtime to the existing block lifecycle: live preview rerender, hot reload,
@@ -251,7 +261,7 @@ interface OpenUiRuntimeContext {
   formValidation: FormValidationContextValue | null;
 
   // Optional host bridges
-  markdown?: { render(text: string): string };
+  markdown?: { render(text: string): string; renderInline?(text: string): string };
   icon?: (name: string, category?: string) => string;
   highlight?: (code: string, language: string) => string;
   resolveAsset?: (src: string) => string;

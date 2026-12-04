@@ -43,5 +43,11 @@ class Setting {}
 class ButtonComponent {}
 class PluginSettingTab {}
 function setIcon(el, name) { el.dataset.icon = name; }
+function getIcon() { return null; }
+class MarkdownRenderer {
+  static async render(app, markdown, el) { el.innerHTML = `<p>${markdown}</p>`; }
+  static async renderMarkdown(markdown, el) { el.innerHTML = `<p>${markdown}</p>`; }
+}
+function normalizePath(path) { return String(path).replace(/\\/g, "/").replace(/^\/+|\/+$/g, ""); }
 function getAllTags() { return null; }
-module.exports = { Events, Plugin, MarkdownRenderChild, MarkdownView, Notice, Modal, Menu, Setting, ButtonComponent, PluginSettingTab, setIcon, getAllTags };
+module.exports = { Events, Plugin, MarkdownRenderChild, MarkdownView, Notice, Modal, Menu, Setting, ButtonComponent, PluginSettingTab, MarkdownRenderer, setIcon, getIcon, normalizePath, getAllTags };

@@ -10,6 +10,7 @@ import {
 } from "./openui-pack";
 import {
   createOpenUiRuntime,
+  type OpenUiHostBridges,
   type OpenUiRuntimeContext,
   type OpenUiRuntimeHandle
 } from "./openui-runtime";
@@ -307,6 +308,13 @@ class OpenUiBlock {
   private unsubscribe: (() => void) | null = null;
   private scheduled = false;
   private destroyed = false;
+  private renderToken = 0;
+
+  private readonly onContentClick = (event: MouseEvent): void => {
+    if (this.options.handle.handleContentClick?.(event)) {
+      event.preventDefault();
+    }
+  };
 
   constructor(private readonly options: OpenUiBlockOptions) {
     this.config = options.config;
@@ -360,6 +368,9 @@ class OpenUiBlock {
     this.root = root;
     this.config = config;
     this.body = root.querySelector<HTMLElement>("body") ?? root;
+    if (typeof root.addEventListener === "function") {
+      root.addEventListener("click", this.onContentClick);
+    }
     this.unsubscribe = this.options.handle.subscribe(() => this.schedule());
     try {
       const cleanup = this.mountFn?.(root, config);
@@ -368,6 +379,7 @@ class OpenUiBlock {
       this.dispose();
       throw error;
     }
+    this.hydrateMarkdown();
     return () => this.dispose();
   }
 
@@ -376,12 +388,17 @@ class OpenUiBlock {
     this.scheduled = true;
     queueMicrotask(() => {
       this.scheduled = false;
-      if (!this.destroyed) this.rerender();
+      if (!this.destroyed) {
+        void this.rerender().catch(error => {
+          console.error("Janus OpenUI re-render error:", error);
+        });
+      }
     });
   }
 
-  private rerender(): void {
+  private async rerender(): Promise<void> {
     if (!this.root || !this.body) return;
+    const token = ++this.renderToken;
     let next: OpenUiBlockRender;
     try {
       next = this.render();
@@ -393,6 +410,8 @@ class OpenUiBlock {
       console.error("Janus OpenUI re-render errors:", next.errors.join("; "));
       return;
     }
+    const markup = await hydrateOpenUiMarkup(next.markup, this.options.handle.openui.markdown);
+    if (token !== this.renderToken || this.destroyed || !this.root || !this.body) return;
     const focus = captureFocus(this.root);
     if (this.cleanup) {
       try {
@@ -402,15 +421,34 @@ class OpenUiBlock {
       }
     }
     this.cleanup = null;
-    this.body.innerHTML = next.markup;
+    this.body.innerHTML = markup;
     const cleanup = this.mountFn?.(this.root, this.config);
     this.cleanup = typeof cleanup === "function" ? cleanup : null;
     restoreFocus(this.root, focus);
+    this.hydrateMarkdown();
+  }
+
+  private hydrateMarkdown(): void {
+    const markdown = this.options.handle.openui.markdown;
+    if (!markdown || typeof markdown.hydrate !== "function" || !this.root) return;
+    try {
+      const result = markdown.hydrate(this.root);
+      if (result && typeof (result as Promise<void>).catch === "function") {
+        (result as Promise<void>).catch(error => {
+          console.error("Janus OpenUI markdown:", error);
+        });
+      }
+    } catch (error) {
+      console.error("Janus OpenUI markdown:", error);
+    }
   }
 
   private dispose(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    if (typeof this.root?.removeEventListener === "function") {
+      this.root.removeEventListener("click", this.onContentClick);
+    }
     this.unsubscribe?.();
     this.unsubscribe = null;
     if (this.cleanup) {
@@ -433,6 +471,22 @@ function evaluationLibrary(runtime: OpenUiRuntime): Library {
   return { components } as unknown as Library;
 }
 
+/** Resolve Markdown placeholders before markup reaches the shadow, to avoid a blank frame. */
+async function hydrateOpenUiMarkup(
+  markup: string,
+  markdown?: OpenUiRuntimeContext["markdown"]
+): Promise<string> {
+  if (!markdown?.hydrate || typeof document === "undefined") return markup;
+  const container = document.createElement("div");
+  container.innerHTML = markup;
+  try {
+    await markdown.hydrate(container);
+  } catch (error) {
+    console.error("Janus OpenUI markdown hydration:", error);
+  }
+  return container.innerHTML;
+}
+
 export async function openUiSystemPrompt(registry: OpenUiPackRegistry): Promise<string> {
   const runtime = await registry.getRuntime();
   if (!runtime) throw new Error("OpenUI component packs are not installed.");
@@ -442,7 +496,8 @@ export async function openUiSystemPrompt(registry: OpenUiPackRegistry): Promise<
 export async function renderOpenUi(
   source: string,
   registry?: OpenUiPackRegistry | null,
-  config: WidgetConfig = {}
+  config: WidgetConfig = {},
+  host?: OpenUiHostBridges
 ): Promise<OpenUiRenderResult> {
   if (!registry) {
     const message = "OpenUI component packs are not available yet. Janus does not ship built-in OpenUI components.";
@@ -537,6 +592,7 @@ export async function renderOpenUi(
   const handle = createOpenUiRuntime({
     defaults: result.stateDeclarations,
     library,
+    host,
     onDiagnostic: message => console.warn("Janus OpenUI runtime:", message.message)
   });
   const block = new OpenUiBlock({ parseResult: result, runtime, config, handle, library });
@@ -546,8 +602,9 @@ export async function renderOpenUi(
     handle.dispose();
     return { markup: "", errors: initial.errors, diagnostics, css: runtime.css };
   }
+  const markup = await hydrateOpenUiMarkup(initial.markup, host?.markdown);
   return {
-    markup: initial.markup,
+    markup,
     errors: [],
     diagnostics,
     css: runtime.css,

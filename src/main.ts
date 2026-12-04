@@ -41,6 +41,7 @@ import { WidgetRenderer } from "./renderer";
 import { openUiSystemPrompt, renderOpenUi, renderOpenUiTree } from "./openui";
 import { formatOpenUiErrorDetails, formatOpenUiProblem, renderOpenUiError } from "./openui-error";
 import { createOpenUiRuntime } from "./openui-runtime";
+import { createOpenUiHost, OPENUI_MARKDOWN_CSS } from "./openui-host";
 import {
   OpenUiPackRegistry,
   buildLibrarySchema,
@@ -341,6 +342,8 @@ export const _internals = {
   renderOpenUi,
   renderOpenUiTree,
   createOpenUiRuntime,
+  createOpenUiHost,
+  OPENUI_MARKDOWN_CSS,
   formatOpenUiErrorDetails,
   formatOpenUiProblem,
   renderOpenUiError,

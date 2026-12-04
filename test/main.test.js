@@ -563,6 +563,67 @@ test("OpenUI form scopes reach child mounts and block contract actions", () => {
   handle.dispose();
 });
 
+test("OpenUI host bridges hydrate markdown and resolve icons and assets", async () => {
+  const renders = [];
+  const opened = [];
+  const host = H.createOpenUiHost({
+    app: {
+      vault: { adapter: { getResourcePath: path => `app://${path}` } },
+      workspace: {
+        openLinkText: (href, sourcePath, newLeaf) => {
+          opened.push([href, sourcePath, newLeaf]);
+          return Promise.resolve();
+        }
+      }
+    },
+    sourcePath: "Note.md",
+    component: {},
+    icon: name => `<svg data-icon="${name}"></svg>`,
+    renderMarkdown: async (_app, text, element) => {
+      renders.push(text);
+      element.innerHTML = `<p>${text}</p>`;
+    }
+  });
+
+  const placeholder = host.markdown.render("Hello **world**");
+  assert.match(placeholder, /data-janus-markdown/);
+  const id = /data-janus-markdown="([^"]+)"/.exec(placeholder)[1];
+  const element = {
+    attrs: { "data-janus-markdown": id },
+    isConnected: true,
+    innerHTML: "",
+    getAttribute(name) { return this.attrs[name]; },
+    hasAttribute(name) { return name in this.attrs; },
+    removeAttribute(name) { delete this.attrs[name]; },
+    replaceChildren() { this.innerHTML = ""; }
+  };
+  await host.markdown.hydrate({ querySelectorAll: () => [element] });
+  assert.deepEqual(renders, ["Hello **world**"]);
+  assert.equal(element.innerHTML, "<p>Hello **world**</p>");
+  assert.equal(element.attrs["data-janus-markdown"], undefined);
+  assert.equal(host.icon("star"), '<svg data-icon="star"></svg>');
+  assert.equal(host.resolveAsset("vault/a.png"), "app://vault/a.png");
+  assert.equal(host.resolveAsset("https://example.com/a.png"), "https://example.com/a.png");
+
+  const inline = host.markdown.renderInline("Hello *world*");
+  assert.match(inline, /janus-openui-inline-markdown/);
+  assert.match(inline, /data-janus-markdown-inline/);
+  assert.match(inline, /Hello \*world\*/);
+
+  let prevented = 0;
+  const link = {
+    getAttribute(name) { return name === "data-href" ? "Target note" : "#"; }
+  };
+  const handled = host.handleContentClick({
+    target: { closest: selector => selector === "a.internal-link" ? link : null },
+    preventDefault() { prevented += 1; },
+    stopPropagation() {}
+  });
+  assert.equal(handled, true);
+  assert.equal(prevented, 1);
+  assert.deepEqual(opened, [["Target note", "Note.md", false]]);
+});
+
 test("OpenUI prompt is built from the installed packs", async () => {
   const registry = new H.OpenUiPackRegistry(openUiTestApp(openUiTestPack()), () => "Janus/openui/packs");
   const prompt = await H.openUiSystemPrompt(registry);

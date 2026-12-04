@@ -67,6 +67,7 @@ native `ctx.openui` contract. See
 - [x] Milestone A: remove the widget API from pack mounts; packs receive `ctx.openui` only.
 - [x] Milestone A: add the minimal `@OpenUrl` guard (http/https only, reject `javascript:`/`data:`/`file:`, confirm external).
 - [x] Milestone A: implement the form field store, defaults and validation.
+- [x] Milestone A: implement host bridges for Markdown, icons and vault assets; keep the code-highlight fallback.
 - [ ] Milestone A: add local interaction browser/integration tests and advertise supported local actions in the prompt.
 - [ ] Milestone B: model/agent connection and `@ToAssistant`.
 - [ ] Milestone B: streaming/partial rendering.
@@ -140,9 +141,22 @@ to avoid replacing the input on every keystroke. The full-body re-render still d
 pack-local DOM state such as the open tab or modal; keep that in `ctx.openui` once those
 components adopt it, or accept the reset for now.
 
-`npm test` passes 97 checks. Headless Chromium confirmed a `$count` button updated from 0 to 1,
+`npm test` passes 98 checks. Headless Chromium confirmed a `$count` button updated from 0 to 1,
 remounted its listener and restored focus/selection, and a required `Input` showed its error on
 empty, cleared it on a value, and kept focus and the selection through both re-renders.
+
+Host bridges are in place for Markdown, icons and vault assets. Markdown placeholders are
+resolved with the async Obsidian renderer before the markup is injected, so no blank frame is
+shown; a headless Chromium check confirmed headings, lists, links, code and the host markdown
+styles, plus icon and asset resolution. `markdown.render` is block-level; `renderInline`
+flattens paragraphs, headings and lists for titles, labels and table cells, and a headless
+check confirmed no block wrappers, working bold and link styling, and internal-link clicks.
+Internal links in rendered Markdown are delegated to `workspace.openLinkText`, since
+Obsidian's document-level handler does not see clicks inside the shadow root. Code highlighting
+still falls back to escaped code.
+
+The real-pair check against the adopted pack confirmed the required-field error on empty, its
+clearance after typing, and a primary `@Set` action updating the block.
 
 Published `main.js`, `styles.css` and `manifest.json` to `C:\Users\Bjorn\Documents\werk-vault\.obsidian\plugins\janus`, with a pre-pack-loader backup. Installed the `janus-test` pack under `Janus/openui/packs/janus-test` and expanded `Janus OpenUI demo.md` with charts and a table. Added `Janus OpenUI vs inline demo.md`, pairing each OpenUI example with an `@inline` block using the same markup, shared stylesheet and button script; all four pairs match the pack-rendered markup. A headless Chromium check confirmed the loader, pack CSS, static markup, chart SVG, table rows, mount cleanup and a real button click. Rendering inside Obsidian remains a manual check.
 
