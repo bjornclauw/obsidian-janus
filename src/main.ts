@@ -150,15 +150,6 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
     });
 
     this.addCommand({
-      id: "janus-reload-openui-packs",
-      name: "Janus: reload OpenUI component packs",
-      callback: () => {
-        this.renderer.reloadOpenUiPacks();
-        this.app.workspace.getActiveViewOfType(MarkdownView)?.previewMode?.rerender?.();
-      }
-    });
-
-    this.addCommand({
       id: "janus-copy-openui-prompt",
       name: "Janus: copy OpenUI component prompt",
       callback: () => {

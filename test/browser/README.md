@@ -22,6 +22,16 @@ npx playwright install chromium
 npm run test:browser
 ```
 
+For a fast daily check, use:
+
+```sh
+npm run test:browser:smoke
+```
+
+The smoke run uses the atomic render order and three representative scenarios. Use the
+full suite when changing the renderer lifecycle, adoption, portal layers, hover handling
+or focus/selection preservation.
+
 Set `CHROME` to use an existing Chromium binary instead of Playwright's download. Narrow a run
 with `ONLY=stateDuringSave`, `ONLY=contenteditableDuringSave`, `ONLY=nativePopoverDuringSave`,
 `ONLY=nativeDialogDuringSave`, `ONLY=nativeScrollSettings`, `ONLY=portalScrollSettings`,

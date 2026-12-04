@@ -102,7 +102,7 @@ Through the `janus` object passed to every widget:
 - A **Live Preview header** on each block: widget/inline/openui label, id, health dot, asset and error badges, and actions — save as widget, show folder, copy source, copy widget id, edit config.
 - **Save as widget** turns an inline block into the three-file form and can replace the block with the widget name and its config. OpenUI blocks have no such action.
 - A **config editor** where existing keys are locked (values editable, keys not renamed or removed) and new keys can be added.
-- Commands to rebuild the current note, save an inline block as a widget, reload OpenUI component packs, and create the vault folders.
+- Commands to rebuild the current note, save an inline block as a widget, copy the OpenUI prompt, and create the vault folders.
 - Janus watches `Janus/widgets` and `Janus/openui/packs`; saving a widget or pack file rerenders open notes after a short debounce.
 
 ## Things to know

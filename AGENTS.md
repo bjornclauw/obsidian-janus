@@ -22,7 +22,9 @@ Working state lives in Markdown files, not in chat. The dashboard reads them, so
 - `npm run dev` — esbuild watch mode, writes `main.js`.
 - `npm run build` — typecheck (`tsc -noEmit -skipLibCheck`) + production build.
 - `npm run typecheck` — typecheck only.
-- `npm test` — build, then Node tests (`node --test test/main.test.js test/api.test.js`). Run this before reporting any change done.
+- `npm test` — build, then Node tests (`node --test test/main.test.js test/api.test.js`). This is the default gate and must run before reporting any change done.
+- `npm run test:browser:smoke` — quick Playwright lifecycle check; use it for renderer-adjacent changes.
+- `npm run test:browser` — full browser matrix; run it only when changing renderer lifecycle, adoption, portal layers, hover handling or focus/selection preservation.
 
 ## Conventions
 

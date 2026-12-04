@@ -17,7 +17,8 @@ const NOTE = "# Note\n\n```janus\nvertical-cards\ncard1: {\"title\":\"One\",\"te
 const VARIANTS = (process.env.VARIANTS || "atomic,detached,old-first,unload-first").split(",").filter(Boolean);
 const HEADER_VARIANTS = ["atomic", "detached", "overlap", "old-first", "unload-first"];
 const HOVER_VARIANTS = ["atomic", "detached", "old-first", "unload-first"];
-const ONLY = process.env.ONLY;
+const ONLY = new Set((process.env.ONLY || "").split(",").map(name => name.trim()).filter(Boolean));
+const selected = name => !ONLY.size || ONLY.has(name);
 const MANY_WIDGETS = 100;
 
 // A widget's own config write must keep its host; anything else must remount.
@@ -982,23 +983,23 @@ const singleCases = {
 
 try {
   const names = Object.keys(actions).filter(item =>
-    (!ONLY || item === ONLY) && !singleCases[item] && item !== "headerDuringSave" && item !== "hoverDuringSave"
+    selected(item) && !singleCases[item] && item !== "headerDuringSave" && item !== "hoverDuringSave"
   );
   for (const variant of VARIANTS) {
     for (const name of names) await runCase(variant, name);
   }
   for (const [name, variant] of Object.entries(singleCases)) {
-    if (ONLY && ONLY !== name) continue;
+    if (!selected(name)) continue;
     await runCase(variant, name);
   }
-  if (!ONLY || ONLY === "headerDuringSave") {
+  if (selected("headerDuringSave")) {
     for (const variant of HEADER_VARIANTS) await runCase(variant, "headerDuringSave");
   }
-  if (!ONLY || ONLY === "hoverDuringSave") {
+  if (selected("hoverDuringSave")) {
     for (const variant of HOVER_VARIANTS) await runCase(variant, "hoverDuringSave");
   }
   for (const name of ["nativePopoverDuringSave", "nativeDialogDuringSave"]) {
-    if (ONLY && ONLY !== name) continue;
+    if (!selected(name)) continue;
     await runCase("overlap", name);
   }
 } finally {
