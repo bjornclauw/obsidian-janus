@@ -73,6 +73,7 @@ native `ctx.openui` contract. See
 - [ ] Milestone B: persistent state across reloads.
 - [ ] Milestone B: full external action policy beyond the `@OpenUrl` guard.
 - [x] Add a pack-side `ctx.openui` contract mock and conformance tests.
+- [x] Record the no-DOM-fallback decision and update the runtime docs: the pack calls `ctx.openui` only and stays a visual preview until Milestone A.
 - [x] Add the OpenUI error card from [question 01](questions/01-error-card.md): compact summary with expandable details, structured component/statement/path, problem and fix, raw details behind a disclosure, and Copy details/docs actions. The component rule is in `DESIGN.md`.
 - [ ] Add a plugin integration test against a pinned pack artifact.
 - [ ] Verify the official pack note in Obsidian (manual).
@@ -119,6 +120,12 @@ The official pack moved to `janus-openui-pack`. The `0.1.0` build from `@openuid
 OpenUI validation errors now render in the compact card from question 01: component/statement/path, the parser's own problem text (paths humanised, wording from zod/lang-core unchanged), its signature or available-components hint, the remaining errors behind a numbered disclosure, raw agent-facing diagnostics behind “Raw details”, and Copy details/guide actions. With more than one error the first is numbered 1 and the disclosure continues at 2. The card is neutral except the outlined red count pill and block-header badge. Janus keeps the structured `lang-core` diagnostic fields instead of flattening them to one message. The card was checked in Chromium at 1000px and 390px in light and dark, expanded with four errors.
 
 Pack hot reload is automatic: vault events under `Janus/openui/packs` are debounced, the cached runtime is reset and open Markdown previews are rerendered. The same watcher pattern rerenders open notes when files under `Janus/widgets` change. Reading mode uses `previewMode.rerender(true)`; Live Preview forces a CM6 edit refresh with selection and scroll preserved. The redundant command-palette reload entry was removed; Settings still has a Reload button.
+
+On 2026-12-04 the pack contract was amended: pack renderers call `ctx.openui` only, with no
+DOM-event fallback. Without the runtime, contract interactions are inert and marked
+`data-openui-runtime="missing"` while local UI behaviour stays live. The installed pack is a
+visual preview in Obsidian until Milestone A lands; the release/install action waits for it.
+See [the decision](../docs/decisions/2026-12-04-openui-no-dom-fallback.md).
 
 Published `main.js`, `styles.css` and `manifest.json` to `C:\Users\Bjorn\Documents\werk-vault\.obsidian\plugins\janus`, with a pre-pack-loader backup. Installed the `janus-test` pack under `Janus/openui/packs/janus-test` and expanded `Janus OpenUI demo.md` with charts and a table. Added `Janus OpenUI vs inline demo.md`, pairing each OpenUI example with an `@inline` block using the same markup, shared stylesheet and button script; all four pairs match the pack-rendered markup. A headless Chromium check confirmed the loader, pack CSS, static markup, chart SVG, table rows, mount cleanup and a real button click. Rendering inside Obsidian remains a manual check.
 

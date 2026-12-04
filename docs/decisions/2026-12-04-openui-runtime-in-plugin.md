@@ -34,8 +34,9 @@ not the React hooks.
 
 - Pack changes are small: renderers receive evaluated props and call `ctx.openui.run(action)`,
   `ctx.openui.getFieldValue(...)` and similar methods.
-- The current `janus-openui-action`, `janus-openui-change` and `janus-openui-submit` DOM
-  events are the temporary bridge until the runtime contract exists.
+- Pack renderers call `ctx.openui` only. Without it, contract interactions stay inert while
+  component-local behaviour stays live; there is no DOM-event fallback. See
+  [the no-fallback decision](2026-12-04-openui-no-dom-fallback.md).
 - Runtime work in the plugin: state and bindings, action dispatch, queries and mutations,
   streaming/partial rendering, and form validation.
 - We do not copy or ship the React hooks from `@openuidev/react-lang`.

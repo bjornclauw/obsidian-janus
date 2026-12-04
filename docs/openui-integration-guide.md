@@ -69,10 +69,11 @@ Paste OpenUI Lang written for the **official OpenUI vocabulary** into a `janus` 
 - No React, no per-component shadow roots, no framework runtime.
 
 Interactive pack renderers may add local behaviour in `mount` and return cleanup. They can
-open tabs, switch accordions, close modals and update form controls without a framework.
-Janus does not run OpenUI actions, state, Query or Mutation yet; pack controls may emit
-`janus-openui-action`, `janus-openui-change` and `janus-openui-submit` DOM events for a
-future bridge, but nothing consumes them today.
+open tabs, switch accordions, close modals, update a slider and toggle chips without a
+framework. Contract interactions (button actions, form submit, field writes and validation)
+run only through `ctx.openui`. Without it they stay inert and the component root carries
+`data-openui-runtime="missing"`; there are no DOM-event fallbacks. See
+[the decision](decisions/2026-12-04-openui-no-dom-fallback.md).
 
 ## Runtime boundary
 
@@ -102,8 +103,9 @@ model/tool provider are later host integrations.
   connection or trust policy.
 
 The React pack consumes the same capabilities through `@openuidev/react-lang` hooks. Those
-hooks are React-only; the native contract mirrors the capabilities, not the hook code. Until
-the runtime lands, the DOM events above are the temporary bridge.
+hooks are React-only; the native contract mirrors the capabilities, not the hook code. Pack
+renderers call `ctx.openui` only; until the runtime lands, contract controls render and stay
+inert, and the pack is a visual preview in Obsidian.
 
 ## Pack format
 

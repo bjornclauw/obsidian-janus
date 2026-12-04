@@ -19,7 +19,9 @@ through `ctx.openui`. React hooks are not copied.
 
 The pack-facing v1 is frozen in `janus-openui-pack/contract/openui-runtime-v1.md`, with a
 mock in `janus-openui-pack/contract/mock.mjs`. Keep that subset and this document in sync;
-bump the contract version when a method or its semantics changes.
+bump the contract version when a method or its semantics changes. v1 was amended on
+2026-12-04 to remove the DOM-event fallback before any host shipped it; see
+[the no-fallback decision](decisions/2026-12-04-openui-no-dom-fallback.md).
 
 ## Layering
 
@@ -273,12 +275,24 @@ interface FormValidationContextValue {
 }
 ```
 
-Pack renderers feature-detect optional methods so an older plugin keeps working:
+Pack renderers feature-detect `ctx.openui` and its optional host bridges. A missing runtime
+leaves contract interactions inert; it does not fall back to DOM events, while host bridges
+keep their local fallbacks:
 
 ```js
-if (ctx.openui?.run) ctx.openui.run(props.action, { userMessage: props.label });
-else container.dispatchEvent(new CustomEvent("janus-openui-action", { ... }));
+mount(container, props, ctx) {
+  const button = container.querySelector(".janus-openui-button");
+  if (!ctx.openui?.run) {
+    button.dataset.openuiRuntime = "missing";
+    return;
+  }
+  button.addEventListener("click", () => ctx.openui.run(props.action, { userMessage: props.label }));
+}
 ```
+
+Local behaviour (tabs, accordion, carousel, modal close, slider display, selection toggling
+and editable cell typing) stays in `mount` without the runtime. Forms still call
+`preventDefault()` when `ctx.openui` is absent so a submit cannot navigate the note.
 
 ## 3. Component mapping
 
@@ -297,6 +311,10 @@ else container.dispatchEvent(new CustomEvent("janus-openui-action", { ... }));
 | `Icon`, `IconButton`, `IconText` | `ctx.openui.icon` host bridge |
 | `CodeBlock` | `ctx.openui.highlight` host bridge |
 | `Image`, `ImageBlock`, `ImageGallery`, card images | `ctx.openui.resolveAsset` host bridge |
+
+Rows that use `getStateField` update the binding when the runtime is present; their visible
+local effect (closing the dialog, hiding a callout, updating the slider output) still happens
+without it. A component can be local and contract-aware at the same time.
 
 ## 4. React surface being mirrored
 
@@ -353,8 +371,8 @@ The pack stays self-contained; the plugin is the host and owns the real-pair tes
 - Manifest, schema, escaping, CSS and showcase-coverage tests.
 - jsdom mount tests for local interactions.
 - A **contract mock** that implements `ctx.openui` and records calls.
-- Tests that each renderer calls the contract with the expected arguments and uses the
-  DOM-event fallback when the contract is absent.
+- Tests that each renderer calls the contract with the expected arguments when the mock is
+  present, and stays inert (no event, `data-openui-runtime="missing"`) when it is absent.
 - The mock is the pack's local contract reference; it does not import the plugin.
 
 **Plugin repository (host)**
@@ -372,8 +390,8 @@ The pack stays self-contained; the plugin is the host and owns the real-pair tes
 
 - Keep one written contract (this document) as the source of truth.
 - Run the same method/behaviour assertions against the pack mock and the plugin runtime.
-- Bump `ctx.openui.version` when the contract changes; pack renderers feature-detect and
-  fall back to DOM events for older plugins.
+- Bump `ctx.openui.version` when the contract changes; pack renderers feature-detect it and
+  leave contract interactions inert when it is missing. There is no DOM-event fallback.
 - If the contract and integration tests grow, move the conformance fixtures to a small
   shared package or a third CI job that checks out both repositories at pinned commits.
 
