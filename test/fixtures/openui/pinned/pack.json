@@ -1,0 +1,124 @@
+{
+  "apiVersion": 1,
+  "id": "pinned",
+  "name": "Pinned runtime fixture",
+  "version": "1.0.0",
+  "source": "janus-openui-pack@fixture",
+  "root": "Stack",
+  "defs": {
+    "ActionExpression": { "type": "object" }
+  },
+  "prompt": {
+    "additionalRules": [
+      "This pack is a test fixture for the Janus OpenUI runtime."
+    ]
+  },
+  "components": {
+    "Stack": {
+      "description": "A vertical stack of children.",
+      "signature": "Stack(children: any[])",
+      "props": {
+        "type": "object",
+        "properties": {
+          "children": { "type": "array", "items": {} }
+        },
+        "required": ["children"],
+        "additionalProperties": false
+      }
+    },
+    "Counter": {
+      "description": "A read-only counter value.",
+      "signature": "Counter(value: number)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "value": { "type": "number" }
+        },
+        "required": ["value"],
+        "additionalProperties": false
+      }
+    },
+    "TextContent": {
+      "description": "Block Markdown rendered by the host bridge.",
+      "signature": "TextContent(text: string)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "text": { "type": "string" }
+        },
+        "required": ["text"],
+        "additionalProperties": false
+      }
+    },
+    "Button": {
+      "description": "A local-action button.",
+      "signature": "Button(label: string, action?: ActionExpression, variant?: \"primary\" | \"secondary\")",
+      "props": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string" },
+          "action": { "$ref": "#/$defs/ActionExpression" },
+          "variant": { "type": "string", "enum": ["primary", "secondary"] }
+        },
+        "required": ["label"],
+        "additionalProperties": false
+      }
+    },
+    "Form": {
+      "description": "A form with fields and buttons.",
+      "signature": "Form(name: string, fields: any[], buttons?: any[])",
+      "props": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "fields": { "type": "array", "items": {} },
+          "buttons": { "type": "array", "items": {} }
+        },
+        "required": ["name", "fields"],
+        "additionalProperties": false
+      }
+    },
+    "FormControl": {
+      "description": "A labelled text field.",
+      "signature": "FormControl(label: string, name: string, rules?: any, defaultValue?: string)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string" },
+          "name": { "type": "string" },
+          "rules": { "type": "object" },
+          "defaultValue": { "type": "string" }
+        },
+        "required": ["label", "name"],
+        "additionalProperties": false
+      }
+    },
+    "Callout": {
+      "description": "A short inline-Markdown callout.",
+      "signature": "Callout(variant: string, title: string, description: string)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "variant": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" }
+        },
+        "required": ["variant", "title", "description"],
+        "additionalProperties": false
+      }
+    },
+    "Image": {
+      "description": "A vault image resolved through the host bridge.",
+      "signature": "Image(alt: string, src?: string)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "alt": { "type": "string" },
+          "src": { "type": "string" }
+        },
+        "required": ["alt"],
+        "additionalProperties": false
+      }
+    }
+  }
+}

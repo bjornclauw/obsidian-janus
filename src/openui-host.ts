@@ -7,6 +7,7 @@ export interface OpenUiHostOptions {
   sourcePath: string;
   component: Component;
   icon?: (name: string, category?: string) => string;
+  openExternal?: (url: string) => boolean | void | Promise<boolean | void>;
   renderMarkdown?: (
     app: App,
     markdown: string,
@@ -138,7 +139,7 @@ export function createOpenUiHost(options: OpenUiHostOptions): OpenUiHostBridges 
       const value = String(text ?? "");
       const id = `janus-md-${++nextId}`;
       pending.set(id, { text: value, inline: false });
-      return `<div data-janus-markdown="${id}">${fallbackHtml(value)}</div>`;
+      return `<div class="janus-openui-markdown janus-openui-markdown-host" data-janus-markdown="${id}">${fallbackHtml(value)}</div>`;
     },
     renderInline(text: string): string {
       const value = String(text ?? "");
@@ -176,11 +177,6 @@ export function createOpenUiHost(options: OpenUiHostOptions): OpenUiHostBridges 
           } else {
             if (target !== element) element.replaceChildren(...Array.from(target.childNodes));
             element.removeAttribute(attribute);
-            const parent = element.parentNode;
-            if (parent) {
-              const children = Array.from(element.childNodes);
-              element.replaceWith(...children);
-            }
           }
         } catch (error) {
           element.innerHTML = entry.inline ? fallbackInlineHtml(entry.text) : fallbackHtml(entry.text);
@@ -201,6 +197,8 @@ export function createOpenUiHost(options: OpenUiHostOptions): OpenUiHostBridges 
     resolveAsset: src => {
       if (!src || isExternalPath(src)) return src;
       try {
+        const file = options.app.metadataCache?.getFirstLinkpathDest?.(src, options.sourcePath);
+        if (file) return options.app.vault.getResourcePath(file);
         return options.app.vault.adapter.getResourcePath(normalizePath(src));
       } catch {
         return src;
@@ -210,15 +208,26 @@ export function createOpenUiHost(options: OpenUiHostOptions): OpenUiHostBridges 
       const target = event.target as Element | null;
       if (!target || typeof target.closest !== "function") return false;
       const link = target.closest<HTMLAnchorElement>("a.internal-link");
-      if (!link) return false;
-      const href = link.getAttribute("data-href") || link.getAttribute("href");
-      if (!href) return false;
-      event.preventDefault();
-      event.stopPropagation();
-      void options.app.workspace.openLinkText(href, options.sourcePath, false).catch(error => {
-        console.error("Janus OpenUI internal link:", error);
-      });
-      return true;
+      const href = link?.getAttribute("data-href") || link?.getAttribute("href");
+      if (link && href) {
+        event.preventDefault();
+        event.stopPropagation();
+        void options.app.workspace.openLinkText(href, options.sourcePath, false).catch(error => {
+          console.error("Janus OpenUI internal link:", error);
+        });
+        return true;
+      }
+      const external = target.closest<HTMLAnchorElement>("a.external-link, a[href^='http://'], a[href^='https://']");
+      const externalHref = external?.getAttribute("href");
+      if (external && externalHref && options.openExternal) {
+        event.preventDefault();
+        event.stopPropagation();
+        void Promise.resolve(options.openExternal?.(externalHref)).catch(error => {
+          console.error("Janus OpenUI external link:", error);
+        });
+        return true;
+      }
+      return false;
     }
   };
 }

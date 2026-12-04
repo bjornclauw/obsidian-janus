@@ -28,6 +28,16 @@ For a fast daily check, use:
 npm run test:browser:smoke
 ```
 
+The OpenUI local-interaction check is separate from the widget lifecycle matrix:
+
+```sh
+npm run test:browser:openui
+```
+
+It mounts the pinned fixture pack from `test/fixtures/openui/pinned/` and checks state actions,
+form validation, focus/caret preservation through a re-render, block Markdown hydration,
+note-relative assets and external-link handling.
+
 The smoke run uses the atomic render order and three representative scenarios. Use the
 full suite when changing the renderer lifecycle, adoption, portal layers, hover handling
 or focus/selection preservation.

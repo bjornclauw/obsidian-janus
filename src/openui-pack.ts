@@ -393,10 +393,14 @@ export function buildSystemPrompt(runtime: OpenUiRuntime): string {
       preamble: runtime.prompt.preamble ?? "Create a clear, compact interface for an Obsidian note. Use only the installed Janus OpenUI components.",
       examples: runtime.prompt.examples.length ? runtime.prompt.examples : undefined,
       toolCalls: false,
-      bindings: false,
+      bindings: true,
       builtinFunctions: false,
       additionalRules: [
         ...runtime.prompt.additionalRules,
+        "Use $variables for local state and declare them before use.",
+        "Local actions are limited to @Set($variable, value), @Reset($variable), @OpenUrl(url) and Action([...]) of those.",
+        "Do not use assistant, query, mutation or custom actions; they are not available in this build.",
+        "When the pack provides Form and FormControl, use rules for input validation; validation runs locally.",
         "Keep the layout compact and readable at note width.",
         "Never ask for custom CSS; the component pack owns the styling."
       ]

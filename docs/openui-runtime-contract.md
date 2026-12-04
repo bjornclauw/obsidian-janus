@@ -108,7 +108,8 @@ prompt. That is a capability subset, not a Janus-specific dialect.
 - Evaluate the root and props with `lang-core`'s `evaluateRoot` / `evaluateElementProps`
   against the store and query context.
 - Re-evaluate when state, fields or query results change.
-- Preserve focus, selection, scroll and local DOM state across re-renders.
+- Preserve focus, selection and scroll across re-renders. Pack-local DOM state such as an open
+  tab or carousel position is not preserved; keep state that must survive in `ctx.openui`.
 - Defer default-value hydration until streaming stops.
 - Report parse, evaluation and query errors through the block chrome and `onError`.
 - Keep the program and its evaluated tree scoped to the block identity; state must not leak
@@ -122,8 +123,8 @@ prompt. That is a capability subset, not a Janus-specific dialect.
 - Support get, set, reset and per-block isolation.
 - Persist `$variables` through the plugin's existing per-block state store (the same map as
   `ui.state`), under a reserved `openui:` prefix. This survives note rerenders and config-only
-  writes, and is cleared when the plugin unloads. Form fields remain in memory for the block.
-- Call an `onStateUpdate` hook when values change so the host can persist them if desired.
+  writes, and is cleared when the plugin unloads. Widget `ui.state` keys must not start with
+  `openui:`. Form fields remain in memory for the block.
 
 ### 1.3 Actions
 
@@ -138,11 +139,12 @@ prompt. That is a capability subset, not a Janus-specific dialect.
   - library-defined custom actions, when a host handler exists
 - Validate the surrounding form before a primary Button action that can send to the assistant,
   run a mutation or run a custom action — same rule as the React Button.
-- Buttons without an action fall back to sending their label to the assistant, matching the
-  React pack. Until a model connection exists, map that to a Janus event/notice.
+- Buttons without an action do nothing in local mode; the assistant fallback is deferred to
+  Milestone B with the model connection.
 - Report action failures without breaking the block.
 - Enforce host policy: URL scheme allowlist, confirmation for destructive actions, no
   arbitrary code execution, no network/filesystem access unless a host tool allows it.
+  External links in rendered Markdown use the same URL policy and confirmation.
 
 ### 1.4 Queries and mutations
 
@@ -200,19 +202,26 @@ Implemented: Markdown, icons and vault assets. Markdown uses a placeholder durin
 the plugin resolves placeholders with the async Obsidian renderer **before** injecting the
 block markup, so there is no blank frame or initial layout shift. `markdown.render` is
 block-level; `markdown.renderInline` flattens paragraphs, headings and lists so it is safe in
-titles, labels and table cells. Icons use `getIcon`, assets use the vault adapter, and scoped
-host CSS styles the rendered Markdown inside the shadow. Internal links in rendered Markdown
-are delegated to `workspace.openLinkText`, because Obsidian's document-level link handler does
-not see clicks inside a shadow root. Code highlighting is not provided yet; the pack keeps its
-escaped-code fallback.
+titles, labels and table cells. Icons use `getIcon`; the `category` argument is passed through
+to a pack-provided icon override and is ignored by the fallback. Assets resolve through the metadata cache
+and vault adapter (note-relative paths included), and scoped host CSS styles the rendered
+Markdown inside the shadow. Internal links in rendered Markdown are delegated to
+`workspace.openLinkText`, and external links go through the same `@OpenUrl` policy and
+confirmation, because Obsidian's document-level link handler does not see clicks inside a
+shadow root. Code highlighting is not provided yet; the pack keeps its escaped-code fallback.
+Markdown is hydrated in a detached container and copied as HTML. A `![[note]]` transclusion
+renders its static content, but nested OpenUI blocks inside it do not initialize and stay in
+their loading state; live plugin previews that need a component instance are likewise not
+supported.
 
 ### 1.8 Lifecycle, trust and diagnostics
 
 - Bind the runtime to the existing block lifecycle: live preview rerender, hot reload,
   editor selection/scroll preservation, unload cleanup.
 - Packs are trusted code; the runtime still owns host action policy.
-- Provide `onAction`, `onStateUpdate`, `initialState`, `onParseResult`, `toolProvider`,
-  `queryLoader`, `onError` and optional observability equivalents.
+- Provide `onDiagnostic`, `openUrl` and `confirmExternal` options now. The wider `onAction`,
+  `onParseResult`, `toolProvider`, `queryLoader` and observability hooks are future host
+  integrations.
 - Keep state in memory per block initially; persistent OpenUI state is optional parity.
 
 ## 2. Pack-facing contract: `ctx.openui`
@@ -263,7 +272,11 @@ interface OpenUiRuntimeContext {
   formValidation: FormValidationContextValue | null;
 
   // Optional host bridges
-  markdown?: { render(text: string): string; renderInline?(text: string): string };
+  markdown?: {
+    render(text: string): string;
+    renderInline?(text: string): string;
+    hydrate?(root: HTMLElement): void | Promise<void>;
+  };
   icon?: (name: string, category?: string) => string;
   highlight?: (code: string, language: string) => string;
   resolveAsset?: (src: string) => string;
@@ -279,8 +292,16 @@ interface OpenUiRuntimeContext {
 interface FormValidationContextValue {
   errors: Record<string, string | undefined>;
   getFieldError(name: string): string | undefined;
-  validateField(name: string, value: unknown, rules: ParsedRule[]): boolean;
-  registerField(name: string, rules: ParsedRule[], getValue: () => unknown): void;
+  validateField(
+    name: string,
+    value: unknown,
+    rules: ParsedRule[] | Record<string, unknown> | null | undefined
+  ): boolean;
+  registerField(
+    name: string,
+    rules: ParsedRule[] | Record<string, unknown> | null | undefined,
+    getValue: () => unknown
+  ): void;
   unregisterField(name: string): void;
   validateForm(): boolean;
   clearFieldError(name: string): void;

@@ -16,7 +16,7 @@ Paste OpenUI Lang written for the **official OpenUI vocabulary** into a `janus` 
 - No React in Janus.
 - Janus core stays small.
 - Component implementations live in vault packs.
-- Static rendering first; vault access and interactivity later.
+- Local state and interactivity first; queries, streaming and the assistant connection later.
 - No sandbox: packs run with the same trust as Janus widgets.
 
 ## Non-goals for now
@@ -24,7 +24,7 @@ Paste OpenUI Lang written for the **official OpenUI vocabulary** into a `janus` 
 - React or the upstream `@openuidev/react-ui` runtime.
 - A reduced “Janus subset” of official components.
 - Built-in OpenUI component implementations in core.
-- Actions, state, Query/Mutation, streaming.
+- Query/Mutation, streaming and `@ToAssistant`.
 - A model or agent connection.
 - Parser weight optimisation.
 
@@ -89,23 +89,24 @@ model/tool provider are later host integrations.
 **Plugin runtime**
 
 - Evaluates `$variables` and bindings, stores state and rerenders on change.
-- Runs actions (`@Set`, `@Reset`, `@Run`, `@ToAssistant`, `@OpenUrl`, `Action([...])`).
-- Runs queries and mutations, manages loading/error state and feeds results into props.
-- Handles streaming/partial programs and form validation.
+- Runs local actions (`@Set`, `@Reset`, `@OpenUrl`, `Action([...])` of those).
+- Manages form fields and per-form validation.
+- Persists `$variables` through the block state store under an `openui:` prefix.
+- Reports parse, evaluation and action errors through the block chrome.
 
 **Pack contract**
 
 - Receives evaluated props.
 - Calls a plain `ctx.openui` object instead of implementing runtime state.
-- Uses `ctx.openui.run(action)`, `getFieldValue`, `setFieldValue`, `isStreaming`,
-  `isLoading` and `validateForm` equivalents.
+- Uses `ctx.openui.run(action)`, `getFieldValue`, `setFieldValue` and the form validation
+  context.
 - Keeps local UI behaviour in `mount`; it does not own the state store, queries, the assistant
   connection or trust policy.
 
 The React pack consumes the same capabilities through `@openuidev/react-lang` hooks. Those
 hooks are React-only; the native contract mirrors the capabilities, not the hook code. Pack
-renderers call `ctx.openui` only; until the runtime lands, contract controls render and stay
-inert, and the pack is a visual preview in Obsidian.
+renderers call `ctx.openui` only. Controls that need a capability the runtime does not provide
+(for example a query) render and stay inert.
 
 ## Pack format
 
@@ -162,10 +163,11 @@ are installed. It lists only components that have a native renderer, so the agen
 renderer share one vocabulary. A component that is declared in the schema but has no
 renderer is not advertised; using it shows a "no native renderer yet" placeholder.
 
-The pack owns the prompt's grouping, notes, examples and extra rules. Janus adds only the
-generic layout and styling rules. Unsupported `ActionExpression` and `$binding<T>` annotations
-are rewritten to `any` and `T` in the prompt so positional argument slots stay intact
-without teaching action or state syntax.
+The pack owns the prompt's grouping, notes, examples and extra rules. Janus adds the generic
+layout and styling rules plus the supported local-mode rules: declare `$variables`, use only
+`@Set`/`@Reset`/`@OpenUrl`/local `Action([...])`, and validate input with `Form`/`FormControl`.
+Unsupported annotations are still rewritten to `any`/`T` so positional argument slots stay
+intact, and the prompt tells the agent not to use assistant, query, mutation or custom actions.
 
 ## Validation and availability
 

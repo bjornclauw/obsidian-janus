@@ -1,0 +1,64 @@
+.pinned-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2, 8px);
+}
+
+.pinned-counter {
+  margin: 0;
+  font-size: 1.4em;
+  font-weight: 600;
+  color: var(--text-accent);
+}
+
+.pinned-text {
+  color: var(--text-normal);
+}
+
+.pinned-button {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 4px);
+  background: var(--interactive-normal);
+  color: var(--text-normal);
+}
+
+.pinned-button[data-variant="primary"] {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.pinned-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pinned-input {
+  padding: 3px 6px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.pinned-error {
+  color: var(--text-error);
+  font-size: 0.85em;
+}
+
+.pinned-callout {
+  padding: 8px 10px;
+  border-left: 2px solid var(--text-accent);
+  background: var(--background-secondary);
+}
+
+.pinned-callout-text {
+  margin-top: 4px;
+}
+
+.pinned-image {
+  max-width: 100%;
+  border-radius: var(--radius-s, 4px);
+}

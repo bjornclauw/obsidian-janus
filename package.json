@@ -10,6 +10,7 @@
     "test": "npm run build && node --test test/main.test.js test/api.test.js",
     "test:browser": "node test/browser/run.mjs",
     "test:browser:smoke": "node test/browser/smoke.mjs",
+    "test:browser:openui": "node test/browser/openui.mjs",
     "demo": "node test/browser/demo.mjs"
   },
   "keywords": [

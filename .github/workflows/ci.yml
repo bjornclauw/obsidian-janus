@@ -43,3 +43,6 @@ jobs:
 
       - name: Browser lifecycle tests
         run: npm run test:browser
+
+      - name: OpenUI local interaction tests
+        run: npm run test:browser:openui

@@ -62,14 +62,15 @@ native `ctx.openui` contract. See
 - [ ] Generate and release the first official pack from `@openuidev/react-ui@0.20.3`.
 - [ ] Add the official-pack install/update action after the pack repository publishes releases.
 - [x] Define the OpenUI runtime contract and component mapping in `docs/openui-runtime-contract.md`.
-- [ ] Milestone A: add the native `ctx.openui` local runtime contract to the pack renderer API.
+- [x] Milestone A: add the native `ctx.openui` local runtime contract to the pack renderer API.
 - [x] Milestone A: implement state/bindings and local action dispatch (`@Set`, `@Reset`, `@OpenUrl`, local `Action`).
 - [x] Milestone A: remove the widget API from pack mounts; packs receive `ctx.openui` only.
 - [x] Milestone A: add the minimal `@OpenUrl` guard (http/https only, reject `javascript:`/`data:`/`file:`, confirm external).
 - [x] Milestone A: implement the form field store, defaults and validation.
 - [x] Milestone A: implement host bridges for Markdown, icons and vault assets; keep the code-highlight fallback.
 - [x] Milestone A: reuse the widget state store for OpenUI `$variables` instead of a separate state map.
-- [ ] Milestone A: add local interaction browser/integration tests and advertise supported local actions in the prompt.
+- [x] Milestone A: advertise the supported local state and actions in the prompt.
+- [x] Milestone A: add local interaction browser/integration tests.
 - [ ] Milestone B: model/agent connection and `@ToAssistant`.
 - [ ] Milestone B: streaming/partial rendering.
 - [ ] Milestone B: Query/Mutation and tool provider.
@@ -78,8 +79,9 @@ native `ctx.openui` contract. See
 - [x] Add a pack-side `ctx.openui` contract mock and conformance tests.
 - [x] Record the no-DOM-fallback decision and update the runtime docs: the pack calls `ctx.openui` only and stays a visual preview until Milestone A.
 - [x] Add the OpenUI error card from [question 01](questions/01-error-card.md): compact summary with expandable details, structured component/statement/path, problem and fix, raw details behind a disclosure, and Copy details/docs actions. The component rule is in `DESIGN.md`.
-- [ ] Add a plugin integration test against a pinned pack artifact.
-- [ ] Verify the official pack note in Obsidian (manual).
+- [x] Add a plugin integration test against a pinned fixture pack.
+- [ ] Verify the official pack note in Obsidian (manual); checklist run on 2026-12-05 at `Verification/OpenUI verification.md`. Remaining: inline Markdown in `Callout`/`TextContent` needs the newer pack build.
+- [ ] Pin the released official pack artifact once the pack repository publishes a release.
 
 ## Deferred host integrations (Milestone B)
 
@@ -142,7 +144,7 @@ to avoid replacing the input on every keystroke. The full-body re-render still d
 pack-local DOM state such as the open tab or modal; keep that in `ctx.openui` once those
 components adopt it, or accept the reset for now.
 
-`npm test` passes 98 checks. Headless Chromium confirmed a `$count` button updated from 0 to 1,
+`npm test` passes 100 checks. Headless Chromium confirmed a `$count` button updated from 0 to 1,
 remounted its listener and restored focus/selection, and a required `Input` showed its error on
 empty, cleared it on a value, and kept focus and the selection through both re-renders.
 
@@ -161,7 +163,26 @@ clearance after typing, and a primary `@Set` action updating the block.
 
 OpenUI `$variables` now use the existing per-block state store that backs `ui.state`, under an
 `openui:` prefix. They survive note rerenders and config-only writes and are cleared when the
-plugin unloads; form fields stay in memory for the block. `npm test` passes 99 checks.
+plugin unloads; form fields stay in memory for the block. `npm test` passes 100 checks.
+
+Review fixes: state seeding now discovers every persisted `openui:` key (not just declared
+defaults) and `resetState` deletes cleared keys instead of writing `undefined`, while persistence
+writes only changed keys. `setDefaultValue` no longer overwrites typed input, `unregisterField`
+clears its error through the normal notify path, and contract actions without a form scope report
+`missing-form`. Mount, re-render and runtime diagnostics now reach the block chrome (or a notice
+when no chrome exists). Block Markdown keeps a styled `.janus-openui-markdown` wrapper, assets
+resolve relative to the note, and internal and external links use host delegation. `@OpenUrl`
+and Markdown external links share one guard, confirmed with `JanusConfirmModal`. The prompt now
+advertises `$variables`, local actions and forms. Tests cover dynamic/non-default state across
+reloads, typed defaults, external URL policy, link delegation and the missing-form diagnostic.
+
+The pinned fixture pack lives in `test/fixtures/openui/pinned/` and is shared by two tests. The
+Node integration test loads it through the real pack loader and checks schema, prompt, Markdown
+placeholders and pack CSS. `npm run test:browser:openui` mounts it in headless Chromium and checks
+`@Set`/`@Reset`, form validation, caret/focus preservation through a re-render, block Markdown
+hydration, note-relative assets and external-link delegation. A manual checklist note is prepared
+at `Verification/OpenUI verification.md` in the test vault; running it needs the rebuilt plugin
+copied to the vault.
 
 Published `main.js`, `styles.css` and `manifest.json` to `C:\Users\Bjorn\Documents\werk-vault\.obsidian\plugins\janus`, with a pre-pack-loader backup. Installed the `janus-test` pack under `Janus/openui/packs/janus-test` and expanded `Janus OpenUI demo.md` with charts and a table. Added `Janus OpenUI vs inline demo.md`, pairing each OpenUI example with an `@inline` block using the same markup, shared stylesheet and button script; all four pairs match the pack-rendered markup. A headless Chromium check confirmed the loader, pack CSS, static markup, chart SVG, table rows, mount cleanup and a real button click. Rendering inside Obsidian remains a manual check.
 

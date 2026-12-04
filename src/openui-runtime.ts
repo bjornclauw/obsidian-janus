@@ -97,6 +97,8 @@ export interface OpenUiStateAccessor {
   get(key: string): unknown;
   set(key: string, value: unknown): void | boolean;
   has?(key: string): boolean;
+  keys?(): string[];
+  delete?(key: string): void | boolean;
 }
 
 export interface OpenUiRuntimeOptions {
@@ -106,7 +108,46 @@ export interface OpenUiRuntimeOptions {
   state?: OpenUiStateAccessor;
   onDiagnostic?: (diagnostic: OpenUiDiagnostic) => void;
   openUrl?: (url: string) => void;
-  confirmExternal?: (url: string) => boolean;
+  confirmExternal?: (url: string) => boolean | Promise<boolean>;
+}
+
+export interface OpenExternalUrlOptions {
+  openUrl?: (url: string) => void;
+  confirmExternal?: (url: string) => boolean | Promise<boolean>;
+  report?: (code: string, message: string) => void;
+}
+
+/**
+ * Apply the host URL policy once, for `@OpenUrl` and for external links in rendered
+ * Markdown. Only http(s) is allowed and the user confirms before opening.
+ */
+export async function openExternalUrl(
+  raw: string,
+  options: OpenExternalUrlOptions = {}
+): Promise<boolean> {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    options.report?.("invalid-url", `OpenURL ignored an invalid URL: ${raw}`);
+    return false;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    options.report?.("unsupported-url", `OpenURL only allows http and https, not ${url.protocol}`);
+    return false;
+  }
+  const confirmed = options.confirmExternal
+    ? await options.confirmExternal(url.href)
+    : typeof window !== "undefined" && typeof window.confirm === "function"
+      ? window.confirm(`Open ${url.href}?`)
+      : true;
+  if (!confirmed) return false;
+  if (options.openUrl) {
+    options.openUrl(url.href);
+  } else if (typeof window !== "undefined" && typeof window.open === "function") {
+    window.open(url.href, "_blank", "noopener,noreferrer");
+  }
+  return true;
 }
 
 export interface OpenUiRuntimeHandle {
@@ -172,31 +213,63 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
   const state = options.state;
   const persisted: Record<string, unknown> = {};
   if (state) {
-    for (const key of Object.keys(defaults)) {
-      const storageKey = OPENUI_STATE_PREFIX + key;
-      try {
-        const found = typeof state.has === "function"
-          ? state.has(storageKey)
-          : state.get(storageKey) !== null;
-        if (found) persisted[key] = state.get(storageKey);
-      } catch {
-        // A value the state store rejects simply falls back to the declared default.
+    const storedKeys = state.keys?.() ?? [];
+    if (storedKeys.length) {
+      for (const storageKey of storedKeys) {
+        if (!storageKey.startsWith(OPENUI_STATE_PREFIX)) continue;
+        const key = storageKey.slice(OPENUI_STATE_PREFIX.length);
+        try {
+          const found = typeof state.has === "function"
+            ? state.has(storageKey)
+            : state.get(storageKey) !== null;
+          if (found) persisted[key] = state.get(storageKey);
+        } catch {
+          // A value the state store rejects simply falls back to the declared default.
+        }
+      }
+    } else {
+      for (const key of Object.keys(defaults)) {
+        const storageKey = OPENUI_STATE_PREFIX + key;
+        try {
+          const found = typeof state.has === "function"
+            ? state.has(storageKey)
+            : state.get(storageKey) !== null;
+          if (found) persisted[key] = state.get(storageKey);
+        } catch {
+          // A value the state store rejects simply falls back to the declared default.
+        }
       }
     }
   }
   const store = createStore();
   store.initialize(defaults, persisted);
+  let lastSnapshot = store.getSnapshot();
   const library = options.library ?? EMPTY_LIBRARY;
 
   const persist = (): void => {
     if (!state) return;
-    for (const [key, value] of Object.entries(store.getSnapshot())) {
+    const snapshot = store.getSnapshot();
+    for (const [key, value] of Object.entries(snapshot)) {
+      if (
+        Object.prototype.hasOwnProperty.call(lastSnapshot, key)
+        && sameValue(lastSnapshot[key], value)
+      ) continue;
       try {
-        state.set(OPENUI_STATE_PREFIX + key, value);
+        if (value === undefined) state.delete?.(OPENUI_STATE_PREFIX + key);
+        else state.set(OPENUI_STATE_PREFIX + key, value);
       } catch {
         // Non-serializable or oversized state stays in memory for this block.
       }
     }
+    for (const key of Object.keys(lastSnapshot)) {
+      if (Object.prototype.hasOwnProperty.call(snapshot, key)) continue;
+      try {
+        state.delete?.(OPENUI_STATE_PREFIX + key);
+      } catch {
+        // Ignore a store that cannot delete keys.
+      }
+    }
+    lastSnapshot = snapshot;
   };
 
   const fields = new Map<string, FieldEntry>();
@@ -257,7 +330,7 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
       },
       unregisterField: name => {
         registered.delete(name);
-        delete errors[name];
+        setError(name, undefined);
       },
       validateForm: () => {
         let valid = true;
@@ -294,9 +367,9 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
     defaultValue: unknown;
     shouldTriggerSaveCallback?: boolean;
   }): void => {
-    if (args.existingValue !== undefined || args.defaultValue === undefined) return;
+    if (args.defaultValue === undefined) return;
     const form = args.formName ?? getFormName();
-    const before = getFieldValue(form, args.name);
+    if (args.existingValue !== undefined || fields.has(fieldKey(form, args.name))) return;
     setFieldValue(
       args.formName,
       args.componentType,
@@ -304,7 +377,7 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
       args.defaultValue,
       args.shouldTriggerSaveCallback
     );
-    if (!sameValue(before, args.defaultValue)) notify();
+    notify();
   };
 
   const report = (code: string, message: string): void => {
@@ -334,7 +407,10 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
 
   const resetState = (...names: string[]): void => {
     if (names.length === 0) {
-      for (const [key, value] of Object.entries(defaults)) store.set(key, value);
+      const snapshot = store.getSnapshot();
+      for (const key of Object.keys(snapshot)) {
+        store.set(key, Object.prototype.hasOwnProperty.call(defaults, key) ? defaults[key] : undefined);
+      }
       return;
     }
     for (const name of names) {
@@ -355,41 +431,21 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
   };
 
   const evalContext = {
-    getState: (name: string) => store.get(name),
+    getState: (name: string) => getState(name),
     resolveRef: (_name: string) => undefined
   };
 
-  const openUrl = (raw: string): void => {
-    let url: URL;
-    try {
-      url = new URL(raw);
-    } catch {
-      report("invalid-url", `OpenURL ignored an invalid URL: ${raw}`);
-      return;
-    }
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-      report("unsupported-url", `OpenURL only allows http and https, not ${url.protocol}`);
-      return;
-    }
-    const confirmed = options.confirmExternal
-      ? options.confirmExternal(url.href)
-      : typeof window !== "undefined" && typeof window.confirm === "function"
-        ? window.confirm(`Open ${url.href}?`)
-        : true;
-    if (!confirmed) return;
-    if (options.openUrl) {
-      options.openUrl(url.href);
-      return;
-    }
-    if (typeof window !== "undefined" && typeof window.open === "function") {
-      window.open(url.href, "_blank", "noopener,noreferrer");
-    }
-  };
+  const openUrl = (raw: string): Promise<boolean> =>
+    openExternalUrl(raw, {
+      openUrl: options.openUrl,
+      confirmExternal: options.confirmExternal,
+      report
+    });
 
-  const run = (
+  const run = async (
     action?: ActionPlan | ActionStep | RuntimeAction | null,
     runOptions?: { userMessage?: string; formName?: string }
-  ): void => {
+  ): Promise<void> => {
     const steps = stepsOf(action);
     if (steps.length === 0) {
       if (action) {
@@ -409,6 +465,11 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
     if (requiresValidation && formName !== undefined) {
       const validation = getFormContext(formName);
       if (!validation.validateForm()) return;
+    } else if (requiresValidation) {
+      report(
+        "missing-form",
+        "This action needs a form context but no form name was supplied; validation was skipped."
+      );
     }
     for (const step of steps) {
       try {
@@ -420,7 +481,7 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
             resetState(...step.targets);
             break;
           case "open_url":
-            openUrl(step.url);
+            await openUrl(step.url);
             break;
           case "continue_conversation":
             report("unsupported-action", "Sending a message to the assistant is not available yet.");

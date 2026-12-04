@@ -124,6 +124,17 @@ function openUiTestApp(files) {
   };
 }
 
+/** The pinned pack fixture shared by the Node integration test and the browser test. */
+function pinnedPackFiles() {
+  const root = "Janus/openui/packs/pinned";
+  const dir = path.join(__dirname, "fixtures", "openui", "pinned");
+  return {
+    [`${root}/pack.json`]: fs.readFileSync(path.join(dir, "pack.json"), "utf8"),
+    [`${root}/render.js`]: fs.readFileSync(path.join(dir, "render.js"), "utf8"),
+    [`${root}/style.css`]: fs.readFileSync(path.join(dir, "style.css"), "utf8")
+  };
+}
+
 function openUiTestPack() {
   const root = "Janus/openui/packs/test";
   return {
@@ -433,7 +444,7 @@ test("OpenUI evaluates state bindings before rendering", async () => {
   assert.match(result.markup, /<p class="test-text">Hello<\/p>/);
 });
 
-test("OpenUI runtime stores state and runs local actions", () => {
+test("OpenUI runtime stores state and runs local actions", async () => {
   const opened = [];
   const diagnostics = [];
   const handle = H.createOpenUiRuntime({
@@ -453,9 +464,9 @@ test("OpenUI runtime stores state and runs local actions", () => {
   assert.equal(openui.getState("count"), 3);
   openui.resetState("count");
   assert.equal(openui.getState("count"), 0);
-  openui.run({ steps: [{ type: "set", target: "$count", valueAST: { k: "Num", v: 5 } }] });
+  await openui.run({ steps: [{ type: "set", target: "$count", valueAST: { k: "Num", v: 5 } }] });
   assert.equal(openui.getState("count"), 5);
-  openui.run({
+  await openui.run({
     steps: [{
       type: "set",
       target: "$count",
@@ -468,15 +479,44 @@ test("OpenUI runtime stores state and runs local actions", () => {
     }]
   });
   assert.equal(openui.getState("count"), 6);
-  openui.run({ steps: [{ type: "reset", targets: ["$count"] }] });
+  await openui.run({ steps: [{ type: "reset", targets: ["$count"] }] });
   assert.equal(openui.getState("count"), 0);
-  openui.run({ steps: [{ type: "open_url", url: "javascript:alert(1)" }] });
+  await openui.run({ steps: [{ type: "open_url", url: "javascript:alert(1)" }] });
   assert.equal(opened.length, 0);
   assert.ok(diagnostics.some(item => item.code === "unsupported-url"));
-  openui.run({ steps: [{ type: "open_url", url: "https://example.com/docs" }] });
+  await openui.run({ steps: [{ type: "open_url", url: "  https://example.com/docs  " }] });
   assert.deepEqual(opened, ["https://example.com/docs"]);
-  openui.run({ steps: [{ type: "continue_conversation", message: "hi" }] });
+  await openui.run({ steps: [{ type: "continue_conversation", message: "hi" }] });
   assert.ok(diagnostics.some(item => item.code === "unsupported-action"));
+
+  const blocked = [];
+  const guarded = H.createOpenUiRuntime({
+    openUrl: url => blocked.push(url),
+    confirmExternal: async () => false
+  });
+  await guarded.openui.run({ steps: [{ type: "open_url", url: "https://example.com/blocked" }] });
+  assert.deepEqual(blocked, []);
+  const policy = await H.openExternalUrl("data:text/html,hi", {
+    openUrl: url => blocked.push(url)
+  });
+  assert.equal(policy, false);
+  assert.equal(
+    await H.openExternalUrl("file:///C:/secret.txt", { openUrl: url => blocked.push(url) }),
+    false
+  );
+  assert.equal(
+    await H.openExternalUrl("relative/page.md", { openUrl: url => blocked.push(url) }),
+    false
+  );
+  assert.equal(
+    await H.openExternalUrl("https://example.com/ok", {
+      openUrl: url => blocked.push(url),
+      confirmExternal: () => true
+    }),
+    true
+  );
+  assert.deepEqual(blocked, ["https://example.com/ok"]);
+  guarded.dispose();
   handle.dispose();
 });
 
@@ -505,6 +545,15 @@ test("OpenUI runtime stores form fields and validates them", () => {
     defaultValue: "ignored"
   });
   assert.equal(openui.getFieldValue("check", "notes"), "hello");
+  openui.setFieldValue("check", "Input", "notes", "typed");
+  openui.setDefaultValue({
+    formName: "check",
+    componentType: "Input",
+    name: "notes",
+    existingValue: undefined,
+    defaultValue: "must not replace typed input"
+  });
+  assert.equal(openui.getFieldValue("check", "notes"), "typed");
 
   const validation = openui.formValidation;
   validation.registerField("notes", { required: true, minLength: 3 }, () => openui.getFieldValue("check", "notes"));
@@ -542,7 +591,7 @@ test("OpenUI runtime stores form fields and validates them", () => {
   handle.dispose();
 });
 
-test("OpenUI form scopes reach child mounts and block contract actions", () => {
+test("OpenUI form scopes reach child mounts and block contract actions", async () => {
   const diagnostics = [];
   const handle = H.createOpenUiRuntime({
     defaults: { "$count": 0 },
@@ -554,12 +603,22 @@ test("OpenUI form scopes reach child mounts and block contract actions", () => {
   const validation = openui.formValidation;
   validation.registerField("notes", { required: true }, () => openui.getFieldValue("check", "notes"));
   openui.setFieldValue("check", "Input", "notes", "");
-  openui.run({ steps: [{ type: "set", target: "$count", valueAST: { k: "Num", v: 1 } }] }, { formName: "check" });
+  await openui.run({ steps: [{ type: "set", target: "$count", valueAST: { k: "Num", v: 1 } }] }, { formName: "check" });
   assert.equal(openui.getState("count"), 1);
-  openui.run({ steps: [{ type: "continue_conversation", message: "hi" }] }, { formName: "check" });
+  await openui.run({ steps: [{ type: "continue_conversation", message: "hi" }] }, { formName: "check" });
   assert.equal(validation.getFieldError("notes"), "This field is required");
   assert.equal(diagnostics.filter(item => item.code === "unsupported-action").length, 0);
+
+  openui.setFieldValue("check", "Input", "notes", "typed");
+  validation.registerField("notes", { required: true }, () => openui.getFieldValue("check", "notes"));
+  validation.validateForm();
+  assert.equal(validation.getFieldError("notes"), undefined);
+  validation.unregisterField("notes");
+  assert.equal(validation.getFieldError("notes"), undefined);
   openui.endForm();
+
+  await openui.run({ steps: [{ type: "continue_conversation", message: "hi" }] });
+  assert.ok(diagnostics.some(item => item.code === "missing-form"));
   handle.dispose();
 });
 
@@ -568,7 +627,14 @@ test("OpenUI host bridges hydrate markdown and resolve icons and assets", async 
   const opened = [];
   const host = H.createOpenUiHost({
     app: {
-      vault: { adapter: { getResourcePath: path => `app://${path}` } },
+      vault: {
+        adapter: { getResourcePath: path => `app://${path}` },
+        getResourcePath: file => `app://${file.path}`
+      },
+      metadataCache: {
+        getFirstLinkpathDest: (src, sourcePath) =>
+          src === "assets/a.png" && sourcePath === "Note.md" ? { path: "Notes/assets/a.png" } : null
+      },
       workspace: {
         openLinkText: (href, sourcePath, newLeaf) => {
           opened.push([href, sourcePath, newLeaf]);
@@ -579,6 +645,9 @@ test("OpenUI host bridges hydrate markdown and resolve icons and assets", async 
     sourcePath: "Note.md",
     component: {},
     icon: name => `<svg data-icon="${name}"></svg>`,
+    openExternal: url => {
+      opened.push(["external", url]);
+    },
     renderMarkdown: async (_app, text, element) => {
       renders.push(text);
       element.innerHTML = `<p>${text}</p>`;
@@ -586,6 +655,7 @@ test("OpenUI host bridges hydrate markdown and resolve icons and assets", async 
   });
 
   const placeholder = host.markdown.render("Hello **world**");
+  assert.match(placeholder, /janus-openui-markdown/);
   assert.match(placeholder, /data-janus-markdown/);
   const id = /data-janus-markdown="([^"]+)"/.exec(placeholder)[1];
   const element = {
@@ -603,6 +673,7 @@ test("OpenUI host bridges hydrate markdown and resolve icons and assets", async 
   assert.equal(element.attrs["data-janus-markdown"], undefined);
   assert.equal(host.icon("star"), '<svg data-icon="star"></svg>');
   assert.equal(host.resolveAsset("vault/a.png"), "app://vault/a.png");
+  assert.equal(host.resolveAsset("assets/a.png"), "app://Notes/assets/a.png");
   assert.equal(host.resolveAsset("https://example.com/a.png"), "https://example.com/a.png");
 
   const inline = host.markdown.renderInline("Hello *world*");
@@ -622,22 +693,98 @@ test("OpenUI host bridges hydrate markdown and resolve icons and assets", async 
   assert.equal(handled, true);
   assert.equal(prevented, 1);
   assert.deepEqual(opened, [["Target note", "Note.md", false]]);
+
+  const externalLink = {
+    getAttribute(name) { return name === "href" ? "https://example.com/page" : null; }
+  };
+  const externalHandled = host.handleContentClick({
+    target: {
+      closest: selector => selector.includes("a.external-link") ? externalLink : null
+    },
+    preventDefault() { prevented += 1; },
+    stopPropagation() {}
+  });
+  assert.equal(externalHandled, true);
+  assert.equal(prevented, 2);
+  assert.deepEqual(opened[1], ["external", "https://example.com/page"]);
+
+  const plainHost = H.createOpenUiHost({
+    app: { vault: { adapter: { getResourcePath: path => path } } },
+    sourcePath: "Note.md",
+    component: {}
+  });
+  assert.equal(
+    plainHost.handleContentClick({
+      target: {
+        closest: selector => selector.includes("a.external-link") ? externalLink : null
+      },
+      preventDefault() { prevented += 1; },
+      stopPropagation() {}
+    }),
+    false
+  );
+  assert.equal(prevented, 2);
 });
 
 test("OpenUI state reuses the widget state store", () => {
   const { api } = makeApi();
   const state = api.createStateAccessor("instance");
+  const key = name => `${H.OPENUI_STATE_PREFIX}${name}`;
   const handle = H.createOpenUiRuntime({ defaults: { "$count": 0 }, state });
   assert.equal(handle.openui.getState("count"), 0);
   handle.openui.setState("count", 5);
-  assert.equal(state.get(`${H.OPENUI_STATE_PREFIX}$count`), 5);
+  handle.openui.setState("dynamic", 7);
+  assert.equal(state.get(key("$count")), 5);
+  assert.equal(state.get(key("$dynamic")), 7);
   handle.dispose();
 
   const next = H.createOpenUiRuntime({ defaults: { "$count": 0 }, state });
   assert.equal(next.openui.getState("count"), 5);
-  next.openui.resetState("count");
-  assert.equal(state.get(`${H.OPENUI_STATE_PREFIX}$count`), 0);
+  assert.equal(next.openui.getState("dynamic"), 7);
+  next.openui.resetState("count", "dynamic");
+  assert.equal(state.get(key("$count")), 0);
+  assert.equal(state.has(key("$dynamic")), false);
   next.dispose();
+
+  const third = H.createOpenUiRuntime({ defaults: { "$count": 0 }, state });
+  assert.equal(third.openui.getState("count"), 0);
+  assert.equal(third.openui.getState("dynamic"), undefined);
+  third.dispose();
+});
+
+test("OpenUI pinned pack loads, renders and advertises local actions", async () => {
+  const registry = new H.OpenUiPackRegistry(openUiTestApp(pinnedPackFiles()), () => "Janus/openui/packs");
+  const prompt = await H.openUiSystemPrompt(registry);
+  assert.match(prompt, /Counter\(value: number\)/);
+  assert.match(prompt, /@Set\(\$variable, value\)/);
+  assert.match(prompt, /@Reset\(\$variable\)/);
+
+  const result = await H.renderOpenUi(
+    '$count = 0\n'
+    + 'root = Stack([\n'
+    + '  Counter($count),\n'
+    + '  TextContent("**Hello**"),\n'
+    + '  Callout("info", "Result", "plain description"),\n'
+    + '  Button("Increment", @Set($count, $count + 1)),\n'
+    + '  Button("Reset", @Reset($count), "secondary")\n'
+    + '])',
+    registry,
+    {},
+    {
+      host: {
+        markdown: {
+          render: text => `<div class="janus-openui-markdown">${text}</div>`
+        }
+      }
+    }
+  );
+  assert.deepEqual(result.errors, []);
+  assert.match(result.markup, /data-count="0"/);
+  assert.match(result.markup, /pinned-counter/);
+  assert.match(result.markup, /pinned-button/);
+  assert.match(result.markup, /pinned-callout/);
+  assert.match(result.markup, /janus-openui-markdown/);
+  assert.match(result.css, /\.pinned-stack/);
 });
 
 test("OpenUI prompt is built from the installed packs", async () => {
@@ -776,14 +923,19 @@ function openUiActionPack() {
   };
 }
 
-test("OpenUI prompt strips unsupported action and state syntax", async () => {
+test("OpenUI prompt advertises local state and actions", async () => {
   const registry = new H.OpenUiPackRegistry(openUiTestApp(openUiActionPack()), () => "Janus/openui/packs");
   const prompt = await H.openUiSystemPrompt(registry);
   assert.match(prompt, /Button\(label: string, action\?: any, variant\?:/);
   assert.match(prompt, /Callout\(variant: string, title: string, description: string, visible\?: boolean\)/);
+  assert.match(prompt, /Declare mutable state with `\$varName = defaultValue`/);
+  assert.match(prompt, /@Set\(\$variable, value\)/);
+  assert.match(prompt, /@Reset\(\$variable\)/);
+  assert.match(prompt, /@OpenUrl\(url\)/);
+  assert.match(prompt, /Form and FormControl, use rules/);
   assert.doesNotMatch(prompt, /ActionExpression/);
-  assert.doesNotMatch(prompt, /\$binding/);
   assert.doesNotMatch(prompt, /@ToAssistant/);
+  assert.doesNotMatch(prompt, /@Run\(/);
 });
 
 test("OpenUI shared defs, pack prompt data and renderer filtering work together", async () => {

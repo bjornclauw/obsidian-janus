@@ -45,6 +45,7 @@ export interface StateAccessor {
   get(key: string): unknown;
   set(key: string, value: unknown): boolean;
   has(key: string): boolean;
+  keys(): string[];
   delete(key: string): boolean;
   clear(): number;
 }
@@ -200,10 +201,14 @@ export class JanusApi {
   /** Reuse the widget state store for internal per-block state. */
   createStateAccessor(instanceKey: string): StateAccessor {
     const context = { instanceKey } as ApiContext;
+    const prefix = `${instanceKey}::`;
     return {
       get: key => this.stateGet(key, context),
       set: (key, value) => this.stateSet(key, value, context),
       has: key => this.stateStore.has(this.stateKey(context, key)),
+      keys: () => Array.from(this.stateStore.keys())
+        .filter(key => key.startsWith(prefix))
+        .map(key => key.slice(prefix.length)),
       delete: key => this.stateDelete(key, context),
       clear: () => this.stateClear(context)
     };

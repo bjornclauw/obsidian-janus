@@ -38,6 +38,9 @@ export interface OpenUiRenderResult {
 export interface OpenUiRenderOptions {
   host?: OpenUiHostBridges;
   state?: OpenUiStateAccessor;
+  onError?: (message: string) => void;
+  openUrl?: (url: string) => void;
+  confirmExternal?: (url: string) => boolean | Promise<boolean>;
 }
 
 function diagnostic(
@@ -82,7 +85,8 @@ export function renderOpenUiTree(
   tree: ElementNode,
   runtime: OpenUiRuntime,
   config: WidgetConfig,
-  openui?: OpenUiRuntimeContext
+  openui?: OpenUiRuntimeContext,
+  onError?: (message: string) => void
 ): Pick<OpenUiRenderResult, "markup" | "errors" | "mount"> {
   const errors: string[] = [];
   const mounts: MountTask[] = [];
@@ -165,7 +169,9 @@ export function renderOpenUiTree(
             if (typeof result === "function") cleanups.push(result);
             else if (result && typeof result.destroy === "function") cleanups.push(() => result.destroy?.());
           } catch (error) {
-            errors.push(`OpenUI component ${task.typeName}: ${error instanceof Error ? error.message : String(error)}`);
+            const message = `OpenUI component ${task.typeName}: ${error instanceof Error ? error.message : String(error)}`;
+            errors.push(message);
+            onError?.(message);
             console.error("Janus OpenUI mount error:", error);
           } finally {
             if (task.formName !== undefined) openui?.endForm();
@@ -206,6 +212,7 @@ interface OpenUiBlockOptions {
   config: WidgetConfig;
   handle: OpenUiRuntimeHandle;
   library: Library;
+  onError?: (message: string) => void;
 }
 
 interface OpenUiBlockRender {
@@ -356,7 +363,13 @@ class OpenUiBlock {
       };
     }
 
-    const rendered = renderOpenUiTree(tree, this.options.runtime, this.config, this.options.handle.openui);
+    const rendered = renderOpenUiTree(
+      tree,
+      this.options.runtime,
+      this.config,
+      this.options.handle.openui,
+      this.options.onError
+    );
     const renderDiagnostics = rendered.errors.map(message =>
       diagnostic("runtime", "render-error", message)
     );
@@ -413,7 +426,9 @@ class OpenUiBlock {
       return;
     }
     if (next.errors.length) {
-      console.error("Janus OpenUI re-render errors:", next.errors.join("; "));
+      const message = next.errors.join("; ");
+      this.options.onError?.(message);
+      console.error("Janus OpenUI re-render errors:", message);
       return;
     }
     const markup = await hydrateOpenUiMarkup(next.markup, this.options.handle.openui.markdown);
@@ -600,9 +615,21 @@ export async function renderOpenUi(
     library,
     host: options.host,
     state: options.state,
-    onDiagnostic: message => console.warn("Janus OpenUI runtime:", message.message)
+    openUrl: options.openUrl,
+    confirmExternal: options.confirmExternal,
+    onDiagnostic: message => {
+      console.warn("Janus OpenUI runtime:", message.message);
+      options.onError?.(message.message);
+    }
   });
-  const block = new OpenUiBlock({ parseResult: result, runtime, config, handle, library });
+  const block = new OpenUiBlock({
+    parseResult: result,
+    runtime,
+    config,
+    handle,
+    library,
+    onError: options.onError
+  });
   const initial = block.render();
   diagnostics.push(...initial.diagnostics);
   if (initial.errors.length) {

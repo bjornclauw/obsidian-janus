@@ -1,4 +1,4 @@
-import { MarkdownRenderChild } from "obsidian";
+import { MarkdownRenderChild, Notice } from "obsidian";
 import type { App, MarkdownPostProcessorContext } from "obsidian";
 import type { JanusApi } from "./api";
 import type { WidgetApi } from "./widget-api";
@@ -30,7 +30,9 @@ import type { ConfigPatch, ParsedBlock } from "./janus-block";
 import { InlineSaveController } from "./inline-save";
 import { openUiSystemPrompt, renderOpenUi } from "./openui";
 import { createOpenUiHost, OPENUI_MARKDOWN_CSS } from "./openui-host";
+import { openExternalUrl } from "./openui-runtime";
 import { renderOpenUiError } from "./openui-error";
+import { JanusConfirmModal } from "./confirm";
 import { OpenUiPackRegistry, openUiPacksPath } from "./openui-pack";
 import { blockKind, blockLabel, chromeEnabled, createBlockChrome } from "./block-chrome";
 import type { BlockChrome } from "./block-chrome";
@@ -278,6 +280,19 @@ export class WidgetRenderer {
     this.openUi.reset();
   }
 
+  private confirmExternal(url: string): Promise<boolean> {
+    return new Promise(resolve => {
+      new JanusConfirmModal(this.app, `Open ${url}?`, resolve).open();
+    });
+  }
+
+  private openExternal(url: string): Promise<boolean> {
+    return openExternalUrl(url, {
+      confirmExternal: target => this.confirmExternal(target),
+      report: message => console.warn("Janus OpenUI URL:", message)
+    });
+  }
+
   async openUiPrompt(): Promise<string> {
     return openUiSystemPrompt(this.openUi);
   }
@@ -328,11 +343,17 @@ export class WidgetRenderer {
         const host = createOpenUiHost({
           app: this.app,
           sourcePath: ctx.sourcePath,
-          component: shell.child
+          component: shell.child,
+          openExternal: url => this.openExternal(url)
         });
         const rendered = await renderOpenUi(block.content, this.openUi, block.config, {
           host,
-          state: api.createStateAccessor(instanceKey)
+          state: api.createStateAccessor(instanceKey),
+          confirmExternal: url => this.confirmExternal(url),
+          onError: message => {
+            chrome?.setError(message);
+            if (!chrome) new Notice(`Janus OpenUI: ${message}`);
+          }
         });
         if (shell.canceled) return;
         if (rendered.errors.length) {
