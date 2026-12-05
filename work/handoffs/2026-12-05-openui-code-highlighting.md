@@ -9,6 +9,24 @@ feature: openui-integration
 
 # OpenUI code highlighting for the pack agent
 
+## Completed
+
+The pack agent picked this up in `a14a255`:
+
+- `CodeBlock` uses `ctx.openui.highlight` and keeps the escaped fallback.
+- The showcase example uses a TypeScript `CodeBlock`.
+- The workbench has a preview-only `highlight` mock and token colours.
+- `test/mount.test.mjs` covers token HTML and copy behaviour.
+- The pack stylesheet still owns no token colours.
+- The contract host note now says Janus provides all four optional bridges; corrected during
+  this handoff review.
+
+Plugin verification before handoff: `npm test` 103/103, `npm run test:browser:openui` pass,
+`npm run test:browser:smoke` 3/3.
+
+Remaining: install the newer pack artifact and plugin build in the test vault and confirm the
+showcase `CodeBlock` visually in Reading view and Live Preview.
+
 ## What the user wants
 
 The OpenUI `CodeBlock` component should show syntax colours in Obsidian, matching the Markdown
