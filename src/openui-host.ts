@@ -1,5 +1,6 @@
 import { getIcon, MarkdownRenderer, normalizePath } from "obsidian";
 import type { App, Component } from "obsidian";
+import { iconLookupNames } from "./icons";
 import type { OpenUiHostBridges } from "./openui-runtime";
 
 export interface OpenUiHostOptions {
@@ -191,8 +192,11 @@ export function createOpenUiHost(options: OpenUiHostOptions): OpenUiHostBridges 
     markdown,
     icon: (name, category) => {
       if (options.icon) return options.icon(name, category);
-      const icon = getIcon(name);
-      return icon ? icon.outerHTML : "";
+      for (const candidate of iconLookupNames(name, category)) {
+        const icon = getIcon(candidate);
+        if (icon) return icon.outerHTML;
+      }
+      return "";
     },
     resolveAsset: src => {
       if (!src || isExternalPath(src)) return src;

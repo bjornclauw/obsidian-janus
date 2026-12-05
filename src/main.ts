@@ -3,6 +3,7 @@ import { JanusApi } from "./api";
 import type { StateEntry } from "./api";
 import { assetPath, readLocalAsset } from "./assets";
 import { collectAssetPaths, inlineSaveFiles } from "./inline";
+import { iconCategoryFallback, iconLookupNames } from "./icons";
 import {
   DEFAULT_SETTINGS,
   DEFAULT_VAULT_ROOT,
@@ -347,6 +348,8 @@ export const _internals = {
   OPENUI_STATE_PREFIX,
   openExternalUrl,
   createOpenUiHost,
+  iconCategoryFallback,
+  iconLookupNames,
   OPENUI_MARKDOWN_CSS,
   formatOpenUiErrorDetails,
   formatOpenUiProblem,

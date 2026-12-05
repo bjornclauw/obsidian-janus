@@ -202,8 +202,9 @@ Implemented: Markdown, icons and vault assets. Markdown uses a placeholder durin
 the plugin resolves placeholders with the async Obsidian renderer **before** injecting the
 block markup, so there is no blank frame or initial layout shift. `markdown.render` is
 block-level; `markdown.renderInline` flattens paragraphs, headings and lists so it is safe in
-titles, labels and table cells. Icons use `getIcon`; the `category` argument is passed through
-to a pack-provided icon override and is ignored by the fallback. Assets resolve through the metadata cache
+titles, labels and table cells. Icons use `getIcon`; when the requested name does not resolve,
+the category's topical fallback (matching the official React pack) is tried, then `circle-dot`.
+Assets resolve through the metadata cache
 and vault adapter (note-relative paths included), and scoped host CSS styles the rendered
 Markdown inside the shadow. Internal links in rendered Markdown are delegated to
 `workspace.openLinkText`, and external links go through the same `@OpenUrl` policy and

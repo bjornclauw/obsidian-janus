@@ -622,9 +622,18 @@ test("OpenUI form scopes reach child mounts and block contract actions", async (
   handle.dispose();
 });
 
+test("OpenUI icon lookup falls back by category", () => {
+  assert.deepEqual(H.iconLookupNames("circle-check", "status"), ["circle-check", "circle-dot"]);
+  assert.deepEqual(H.iconLookupNames("NotAnIcon", "finance"), ["NotAnIcon", "not-an-icon", "dollar-sign"]);
+  assert.deepEqual(H.iconLookupNames("", "people"), ["users"]);
+  assert.equal(H.iconCategoryFallback("finance"), "dollar-sign");
+  assert.equal(H.iconCategoryFallback("unknown"), "circle-dot");
+});
+
 test("OpenUI host bridges hydrate markdown and resolve icons and assets", async () => {
   const renders = [];
   const opened = [];
+  const icons = [];
   const host = H.createOpenUiHost({
     app: {
       vault: {
@@ -644,7 +653,10 @@ test("OpenUI host bridges hydrate markdown and resolve icons and assets", async 
     },
     sourcePath: "Note.md",
     component: {},
-    icon: name => `<svg data-icon="${name}"></svg>`,
+    icon: (name, category) => {
+      icons.push([name, category]);
+      return `<svg data-icon="${name}"></svg>`;
+    },
     openExternal: url => {
       opened.push(["external", url]);
     },
@@ -671,7 +683,12 @@ test("OpenUI host bridges hydrate markdown and resolve icons and assets", async 
   assert.deepEqual(renders, ["Hello **world**"]);
   assert.equal(element.innerHTML, "<p>Hello **world**</p>");
   assert.equal(element.attrs["data-janus-markdown"], undefined);
-  assert.equal(host.icon("star"), '<svg data-icon="star"></svg>');
+  assert.equal(host.icon("star", "status"), '<svg data-icon="star"></svg>');
+  assert.deepEqual(icons, [["star", "status"]]);
+  const runtime = H.createOpenUiRuntime({ host });
+  assert.equal(runtime.openui.icon("star", "status"), '<svg data-icon="star"></svg>');
+  assert.deepEqual(icons[icons.length - 1], ["star", "status"]);
+  runtime.dispose();
   assert.equal(host.resolveAsset("vault/a.png"), "app://vault/a.png");
   assert.equal(host.resolveAsset("assets/a.png"), "app://Notes/assets/a.png");
   assert.equal(host.resolveAsset("https://example.com/a.png"), "https://example.com/a.png");
