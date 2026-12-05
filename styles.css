@@ -174,12 +174,16 @@
 /* Editing furniture: the header and the empty-block picker never print. */
 @media print {
   .janus-block-chrome,
-  .janus-picker {
+  .janus-picker,
+  .janus-error-actions,
+  .janus-no-print {
     display: none !important;
   }
 }
 .print .janus-block-chrome,
-.print .janus-picker {
+.print .janus-picker,
+.print .janus-error-actions,
+.print .janus-no-print {
   display: none !important;
 }
 .janus-picker {

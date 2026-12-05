@@ -1205,7 +1205,7 @@ export class WidgetRenderer {
     const shown = name.trim() ? `“${truncate(name.trim(), 80)}” is not a widget name.` : "This block has no widget name.";
     card.createDiv({ text: `Janus: ${shown}` });
     card.createDiv({ text: "Add @inline for HTML, CSS or JavaScript, or @openui for an OpenUI program, as the first line." });
-    const actions = card.createDiv({ cls: "janus-error-actions" });
+    const actions = card.createDiv({ cls: "janus-error-actions janus-no-print" });
     for (const marker of ["@inline", "@openui"]) {
       const button = actions.createEl("button", { text: `Add ${marker}`, cls: "janus-error-action" });
       button.type = "button";

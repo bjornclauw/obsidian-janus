@@ -14,6 +14,7 @@ import {
   humanizeWidgetId,
   isInFolders,
   localIsoDate,
+  normalizeSettings,
   parseDateValue,
   parseExtensionList,
   parseFileNameDate,
@@ -180,9 +181,7 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
   }
 
   async loadSettings(): Promise<void> {
-    const data = (await this.loadData()) as Partial<JanusSettings> | null;
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, data ?? {});
-    this.settings.vaultRoot = String(this.settings.vaultRoot || DEFAULT_VAULT_ROOT).trim() || DEFAULT_VAULT_ROOT;
+    this.settings = normalizeSettings(await this.loadData());
 
     this.api = new JanusApi(this.app, parsePolicy(this.settings), this.stateStore);
     this.applyVaultFolderVisibility();
@@ -323,6 +322,7 @@ export const _internals = {
   blockStateSeed,
   blockSignature,
   DEFAULT_SETTINGS,
+  normalizeSettings,
   parseMaxWriteBytes,
   parseBlock,
   blockLabel,

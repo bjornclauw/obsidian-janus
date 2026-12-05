@@ -817,6 +817,44 @@ test("OpenUI pinned pack loads, renders and advertises local actions", async () 
   assert.match(result.css, /\.pinned-stack/);
 });
 
+test("OpenUI skips broken packs and keeps healthy packs", async () => {
+  const brokenManifest = JSON.stringify({
+    apiVersion: 1,
+    id: "broken-script",
+    root: "Stack",
+    components: {
+      Stack: {
+        signature: "Stack(children: any[])",
+        props: {
+          type: "object",
+          properties: { children: { type: "array", items: {} } },
+          required: ["children"],
+          additionalProperties: false
+        }
+      }
+    }
+  });
+  const registry = new H.OpenUiPackRegistry(openUiTestApp({
+    ...openUiTestPack(),
+    "Janus/openui/packs/broken-json/pack.json": "{",
+    "Janus/openui/packs/broken-script/pack.json": brokenManifest,
+    "Janus/openui/packs/broken-script/render.js": `throw new Error("boom");`,
+    "Janus/openui/packs/conflict/pack.json": brokenManifest.replace('"broken-script"', '"conflict"')
+  }), () => "Janus/openui/packs");
+
+  const runtime = await registry.getRuntime();
+  assert.ok(runtime);
+  assert.equal(runtime.packs.length, 1);
+  assert.equal(runtime.warnings.length, 3);
+  assert.match(runtime.warnings.join("\n"), /broken-json/);
+  assert.match(runtime.warnings.join("\n"), /broken-script/);
+  assert.match(runtime.warnings.join("\n"), /conflict/);
+
+  const result = await H.renderOpenUi('root = Stack([TextContent("Hello")])', registry, {});
+  assert.deepEqual(result.errors, []);
+  assert.match(result.markup, /Hello/);
+});
+
 test("OpenUI prompt is built from the installed packs", async () => {
   const registry = new H.OpenUiPackRegistry(openUiTestApp(openUiTestPack()), () => "Janus/openui/packs");
   const prompt = await H.openUiSystemPrompt(registry);
@@ -1490,6 +1528,29 @@ test("toPlainFrontmatter serializes dates and skips position", () => {
   assert.equal(result.when, "2026-11-11T00:00:00.000Z");
   assert.equal(result.nested, "[object Object]");
   assert.deepEqual(result.tags, ["a", "b"]);
+
+  result.tags.push("c");
+  assert.deepEqual(cache.frontmatter.tags, ["a", "b"]);
+
+  const reserved = H.toPlainFrontmatter({
+    frontmatter: JSON.parse('{"tags":["a"],"__proto__":{"polluted":true}}')
+  });
+  assert.equal(Object.prototype.hasOwnProperty.call(reserved, "__proto__"), false);
+});
+
+test("normalizeSettings rejects unsafe and mistyped values", () => {
+  const settings = H.normalizeSettings({
+    vaultRoot: "../outside",
+    confirmDelete: "false",
+    hideVaultFolder: "true",
+    maxWriteBytes: 20 * 1024 * 1024,
+    writeFolders: 42
+  });
+  assert.equal(settings.vaultRoot, H.DEFAULT_VAULT_ROOT);
+  assert.equal(settings.confirmDelete, H.DEFAULT_SETTINGS.confirmDelete);
+  assert.equal(settings.hideVaultFolder, H.DEFAULT_SETTINGS.hideVaultFolder);
+  assert.equal(settings.maxWriteBytes, 10485760);
+  assert.equal(settings.writeFolders, H.DEFAULT_SETTINGS.writeFolders);
 });
 
 test("localIsoDate uses local date parts", () => {
@@ -1501,9 +1562,14 @@ test("parseDateValue and parseFileNameDate normalize dates", () => {
   assert.equal(H.parseDateValue("2026-11-11"), "2026-11-11");
   assert.equal(H.parseDateValue("11-11-2026"), "2026-11-11");
   assert.equal(H.parseDateValue("2026-11-11T10:00:00Z"), "2026-11-11");
+  assert.equal(H.parseDateValue("2026-11-11 10:00"), "2026-11-11");
+  assert.equal(H.parseDateValue("2026-13-99"), null);
+  assert.equal(H.parseDateValue("2026-02-30"), null);
+  assert.equal(H.parseDateValue("2026-11-11junk"), null);
   assert.equal(H.parseDateValue("nope"), null);
   assert.equal(H.parseDateValue(new Date(2026, 10, 11, 12)), "2026-11-11");
   assert.equal(H.parseFileNameDate("11-11-2026.md"), "2026-11-11");
+  assert.equal(H.parseFileNameDate("31-02-2026.md"), null);
   assert.equal(H.parseFileNameDate("note.md"), null);
 });
 
@@ -1577,6 +1643,8 @@ test("state is scoped per widget instance and supports delete/clear", () => {
 
   assert.equal(api.stateGet("collapsed", first), null);
   assert.equal(api.stateSet("collapsed", { open: true }, first), true);
+  const live = api.stateGet("collapsed", first);
+  live.open = false;
   assert.deepEqual(api.stateGet("collapsed", first), { open: true });
   assert.equal(api.stateGet("collapsed", second), null);
   assert.equal(api.stateDelete("collapsed", first), true);

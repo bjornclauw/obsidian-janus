@@ -7,7 +7,7 @@ import type {
   Parser
 } from "@openuidev/lang-core";
 import type { App } from "obsidian";
-import { vaultPaths } from "./core";
+import { errorMessage, vaultPaths } from "./core";
 import type { WidgetConfig } from "./types";
 import type { OpenUiRuntimeContext } from "./openui-runtime";
 
@@ -79,6 +79,8 @@ export interface OpenUiRuntime {
   renderers: Map<string, OpenUiRenderer>;
   css: string;
   packs: OpenUiPack[];
+  /** Packs that were skipped because they failed to load. */
+  warnings: string[];
   componentGroups: ComponentGroup[];
   prompt: { preamble?: string; examples: string[]; additionalRules: string[] };
 }
@@ -280,51 +282,76 @@ export class OpenUiPackRegistry {
     }
 
     const packs: OpenUiPack[] = [];
+    const renderers = new Map<string, OpenUiRenderer>();
+    const warnings: string[] = [];
+    const owners = new Map<string, string>();
+    let css = "";
+
     for (const folder of listing.folders ?? []) {
-      const manifestPath = `${folder}/pack.json`;
-      if (!(await adapter.exists(manifestPath))) continue;
-      const manifest = validatePackManifest(JSON.parse(await adapter.read(manifestPath)), folder);
-      packs.push({ dir: folder, manifest });
+      try {
+        const manifestPath = `${folder}/pack.json`;
+        if (!(await adapter.exists(manifestPath))) continue;
+        const manifest = validatePackManifest(JSON.parse(await adapter.read(manifestPath)), folder);
+        const pack: OpenUiPack = { dir: folder, manifest };
+        const packRenderers = new Map<string, OpenUiRenderer>();
+
+        const scriptPath = `${pack.dir}/render.js`;
+        if (await adapter.exists(scriptPath)) {
+          const code = await adapter.read(scriptPath);
+          const register = (name: unknown, renderer: unknown): void => {
+            if (typeof name !== "string" || !pack.manifest.components[name]) {
+              throw new Error(`OpenUI pack "${pack.manifest.id}" registered an unknown component: ${String(name)}.`);
+            }
+            if (typeof renderer === "function") {
+              packRenderers.set(name, { render: renderer as OpenUiRenderer["render"] });
+              return;
+            }
+            if (!isRecord(renderer) || (typeof renderer.render !== "function" && typeof renderer.mount !== "function")) {
+              throw new Error(`OpenUI component "${name}" needs a render or mount function.`);
+            }
+            packRenderers.set(name, {
+              render: typeof renderer.render === "function" ? renderer.render as OpenUiRenderer["render"] : undefined,
+              mount: typeof renderer.mount === "function" ? renderer.mount as OpenUiRenderer["mount"] : undefined
+            });
+          };
+
+          try {
+            new Function("janus", code)({ openui: { register } });
+          } catch (error) {
+            throw new Error(`OpenUI pack "${pack.manifest.id}" failed to load: ${errorMessage(error)}`);
+          }
+        }
+
+        const names = [
+          ...Object.keys(pack.manifest.defs ?? {}),
+          ...Object.keys(pack.manifest.components)
+        ];
+        if (new Set(names).size !== names.length) {
+          throw new Error(`OpenUI pack "${pack.manifest.id}" declares a name more than once.`);
+        }
+        const conflict = names.find(name => owners.has(name));
+        if (conflict) {
+          throw new Error(`OpenUI name "${conflict}" is already declared by "${owners.get(conflict)}".`);
+        }
+
+        let packCss = "";
+        const cssPath = `${pack.dir}/style.css`;
+        if (await adapter.exists(cssPath)) packCss = await adapter.read(cssPath);
+
+        for (const name of names) owners.set(name, pack.manifest.id);
+        packs.push(pack);
+        for (const [name, renderer] of packRenderers) renderers.set(name, renderer);
+        if (packCss) css += `${css ? "\n" : ""}${packCss}`;
+      } catch (error) {
+        const message = `OpenUI pack ${folder} skipped: ${errorMessage(error)}`;
+        warnings.push(message);
+        console.warn("Janus:", message);
+      }
     }
     if (!packs.length) return null;
 
     const { schema, root } = buildLibrarySchema(packs);
     const parser = createParser(schema, root);
-    const renderers = new Map<string, OpenUiRenderer>();
-    let css = "";
-
-    for (const pack of packs) {
-      const scriptPath = `${pack.dir}/render.js`;
-      if (await adapter.exists(scriptPath)) {
-        const code = await adapter.read(scriptPath);
-        const register = (name: unknown, renderer: unknown): void => {
-          if (typeof name !== "string" || !pack.manifest.components[name]) {
-            throw new Error(`OpenUI pack "${pack.manifest.id}" registered an unknown component: ${String(name)}.`);
-          }
-          if (typeof renderer === "function") {
-            renderers.set(name, { render: renderer as OpenUiRenderer["render"] });
-            return;
-          }
-          if (!isRecord(renderer) || (typeof renderer.render !== "function" && typeof renderer.mount !== "function")) {
-            throw new Error(`OpenUI component "${name}" needs a render or mount function.`);
-          }
-          renderers.set(name, {
-            render: typeof renderer.render === "function" ? renderer.render as OpenUiRenderer["render"] : undefined,
-            mount: typeof renderer.mount === "function" ? renderer.mount as OpenUiRenderer["mount"] : undefined
-          });
-        };
-
-        try {
-          new Function("janus", code)({ openui: { register } });
-        } catch (error) {
-          throw new Error(`OpenUI pack "${pack.manifest.id}" failed to load: ${error instanceof Error ? error.message : String(error)}`);
-        }
-      }
-
-      const cssPath = `${pack.dir}/style.css`;
-      if (await adapter.exists(cssPath)) css += `${css ? "\n" : ""}${await adapter.read(cssPath)}`;
-    }
-
     const componentGroups = packs.flatMap(pack => pack.manifest.componentGroups ?? []);
     const examples = packs.flatMap(pack => pack.manifest.prompt?.examples ?? []);
     const additionalRules = packs.flatMap(pack => pack.manifest.prompt?.additionalRules ?? []);
@@ -340,6 +367,7 @@ export class OpenUiPackRegistry {
       renderers,
       css,
       packs,
+      warnings,
       componentGroups,
       prompt: { preamble: preamble || undefined, examples, additionalRules }
     };

@@ -233,6 +233,19 @@ test("readLocalAsset reads a vault file and reports missing ones", async () => {
   );
 });
 
+test("append and prepend enforce the cap on the resulting file", async () => {
+  const { api } = makePlugin();
+  await api.createFile("journal/a.md", "x".repeat(1000));
+
+  await assert.rejects(api.editFile("journal/a.md", "y".repeat(100), false), /WRITE_TOO_LARGE/);
+  assert.equal((await api.readText("journal/a.md")).length, 1000);
+  await assert.rejects(api.editFile("journal/a.md", "y".repeat(100), true), /WRITE_TOO_LARGE/);
+  assert.equal((await api.readText("journal/a.md")).length, 1000);
+
+  await api.editFile("journal/a.md", "y".repeat(10), false);
+  assert.equal((await api.readText("journal/a.md")).length, 1010);
+});
+
 test("vault create/read/append/prepend/write round-trip", async () => {
   const { api } = makePlugin();
 
@@ -464,6 +477,26 @@ test("delete only trashes files inside the write folders", async () => {
   assert.equal(vault.files.some(file => file.path === "journal/a.md"), false);
   await assert.rejects(api.deleteFile("inbox/b.md"), /WRITE_FOLDER_DENIED/);
   assert.equal(vault.files.some(file => file.path === "inbox/b.md"), true);
+});
+
+test("frontmatter update rejects non-JSON and oversized values", async () => {
+  const { api, vault } = makePlugin();
+  vault.files.push(new FakeFile("journal/a.md", ""));
+
+  await assert.rejects(api.frontmatterUpdate("journal/a.md", { bad: undefined }), /ARGS_INVALID/);
+  await assert.rejects(api.frontmatterUpdate("journal/a.md", { bad: { nested: undefined } }), /ARGS_INVALID/);
+  const cyclic = {};
+  cyclic.self = cyclic;
+  await assert.rejects(api.frontmatterUpdate("journal/a.md", { bad: cyclic }), /ARGS_INVALID/);
+  await assert.rejects(api.frontmatterUpdate("journal/a.md", { big: "x".repeat(2000) }), /WRITE_TOO_LARGE/);
+
+  const updated = await api.frontmatterUpdate("journal/a.md", {
+    nested: { okay: true },
+    list: [1, "x"]
+  });
+  assert.equal(updated.start, "07:30");
+  assert.equal(updated.nested, "[object Object]");
+  assert.deepEqual(updated.list, [1, "x"]);
 });
 
 test("frontmatter get and update round-trip", async () => {

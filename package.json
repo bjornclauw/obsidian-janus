@@ -1,6 +1,6 @@
 {
   "name": "obsidian-janus",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "HTML/CSS/JavaScript widgets inside Obsidian",
   "main": "main.js",
   "scripts": {

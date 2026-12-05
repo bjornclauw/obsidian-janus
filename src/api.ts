@@ -72,6 +72,26 @@ function normalizeConfigPatch(value: unknown): ConfigPatch {
   return patch;
 }
 
+/** True for values that survive a JSON round-trip without losing data. */
+function isJsonValue(value: unknown, seen = new WeakSet<object>()): boolean {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (!Array.isArray(value) && !isRecord(value)) return false;
+  if (seen.has(value)) return false;
+  seen.add(value);
+  return Object.values(value).every(item => isJsonValue(item, seen));
+}
+
+/** Keep widget code from mutating the stored value through a read. */
+function cloneStateValue(value: unknown): unknown {
+  if (value === null || typeof value !== "object") return value;
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch {
+    return value;
+  }
+}
+
 type EventSource = (app: App, handler: (payload: EventPayload) => void) => EventRegistration;
 
 const EVENT_SOURCES = {
@@ -345,6 +365,12 @@ export class JanusApi {
       if (problem === "syntax") throw new Error(`ARGS_INVALID: invalid property name: ${key}`);
       if (problem === "reserved") throw new Error(`ARGS_INVALID: reserved property name: ${key}`);
     }
+    for (const [key, value] of Object.entries(patch)) {
+      if (!isJsonValue(value)) {
+        throw new Error(`ARGS_INVALID: invalid frontmatter value for ${key}.`);
+      }
+    }
+    this.assertSize(JSON.stringify(patch));
     await this.app.fileManager.processFrontMatter(file, frontmatter => {
       for (const [key, value] of Object.entries(patch)) {
         if (value === null) delete frontmatter[key];
@@ -635,7 +661,9 @@ export class JanusApi {
       if (expected !== null && existing.stat.mtime !== expected) {
         throw new Error(`CONFLICT: ${normalized} has changed (expected ${expected}, now ${existing.stat.mtime}).`);
       }
-      return prepend ? text + data : data + text;
+      const next = prepend ? text + data : data + text;
+      this.assertSize(next);
+      return next;
     });
     return { path: normalized, mtime: existing.stat.mtime, created: false };
   }
@@ -701,7 +729,7 @@ export class JanusApi {
 
   private stateGet(key: unknown, context: ApiContext): unknown {
     const entry = this.stateStore.get(this.stateKey(context, key));
-    return entry ? entry.value : null;
+    return entry ? cloneStateValue(entry.value) : null;
   }
 
   private stateSet(key: unknown, value: unknown, context: ApiContext): boolean {

@@ -191,6 +191,34 @@ export function parsePolicy(settings: JanusSettings): WritePolicy {
   };
 }
 
+/** Merge persisted settings with defaults and reject unsafe or mistyped values. */
+export function normalizeSettings(value: unknown): JanusSettings {
+  const data = isRecord(value) ? value : {};
+  const bool = (key: keyof JanusSettings, fallback: boolean): boolean =>
+    typeof data[key] === "boolean" ? data[key] as boolean : fallback;
+
+  let vaultRoot = DEFAULT_VAULT_ROOT;
+  try {
+    vaultRoot = safePath(data.vaultRoot);
+  } catch {
+    vaultRoot = DEFAULT_VAULT_ROOT;
+  }
+
+  return {
+    vaultRoot,
+    hideVaultFolder: bool("hideVaultFolder", DEFAULT_SETTINGS.hideVaultFolder),
+    writeFolders: typeof data.writeFolders === "string" ? data.writeFolders : DEFAULT_SETTINGS.writeFolders,
+    writeExtensions: typeof data.writeExtensions === "string" ? data.writeExtensions : DEFAULT_SETTINGS.writeExtensions,
+    readExtensions: typeof data.readExtensions === "string" ? data.readExtensions : DEFAULT_SETTINGS.readExtensions,
+    maxWriteBytes: parseMaxWriteBytes(data.maxWriteBytes),
+    confirmDelete: bool("confirmDelete", DEFAULT_SETTINGS.confirmDelete),
+    enableInline: bool("enableInline", DEFAULT_SETTINGS.enableInline),
+    allowLocalAssets: bool("allowLocalAssets", DEFAULT_SETTINGS.allowLocalAssets),
+    closeMenusOnScroll: bool("closeMenusOnScroll", DEFAULT_SETTINGS.closeMenusOnScroll),
+    closeDialogsOnScroll: bool("closeDialogsOnScroll", DEFAULT_SETTINGS.closeDialogsOnScroll)
+  };
+}
+
 export function readExpectedMtime(options: unknown): number | null {
   if (!isRecord(options)) return null;
   if (options.expectedMtime === undefined || options.expectedMtime === null) return null;
@@ -226,12 +254,25 @@ export function toPlainFrontmatter(cache: FrontmatterSource | null | undefined):
   const fm = cache?.frontmatter ?? {};
   const out: PlainFrontmatter = {};
   for (const [key, value] of Object.entries(fm)) {
-    if (key === "position") continue;
+    if (key === "position" || key === "__proto__" || key === "constructor" || key === "prototype") continue;
     if (hasToISOString(value)) out[key] = value.toISOString();
     else if (isRecord(value)) out[key] = String(value);
-    else out[key] = value;
+    else if (Array.isArray(value)) {
+      try {
+        out[key] = structuredClone(value);
+      } catch {
+        out[key] = value.slice();
+      }
+    } else out[key] = value;
   }
   return out;
+}
+
+function validDateParts(year: number, month: number, day: number): boolean {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year
+    && date.getUTCMonth() === month - 1
+    && date.getUTCDate() === day;
 }
 
 export function parseDateValue(value: unknown): string | null {
@@ -240,16 +281,36 @@ export function parseDateValue(value: unknown): string | null {
   }
   if (typeof value !== "string") return null;
   const text = value.trim();
-  let match = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (match) return `${match[1]}-${match[2]}-${match[3]}`;
+  let match = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/);
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    return validDateParts(year, month, day)
+      ? `${match[1]}-${match[2]}-${match[3]}`
+      : null;
+  }
   match = text.match(/^(\d{2})-(\d{2})-(\d{4})$/);
-  if (match) return `${match[3]}-${match[2]}-${match[1]}`;
+  if (match) {
+    const year = Number(match[3]);
+    const month = Number(match[2]);
+    const day = Number(match[1]);
+    return validDateParts(year, month, day)
+      ? `${match[3]}-${match[2]}-${match[1]}`
+      : null;
+  }
   return null;
 }
 
 export function parseFileNameDate(name: string): string | null {
   const match = String(name).match(/^(\d{2})-(\d{2})-(\d{4})/);
-  return match ? `${match[3]}-${match[2]}-${match[1]}` : null;
+  if (!match) return null;
+  const year = Number(match[3]);
+  const month = Number(match[2]);
+  const day = Number(match[1]);
+  return validDateParts(year, month, day)
+    ? `${match[3]}-${match[2]}-${match[1]}`
+    : null;
 }
 
 export function humanizeWidgetId(id: string): string {

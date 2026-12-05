@@ -219,6 +219,24 @@ assert(code.token, "CodeBlock should receive highlighted HTML");
 assert(code.text.includes("const answer"), "the highlighted token should contain the source code");
 assert(code.color === "rgb(255, 0, 0)", "token CSS should use the Obsidian code variable");
 
+await page.addStyleTag({ path: path.join(here, "../../styles.css") });
+await page.evaluate(() => {
+  const probe = document.createElement("div");
+  probe.id = "print-probe";
+  probe.className = "janus-no-print";
+  document.body.append(probe);
+});
+await page.emulateMedia({ media: "print" });
+assert(
+  await page.evaluate(() => getComputedStyle(document.getElementById("print-probe")).display === "none"),
+  "print-safe controls should be hidden in print"
+);
+await page.emulateMedia({ media: "screen" });
+assert(
+  await page.evaluate(() => getComputedStyle(document.getElementById("print-probe")).display !== "none"),
+  "print-safe controls should be visible on screen"
+);
+
 if (errors.length) throw new Error(`browser errors: ${errors.join(" | ")}`);
 console.log("OpenUI local interaction checks passed.");
 await browser.close();
