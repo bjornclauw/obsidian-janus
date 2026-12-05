@@ -30,6 +30,7 @@ import type { ConfigPatch, ParsedBlock } from "./janus-block";
 import { InlineSaveController } from "./inline-save";
 import { openUiSystemPrompt, renderOpenUi } from "./openui";
 import { createOpenUiHost, OPENUI_MARKDOWN_CSS } from "./openui-host";
+import { highlightCode, loadPrismOnce } from "./highlight";
 import { openExternalUrl } from "./openui-runtime";
 import { renderOpenUiError } from "./openui-error";
 import { JanusConfirmModal } from "./confirm";
@@ -398,11 +399,19 @@ export class WidgetRenderer {
 
     if (block.mode === "openui") {
       chrome?.setAssets([]);
+      let highlight: ((code: string, language: string) => string) | undefined;
+      try {
+        const prism = await loadPrismOnce();
+        highlight = (code, language) => highlightCode(prism, code, language);
+      } catch (error) {
+        console.warn("Janus OpenUI: code highlighting unavailable:", error);
+      }
       const host = createOpenUiHost({
         app: this.app,
         sourcePath: ctx.sourcePath,
         component: shell.child,
-        openExternal: url => this.openExternal(url)
+        openExternal: url => this.openExternal(url),
+        highlight
       });
       const rendered = await renderOpenUi(block.content, this.openUi, block.config, {
         host,

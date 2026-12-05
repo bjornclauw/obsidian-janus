@@ -93,6 +93,19 @@
         "additionalProperties": false
       }
     },
+    "CodeBlock": {
+      "description": "A syntax-highlighted code block.",
+      "signature": "CodeBlock(language: string, codeString: string)",
+      "props": {
+        "type": "object",
+        "properties": {
+          "language": { "type": "string" },
+          "codeString": { "type": "string" }
+        },
+        "required": ["language", "codeString"],
+        "additionalProperties": false
+      }
+    },
     "Callout": {
       "description": "A short inline-Markdown callout.",
       "signature": "Callout(variant: string, title: string, description: string)",

@@ -34,6 +34,15 @@
     return `<img class="pinned-image" alt="${ctx.escape(props.alt)}" src="${ctx.escape(src)}">`;
   });
 
+  register("CodeBlock", (props, ctx) => {
+    const code = String(props.codeString ?? "");
+    const language = String(props.language ?? "");
+    const highlighted = ctx.openui && typeof ctx.openui.highlight === "function"
+      ? ctx.openui.highlight(code, language)
+      : "";
+    return `<pre class="pinned-code"><code data-language="${ctx.escape(language)}">${highlighted || ctx.escape(code)}</code></pre>`;
+  });
+
   register("Callout", (props, ctx) => {
     const description = String(props.description ?? "");
     const markdown = ctx.openui && ctx.openui.markdown;

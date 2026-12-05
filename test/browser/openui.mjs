@@ -32,6 +32,7 @@ const program = [
   '    Button("Save", @Set($saved, "saved"), "primary")',
   '  ]),',
   '  TextContent("**Bold** text"),',
+  '  CodeBlock("js", "const answer = 42;"),',
   '  Callout("info", "Result", $saved),',
   '  Image("verify", "assets/verify.svg")',
   '])'
@@ -204,6 +205,19 @@ assert(markdown.text.includes("**Bold**"), "the fixture Markdown renderer should
 
 const image = await page.evaluate(() => document.querySelector(".janus-widget")?.shadowRoot?.querySelector(".pinned-image")?.getAttribute("src"));
 assert(image === "https://cdn.test/Janus/assets/verify.svg", "note-relative assets should resolve through the host bridge");
+
+const code = await page.evaluate(() => {
+  const root = document.querySelector(".janus-widget")?.shadowRoot;
+  const token = root?.querySelector(".pinned-code .token.keyword");
+  return {
+    token: Boolean(token),
+    text: token?.textContent ?? "",
+    color: token ? getComputedStyle(token).color : ""
+  };
+});
+assert(code.token, "CodeBlock should receive highlighted HTML");
+assert(code.text.includes("const answer"), "the highlighted token should contain the source code");
+assert(code.color === "rgb(255, 0, 0)", "token CSS should use the Obsidian code variable");
 
 if (errors.length) throw new Error(`browser errors: ${errors.join(" | ")}`);
 console.log("OpenUI local interaction checks passed.");

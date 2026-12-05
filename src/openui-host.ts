@@ -9,6 +9,7 @@ export interface OpenUiHostOptions {
   component: Component;
   icon?: (name: string, category?: string) => string;
   openExternal?: (url: string) => boolean | void | Promise<boolean | void>;
+  highlight?: (code: string, language: string) => string;
   renderMarkdown?: (
     app: App,
     markdown: string,
@@ -83,6 +84,45 @@ export const OPENUI_MARKDOWN_CSS = `
   font-family: var(--font-monospace);
   font-size: .92em;
 }
+/* Prism tokens, mirroring Obsidian's app CSS inside the shadow root. */
+.token.important,
+.token.bold { font-weight: bold; }
+.token.italic { font-style: italic; }
+.token.entity { cursor: help; }
+.token.comment,
+.token.prolog,
+.token.doctype,
+.token.cdata { color: var(--code-comment); }
+.token.namespace { opacity: .7; }
+.token.tag,
+.token.constant,
+.token.symbol,
+.token.deleted { color: var(--code-tag); }
+.token.punctuation { color: var(--code-punctuation); }
+.token.boolean,
+.token.number { color: var(--code-value); }
+.token.selector,
+.token.attr-name,
+.token.string,
+.token.char,
+.token.inserted { color: var(--code-string); }
+.token.operator { color: var(--code-operator); }
+.token.entity,
+.token.parameter,
+.token.property,
+.token.url,
+.language-css .token.string,
+.style .token.string,
+.token.variable { color: var(--code-property); }
+.token.atrule,
+.token.attr-value,
+.token.builtin,
+.token.function,
+.token.class-name,
+.token.property-access { color: var(--code-function); }
+.token.keyword { color: var(--code-keyword); }
+.token.regex,
+.token.important { color: var(--code-important); }
 `;
 
 function escapeHtml(value: unknown): string {
@@ -198,6 +238,7 @@ export function createOpenUiHost(options: OpenUiHostOptions): OpenUiHostBridges 
       }
       return "";
     },
+    highlight: options.highlight,
     resolveAsset: src => {
       if (!src || isExternalPath(src)) return src;
       try {

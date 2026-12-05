@@ -4,6 +4,7 @@ import type { StateEntry } from "./api";
 import { assetPath, readLocalAsset } from "./assets";
 import { collectAssetPaths, inlineSaveFiles } from "./inline";
 import { iconCategoryFallback, iconLookupNames } from "./icons";
+import { highlightCode } from "./highlight";
 import {
   DEFAULT_SETTINGS,
   DEFAULT_VAULT_ROOT,
@@ -350,6 +351,7 @@ export const _internals = {
   createOpenUiHost,
   iconCategoryFallback,
   iconLookupNames,
+  highlightCode,
   OPENUI_MARKDOWN_CSS,
   formatOpenUiErrorDetails,
   formatOpenUiProblem,

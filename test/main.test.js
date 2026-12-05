@@ -630,6 +630,16 @@ test("OpenUI icon lookup falls back by category", () => {
   assert.equal(H.iconCategoryFallback("unknown"), "circle-dot");
 });
 
+test("OpenUI code highlighting resolves aliases and escapes unknown languages", () => {
+  const prism = {
+    languages: { javascript: { alias: ["js"] } },
+    highlight: (code, _grammar, language) => `<span data-language="${language}">${code}</span>`,
+    util: { encode: text => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;") }
+  };
+  assert.equal(H.highlightCode(prism, "const x", "js"), '<span data-language="js">const x</span>');
+  assert.equal(H.highlightCode(prism, "x < y", "unknown"), "x &lt; y");
+});
+
 test("OpenUI host bridges hydrate markdown and resolve icons and assets", async () => {
   const renders = [];
   const opened = [];
@@ -657,6 +667,7 @@ test("OpenUI host bridges hydrate markdown and resolve icons and assets", async 
       icons.push([name, category]);
       return `<svg data-icon="${name}"></svg>`;
     },
+    highlight: (code, language) => `<mark data-language="${language}">${code}</mark>`,
     openExternal: url => {
       opened.push(["external", url]);
     },
@@ -685,9 +696,11 @@ test("OpenUI host bridges hydrate markdown and resolve icons and assets", async 
   assert.equal(element.attrs["data-janus-markdown"], undefined);
   assert.equal(host.icon("star", "status"), '<svg data-icon="star"></svg>');
   assert.deepEqual(icons, [["star", "status"]]);
+  assert.equal(host.highlight("const x", "js"), '<mark data-language="js">const x</mark>');
   const runtime = H.createOpenUiRuntime({ host });
   assert.equal(runtime.openui.icon("star", "status"), '<svg data-icon="star"></svg>');
   assert.deepEqual(icons[icons.length - 1], ["star", "status"]);
+  assert.equal(runtime.openui.highlight("const x", "js"), '<mark data-language="js">const x</mark>');
   runtime.dispose();
   assert.equal(host.resolveAsset("vault/a.png"), "app://vault/a.png");
   assert.equal(host.resolveAsset("assets/a.png"), "app://Notes/assets/a.png");

@@ -198,7 +198,7 @@ the native pack needs host equivalents for visual parity:
 - **Formatting**: number/date/currency formatting stays pack-side with `Intl` or a small
   formatter; it is not a host contract.
 
-Implemented: Markdown, icons and vault assets. Markdown uses a placeholder during pack render;
+Implemented: Markdown, icons, code highlighting and vault assets. Markdown uses a placeholder during pack render;
 the plugin resolves placeholders with the async Obsidian renderer **before** injecting the
 block markup, so there is no blank frame or initial layout shift. `markdown.render` is
 block-level; `markdown.renderInline` flattens paragraphs, headings and lists so it is safe in
@@ -209,8 +209,10 @@ and vault adapter (note-relative paths included), and scoped host CSS styles the
 Markdown inside the shadow. Internal links in rendered Markdown are delegated to
 `workspace.openLinkText`, and external links go through the same `@OpenUrl` policy and
 confirmation, because Obsidian's document-level link handler does not see clicks inside a
-shadow root. Code highlighting is not provided yet; the pack keeps its escaped-code fallback.
-Markdown is hydrated in a detached container and copied as HTML. A `![[note]]` transclusion
+shadow root. Code highlighting uses Obsidian's Prism via `loadPrism`; unknown languages fall
+back to escaped code. The OpenUI shadow CSS maps Obsidian's `--code-*` variables to the Prism
+`.token.*` classes, so code colours follow the active theme. Markdown is hydrated in a detached
+container and copied as HTML. A `![[note]]` transclusion
 renders its static content, but nested OpenUI blocks inside it do not initialize and stay in
 their loading state; live plugin previews that need a component instance are likewise not
 supported.

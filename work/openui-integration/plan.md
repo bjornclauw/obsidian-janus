@@ -144,11 +144,11 @@ to avoid replacing the input on every keystroke. The full-body re-render still d
 pack-local DOM state such as the open tab or modal; keep that in `ctx.openui` once those
 components adopt it, or accept the reset for now.
 
-`npm test` passes 102 checks. Headless Chromium confirmed a `$count` button updated from 0 to 1,
+`npm test` passes 103 checks. Headless Chromium confirmed a `$count` button updated from 0 to 1,
 remounted its listener and restored focus/selection, and a required `Input` showed its error on
 empty, cleared it on a value, and kept focus and the selection through both re-renders.
 
-Host bridges are in place for Markdown, icons and vault assets. Markdown placeholders are
+Host bridges are in place for Markdown, icons, code highlighting and vault assets. Markdown placeholders are
 resolved with the async Obsidian renderer before the markup is injected, so no blank frame is
 shown; a headless Chromium check confirmed headings, lists, links, code and the host markdown
 styles, plus icon and asset resolution. `markdown.render` is block-level; `renderInline`
@@ -156,14 +156,16 @@ flattens paragraphs, headings and lists for titles, labels and table cells, and 
 check confirmed no block wrappers, working bold and link styling, and internal-link clicks.
 Internal links in rendered Markdown are delegated to `workspace.openLinkText`, since
 Obsidian's document-level handler does not see clicks inside the shadow root. Code highlighting
-still falls back to escaped code.
+uses Obsidian's Prism through `loadPrism`, with escaped code as the fallback for unknown
+languages; scoped token CSS follows the active theme. A handoff for the pack agent is at
+`work/handoffs/2026-12-05-openui-code-highlighting.md`.
 
 The real-pair check against the adopted pack confirmed the required-field error on empty, its
 clearance after typing, and a primary `@Set` action updating the block.
 
 OpenUI `$variables` now use the existing per-block state store that backs `ui.state`, under an
 `openui:` prefix. They survive note rerenders and config-only writes and are cleared when the
-plugin unloads; form fields stay in memory for the block. `npm test` passes 102 checks.
+plugin unloads; form fields stay in memory for the block. `npm test` passes 103 checks.
 
 Review fixes: state seeding now discovers every persisted `openui:` key (not just declared
 defaults) and `resetState` deletes cleared keys instead of writing `undefined`, while persistence

@@ -50,4 +50,26 @@ class MarkdownRenderer {
 }
 function normalizePath(path) { return String(path).replace(/\\/g, "/").replace(/^\/+|\/+$/g, ""); }
 function getAllTags() { return null; }
-module.exports = { Events, Plugin, MarkdownRenderChild, MarkdownView, Notice, Modal, Menu, Setting, ButtonComponent, PluginSettingTab, MarkdownRenderer, setIcon, getIcon, normalizePath, getAllTags };
+function loadPrism() {
+  return Promise.resolve({
+    languages: {
+      javascript: { alias: ["js", "jsx"] },
+      typescript: { alias: ["ts", "tsx"] }
+    },
+    highlight(code, _grammar, language) {
+      return `<span class="token keyword" data-language="${language}">${String(code)}</span>`;
+    },
+    util: {
+      encode(text) {
+        return String(text).replace(/[&<>"']/g, character => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;"
+        })[character] ?? character);
+      }
+    }
+  });
+}
+module.exports = { Events, Plugin, MarkdownRenderChild, MarkdownView, Notice, Modal, Menu, Setting, ButtonComponent, PluginSettingTab, MarkdownRenderer, setIcon, getIcon, loadPrism, normalizePath, getAllTags };

@@ -161,6 +161,29 @@ function getAllTags(cache) {
   return tags.length ? [...new Set(tags)] : null;
 }
 
+function loadPrism() {
+  return Promise.resolve({
+    languages: {
+      javascript: { alias: ["js", "jsx"] },
+      typescript: { alias: ["ts", "tsx"] }
+    },
+    highlight(code, _grammar, language) {
+      return `<span class="token keyword" data-language="${language}">${String(code)}</span>`;
+    },
+    util: {
+      encode(text) {
+        return String(text).replace(/[&<>"']/g, character => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;"
+        })[character] ?? character);
+      }
+    }
+  });
+}
+
 module.exports = {
   Events,
   MarkdownRenderChild,
@@ -174,6 +197,7 @@ module.exports = {
   MarkdownRenderer,
   getAllTags,
   getIcon,
+  loadPrism,
   normalizePath,
   setIcon
 };
