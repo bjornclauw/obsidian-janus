@@ -68,6 +68,19 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Why a config or frontmatter key cannot be used, or null when it is valid. */
+export type PatchKeyProblem = "syntax" | "reserved" | null;
+
+export function patchKeyProblem(key: string): PatchKeyProblem {
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key)) return "syntax";
+  if (key === "__proto__" || key === "constructor" || key === "prototype") return "reserved";
+  return null;
+}
+
+export function isSafePatchKey(key: string): boolean {
+  return patchKeyProblem(key) === null;
+}
+
 export function safePath(path: unknown): string {
   if (typeof path !== "string") throw new Error("PATH_INVALID: path must be text.");
   const trimmed = path.trim();
@@ -121,6 +134,61 @@ export function parseFolderList(value: unknown): string[] {
 export function isInFolders(path: string, folders: readonly string[] | null | undefined): boolean {
   if (!folders || !folders.length) return true;
   return folders.some(folder => path === folder || path.startsWith(folder + "/"));
+}
+
+export interface WritePolicy {
+  writeFolders: string[];
+  writeExtensions: string[];
+  readExtensions: string[];
+  maxWriteBytes: number;
+  writeFoldersInvalid: boolean;
+  confirmDelete: boolean;
+}
+
+export function parseMaxWriteBytes(value: unknown): number {
+  const max = Number(value);
+  return Number.isFinite(max)
+    ? Math.max(1024, Math.min(10485760, Math.round(max)))
+    : DEFAULT_SETTINGS.maxWriteBytes;
+}
+
+export function parsePolicy(settings: JanusSettings): WritePolicy {
+  let writeFolders: string[] = [];
+  let writeFoldersInvalid = false;
+  try {
+    writeFolders = parseFolderList(settings.writeFolders);
+  } catch (error) {
+    writeFolders = [];
+    writeFoldersInvalid = true;
+    console.warn("Janus: invalid write folders setting:", errorMessage(error));
+  }
+
+  let writeExtensions: string[];
+  try {
+    writeExtensions = parseExtensionList(settings.writeExtensions);
+  } catch {
+    writeExtensions = parseExtensionList(DEFAULT_SETTINGS.writeExtensions);
+  }
+  if (!writeExtensions.length) writeExtensions = parseExtensionList(DEFAULT_SETTINGS.writeExtensions);
+
+  let readExtensions: string[];
+  try {
+    readExtensions = parseExtensionList(settings.readExtensions);
+  } catch {
+    readExtensions = parseExtensionList(DEFAULT_SETTINGS.readExtensions);
+  }
+  if (!readExtensions.length) readExtensions = parseExtensionList(DEFAULT_SETTINGS.readExtensions);
+
+  const maxWriteBytes = parseMaxWriteBytes(settings.maxWriteBytes);
+
+  return {
+    writeFolders,
+    writeExtensions,
+    readExtensions,
+    maxWriteBytes,
+    writeFoldersInvalid,
+    confirmDelete: !!settings.confirmDelete
+  };
 }
 
 export function readExpectedMtime(options: unknown): number | null {

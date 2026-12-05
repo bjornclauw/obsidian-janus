@@ -129,6 +129,39 @@ type RenderBlock =
   | Extract<ParsedBlock, { mode: "openui" }>
   | Extract<ParsedBlock, { mode: "widget" }>;
 
+/** Everything needed to mount a block after its mode-specific content is resolved. */
+interface ResolvedBlock {
+  markup: string;
+  css: string;
+  js: string;
+  assets: string[];
+  mount?: (root: HTMLElement, config: WidgetConfig) => (() => void) | void;
+}
+
+interface MountEntryOptions {
+  instanceKey: string;
+  heightKey: string | null;
+  binding: BlockBinding;
+  chrome: ChromeHandle | null;
+}
+
+interface BlockResolution {
+  block: RenderBlock;
+  shell: LoadingShell;
+  ctx: MarkdownPostProcessorContext;
+  api: JanusApi;
+  instanceKey: string;
+  widgetsRoot: string;
+  chrome: BlockChrome | null;
+}
+
+/** Loading label shared by the shell, mount and failure paths. */
+function blockRenderLabel(block: RenderBlock): string {
+  if (block.mode === "openui") return "OpenUI";
+  if (block.mode === "inline") return "inline";
+  return block.widget;
+}
+
 /** Explicit `min-height` from block config, or null. */
 function configMinHeight(config: WidgetConfig): string | null {
   const value = config["min-height"];
@@ -336,119 +369,117 @@ export class WidgetRenderer {
       return;
     }
 
-    if (block.mode === "openui") {
-      const shell = this.createLoadingShell(el, ctx, "OpenUI", block.config, heightKey);
-      chrome?.setAssets([]);
-      try {
-        const host = createOpenUiHost({
-          app: this.app,
-          sourcePath: ctx.sourcePath,
-          component: shell.child,
-          openExternal: url => this.openExternal(url)
-        });
-        const rendered = await renderOpenUi(block.content, this.openUi, block.config, {
-          host,
-          state: api.createStateAccessor(instanceKey),
-          confirmExternal: url => this.confirmExternal(url),
-          onError: message => {
-            chrome?.setError(message);
-            if (!chrome) new Notice(`Janus OpenUI: ${message}`);
-          }
-        });
-        if (shell.canceled) return;
-        if (rendered.errors.length) {
-          const message = rendered.errors.join("; ");
-          const count = rendered.diagnostics?.length ?? 0;
-          chrome?.setError(count > 1 ? `${count} OpenUI errors` : message);
-          renderOpenUiError(shell.host, rendered.diagnostics ?? [], message);
-          return;
-        }
-        const mountError = this.mount(shell, "OpenUI", block.config, rendered.markup, rendered.css + "\n" + OPENUI_MARKDOWN_CSS, "", ctx, api, {
-          instanceKey,
-          heightKey,
-          binding: { el, ctx },
-          assets: [],
-          chrome: newChrome,
-          mount: rendered.mount
-        });
-        if (mountError) chrome?.setError(mountError);
-        else chrome?.setStatus("ok");
-      } catch (error) {
-        if (shell.canceled) return;
-        const message = errorMessage(error);
-        chrome?.setError(message);
-        renderOpenUiError(shell.host, [], message);
-        console.error("Janus OpenUI error:", error);
-      }
-      return;
-    }
-
-    if (block.mode === "inline") {
-      const shell = this.createLoadingShell(el, ctx, "inline", block.config, heightKey);
-      try {
-        const parsed = parseInlineHtml(block.content);
-        const assets = collectAssetPaths(parsed);
-        chrome?.setAssets(assets);
-        const resolved = await resolveInlineAssets(
-          this.app,
-          parsed,
-          this.getSettings().allowLocalAssets !== false
-        );
-        if (shell.canceled) return;
-        const mountError = this.mount(shell, "inline", block.config, resolved.markup, resolved.css, resolved.js, ctx, api, {
-          instanceKey,
-          heightKey,
-          binding: { el, ctx },
-          assets,
-          chrome: newChrome
-        });
-        if (mountError) chrome?.setError(mountError);
-        else chrome?.setStatus("ok");
-      } catch (error) {
-        if (shell.canceled) return;
-        chrome?.setError(errorMessage(error));
-        this.renderLoadError(shell.host, `Janus – inline: ${errorMessage(error)}`);
-        console.error("Janus inline error:", error);
-      }
-      return;
-    }
-
-    const { widget, config } = block;
-    const shell = this.createLoadingShell(el, ctx, widget, config, heightKey);
-    const base = `${widgetsRoot}/${widget}`;
+    const label = blockRenderLabel(block);
+    const shell = this.createLoadingShell(el, ctx, label, block.config, heightKey);
     try {
-      const [html, css, js] = await Promise.all([
-        this.readWidgetFile(`${base}/index.html`),
-        this.readWidgetFile(`${base}/style.css`),
-        this.readWidgetFile(`${base}/script.js`)
-      ]);
-
-      const parsed = parseInlineHtml(html, base);
-      const assets = collectAssetPaths(parsed);
-      chrome?.setAssets(assets);
-      const resolved = await resolveWidgetAssets(
-        this.app,
-        parsed,
-        this.getSettings().allowLocalAssets !== false
-      );
-      const combinedCss = resolved.css ? `${resolved.css}\n${css}` : css;
-      const combinedJs = resolved.js ? `${resolved.js}\n;\n${js}` : js;
-      if (shell.canceled) return;
-      const mountError = this.mount(shell, widget, config, resolved.markup, combinedCss, combinedJs, ctx, api, {
+      const content = await this.resolveBlock({ block, shell, ctx, api, instanceKey, widgetsRoot, chrome });
+      if (!content) return;
+      const mountError = this.mount(shell, label, block.config, content, ctx, api, {
         instanceKey,
         heightKey,
         binding: { el, ctx },
-        assets,
         chrome: newChrome
       });
       if (mountError) chrome?.setError(mountError);
       else chrome?.setStatus("ok");
     } catch (error) {
       if (shell.canceled) return;
-      chrome?.setError(errorMessage(error));
-      this.renderLoadError(shell.host, `Janus – ${widget}: ${errorMessage(error)}`);
-      console.error("Janus widget error:", widget, error);
+      chrome?.setError(this.renderBlockFailure(block, shell, error));
+      console.error(`Janus ${label} error:`, error);
     }
+  }
+
+  /**
+   * Resolve the mode-specific content while the shell is visible. Returns null when
+   * the shell was canceled or the failure was already rendered into it.
+   */
+  private async resolveBlock(input: BlockResolution): Promise<ResolvedBlock | null> {
+    const { block, shell, ctx, api, instanceKey, widgetsRoot, chrome } = input;
+
+    if (block.mode === "openui") {
+      chrome?.setAssets([]);
+      const host = createOpenUiHost({
+        app: this.app,
+        sourcePath: ctx.sourcePath,
+        component: shell.child,
+        openExternal: url => this.openExternal(url)
+      });
+      const rendered = await renderOpenUi(block.content, this.openUi, block.config, {
+        host,
+        state: api.createStateAccessor(instanceKey),
+        confirmExternal: url => this.confirmExternal(url),
+        onError: message => {
+          chrome?.setError(message);
+          if (!chrome) new Notice(`Janus OpenUI: ${message}`);
+        }
+      });
+      if (shell.canceled) return null;
+      if (rendered.errors.length) {
+        const message = rendered.errors.join("; ");
+        const count = rendered.diagnostics?.length ?? 0;
+        chrome?.setError(count > 1 ? `${count} OpenUI errors` : message);
+        renderOpenUiError(shell.host, rendered.diagnostics ?? [], message);
+        return null;
+      }
+      return {
+        markup: rendered.markup,
+        css: `${rendered.css}\n${OPENUI_MARKDOWN_CSS}`,
+        js: "",
+        assets: [],
+        mount: rendered.mount
+      };
+    }
+
+    if (block.mode === "inline") {
+      const parsed = parseInlineHtml(block.content);
+      const assets = collectAssetPaths(parsed);
+      chrome?.setAssets(assets);
+      const resolved = await resolveInlineAssets(
+        this.app,
+        parsed,
+        this.getSettings().allowLocalAssets !== false
+      );
+      if (shell.canceled) return null;
+      return {
+        markup: resolved.markup,
+        css: resolved.css,
+        js: resolved.js,
+        assets
+      };
+    }
+
+    const { widget } = block;
+    const base = `${widgetsRoot}/${widget}`;
+    const [html, css, js] = await Promise.all([
+      this.readWidgetFile(`${base}/index.html`),
+      this.readWidgetFile(`${base}/style.css`),
+      this.readWidgetFile(`${base}/script.js`)
+    ]);
+
+    const parsed = parseInlineHtml(html, base);
+    const assets = collectAssetPaths(parsed);
+    chrome?.setAssets(assets);
+    const resolved = await resolveWidgetAssets(
+      this.app,
+      parsed,
+      this.getSettings().allowLocalAssets !== false
+    );
+    const combinedCss = resolved.css ? `${resolved.css}\n${css}` : css;
+    const combinedJs = resolved.js ? `${resolved.js}\n;\n${js}` : js;
+    if (shell.canceled) return null;
+    return {
+      markup: resolved.markup,
+      css: combinedCss,
+      js: combinedJs,
+      assets
+    };
+  }
+
+  private renderBlockFailure(block: RenderBlock, shell: LoadingShell, error: unknown): string {
+    const message = errorMessage(error);
+    if (block.mode === "openui") renderOpenUiError(shell.host, [], message);
+    else this.renderLoadError(shell.host, `Janus – ${blockRenderLabel(block)}: ${message}`);
+    return message;
   }
 
   private createChrome(
@@ -494,19 +525,10 @@ export class WidgetRenderer {
     shell: LoadingShell,
     label: string,
     config: WidgetConfig,
-    markup: string,
-    css: string,
-    js: string,
+    content: ResolvedBlock,
     ctx: MarkdownPostProcessorContext,
     api: JanusApi,
-    options: {
-      instanceKey: string;
-      heightKey: string | null;
-      binding: BlockBinding;
-      assets: string[];
-      chrome: ChromeHandle | null;
-      mount?: (root: HTMLElement, config: WidgetConfig) => (() => void) | void;
-    }
+    options: MountEntryOptions
   ): string | null {
     const { host, child } = shell;
     host.replaceChildren();
@@ -515,7 +537,7 @@ export class WidgetRenderer {
     const shadow = host.attachShadow({ mode: "open" });
 
     const styleEl = document.createElement("style");
-    styleEl.textContent = SHADOW_BASE_CSS + rewriteHoverSelectors(css);
+    styleEl.textContent = SHADOW_BASE_CSS + rewriteHoverSelectors(content.css);
     shadow.append(styleEl);
 
     const htmlEl = document.createElement("html");
@@ -523,7 +545,7 @@ export class WidgetRenderer {
     const bodyEl = document.createElement("body");
     bodyEl.className = document.body.className;
     htmlEl.append(headEl, bodyEl);
-    bodyEl.innerHTML = markup;
+    bodyEl.innerHTML = content.markup;
     shadow.append(htmlEl);
 
     const liveConfig: WidgetConfig = { ...config };
@@ -572,7 +594,7 @@ export class WidgetRenderer {
       pending: [],
       parkTimer: null,
       releasedAt: 0,
-      assets: options.assets,
+      assets: content.assets,
       chrome: options.chrome,
       chromeHold: null,
       portal,
@@ -634,11 +656,11 @@ export class WidgetRenderer {
     child.onunload = () => this.releaseOwner(entry, child);
 
     try {
-      if (options.mount) {
-        const cleanup = options.mount(htmlEl, readonlyConfig);
+      if (content.mount) {
+        const cleanup = content.mount(htmlEl, readonlyConfig);
         if (typeof cleanup === "function") unloadCallbacks.add(cleanup);
       }
-      const runner = new Function("janus", "root", "host", "document", "window", js);
+      const runner = new Function("janus", "root", "host", "document", "window", content.js);
       runner(widgetApi, scopedRoot, host, scopedDocument, scopedWindow);
       return null;
     } catch (error) {

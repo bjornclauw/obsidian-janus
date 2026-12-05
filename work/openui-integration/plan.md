@@ -144,7 +144,7 @@ to avoid replacing the input on every keystroke. The full-body re-render still d
 pack-local DOM state such as the open tab or modal; keep that in `ctx.openui` once those
 components adopt it, or accept the reset for now.
 
-`npm test` passes 100 checks. Headless Chromium confirmed a `$count` button updated from 0 to 1,
+`npm test` passes 101 checks. Headless Chromium confirmed a `$count` button updated from 0 to 1,
 remounted its listener and restored focus/selection, and a required `Input` showed its error on
 empty, cleared it on a value, and kept focus and the selection through both re-renders.
 
@@ -163,7 +163,7 @@ clearance after typing, and a primary `@Set` action updating the block.
 
 OpenUI `$variables` now use the existing per-block state store that backs `ui.state`, under an
 `openui:` prefix. They survive note rerenders and config-only writes and are cleared when the
-plugin unloads; form fields stay in memory for the block. `npm test` passes 100 checks.
+plugin unloads; form fields stay in memory for the block. `npm test` passes 101 checks.
 
 Review fixes: state seeding now discovers every persisted `openui:` key (not just declared
 defaults) and `resetState` deletes cleared keys instead of writing `undefined`, while persistence

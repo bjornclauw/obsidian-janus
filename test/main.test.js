@@ -1055,6 +1055,18 @@ test("parseBlock keeps widget blocks even with non-config lines", () => {
   });
 });
 
+test("parseBlock ignores reserved and overlong config keys", () => {
+  const overlong = "a".repeat(65);
+  assert.deepEqual(
+    H.parseBlock(`weather\n__proto__: bad\nconstructor: bad\n${overlong}: bad\nvalid: ok`),
+    {
+      mode: "widget",
+      widget: "weather",
+      config: { valid: "ok" }
+    }
+  );
+});
+
 test("parseBlock reports an invalid widget name instead of sniffing HTML", () => {
   assert.deepEqual(H.parseBlock("<div>Hello</div>"), {
     mode: "invalid",

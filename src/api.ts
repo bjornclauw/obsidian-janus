@@ -2,7 +2,6 @@ import { Notice, getAllTags } from "obsidian";
 import type { App, CachedMetadata, TAbstractFile, TFile } from "obsidian";
 import { JanusConfirmModal } from "./confirm";
 import {
-  DEFAULT_SETTINGS,
   errorMessage,
   extensionOf,
   isFile,
@@ -10,19 +9,18 @@ import {
   isRecord,
   localIsoDate,
   parseDateValue,
-  parseExtensionList,
   parseFileNameDate,
-  parseFolderList,
+  patchKeyProblem,
   readExpectedMtime,
   safePath,
   toPlainFrontmatter,
   utf8Bytes
 } from "./core";
+import type { WritePolicy } from "./core";
 import type {
   ApiContext,
   EventRegistration,
   FileInfo,
-  JanusSettings,
   MoveResult,
   NoteInfo,
   PlainFrontmatter,
@@ -58,7 +56,7 @@ function normalizeConfigPatch(value: unknown): ConfigPatch {
   if (entries.length > 20) throw new Error("ARGS_INVALID: too many block config fields.");
   const patch: ConfigPatch = {};
   for (const [key, item] of entries) {
-    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key) || key === "__proto__" || key === "constructor" || key === "prototype") {
+    if (patchKeyProblem(key)) {
       throw new Error(`ARGS_INVALID: invalid config key: ${key}`);
     }
     if (item === null || typeof item === "boolean") {
@@ -134,61 +132,6 @@ function matchesEventFilter(filter: NormalizedEventFilter, payload: EventPayload
   if (filter.recursive) return path.startsWith(filter.folder + "/");
   const index = path.lastIndexOf("/");
   return (index === -1 ? "" : path.slice(0, index)) === filter.folder;
-}
-
-export interface WritePolicy {
-  writeFolders: string[];
-  writeExtensions: string[];
-  readExtensions: string[];
-  maxWriteBytes: number;
-  writeFoldersInvalid: boolean;
-  confirmDelete: boolean;
-}
-
-export function parseMaxWriteBytes(value: unknown): number {
-  const max = Number(value);
-  return Number.isFinite(max)
-    ? Math.max(1024, Math.min(10485760, Math.round(max)))
-    : DEFAULT_SETTINGS.maxWriteBytes;
-}
-
-export function parsePolicy(settings: JanusSettings): WritePolicy {
-  let writeFolders: string[] = [];
-  let writeFoldersInvalid = false;
-  try {
-    writeFolders = parseFolderList(settings.writeFolders);
-  } catch (error) {
-    writeFolders = [];
-    writeFoldersInvalid = true;
-    console.warn("Janus: invalid write folders setting:", errorMessage(error));
-  }
-
-  let writeExtensions: string[];
-  try {
-    writeExtensions = parseExtensionList(settings.writeExtensions);
-  } catch {
-    writeExtensions = parseExtensionList(DEFAULT_SETTINGS.writeExtensions);
-  }
-  if (!writeExtensions.length) writeExtensions = parseExtensionList(DEFAULT_SETTINGS.writeExtensions);
-
-  let readExtensions: string[];
-  try {
-    readExtensions = parseExtensionList(settings.readExtensions);
-  } catch {
-    readExtensions = parseExtensionList(DEFAULT_SETTINGS.readExtensions);
-  }
-  if (!readExtensions.length) readExtensions = parseExtensionList(DEFAULT_SETTINGS.readExtensions);
-
-  const maxWriteBytes = parseMaxWriteBytes(settings.maxWriteBytes);
-
-  return {
-    writeFolders,
-    writeExtensions,
-    readExtensions,
-    maxWriteBytes,
-    writeFoldersInvalid,
-    confirmDelete: !!settings.confirmDelete
-  };
 }
 
 export class JanusApi {
@@ -398,10 +341,9 @@ export class JanusApi {
     if (keys.length > 30) throw new Error("ARGS_INVALID: too many frontmatter fields in one update.");
     const file = this.requireMarkdownFile(normalized);
     for (const key of keys) {
-      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key)) throw new Error(`ARGS_INVALID: invalid property name: ${key}`);
-      if (key === "__proto__" || key === "constructor" || key === "prototype") {
-        throw new Error(`ARGS_INVALID: reserved property name: ${key}`);
-      }
+      const problem = patchKeyProblem(key);
+      if (problem === "syntax") throw new Error(`ARGS_INVALID: invalid property name: ${key}`);
+      if (problem === "reserved") throw new Error(`ARGS_INVALID: reserved property name: ${key}`);
     }
     await this.app.fileManager.processFrontMatter(file, frontmatter => {
       for (const [key, value] of Object.entries(patch)) {

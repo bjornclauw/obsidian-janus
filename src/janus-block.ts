@@ -1,4 +1,4 @@
-import { ID_RE } from "./core";
+import { ID_RE, isSafePatchKey } from "./core";
 import type { WidgetConfig } from "./types";
 
 const JSON_MARKER = "@json ";
@@ -23,7 +23,7 @@ function parseConfigLines(lines: string[]): WidgetConfig {
   const config: WidgetConfig = {};
   for (const line of lines) {
     const match = line.match(/^\s*([a-zA-Z0-9_-]+)\s*:\s*(.*?)\s*$/);
-    if (!match) continue;
+    if (!match || !isSafePatchKey(match[1])) continue;
     const raw = match[2];
     const decoded = decodeConfigValue(raw);
     let value: string | number | boolean = decoded ?? raw;

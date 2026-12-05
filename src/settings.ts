@@ -1,11 +1,11 @@
 import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
-import { parseMaxWriteBytes } from "./api";
 import {
   DEFAULT_SETTINGS,
   DEFAULT_VAULT_ROOT,
   errorMessage,
   parseExtensionList,
   parseFolderList,
+  parseMaxWriteBytes,
   safePath,
   vaultPaths
 } from "./core";

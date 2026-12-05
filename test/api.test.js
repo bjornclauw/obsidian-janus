@@ -355,6 +355,9 @@ test("widget block.setConfig forwards a validated patch", async () => {
   assert.deepEqual(received, { title: "Root cause", number: 2, remove: null });
   await assert.rejects(widgetApi.block.setConfig({ bad: { nested: true } }), /ARGS_INVALID/);
   await assert.rejects(widgetApi.block.setConfig({ long: "x".repeat(501) }), /ARGS_INVALID/);
+  await assert.rejects(widgetApi.block.setConfig(JSON.parse('{"__proto__":"x"}')), /ARGS_INVALID/);
+  await assert.rejects(widgetApi.block.setConfig(JSON.parse('{"constructor":"x"}')), /ARGS_INVALID/);
+  await assert.rejects(widgetApi.block.setConfig({ ["a".repeat(65)]: "x" }), /ARGS_INVALID/);
 });
 
 test("widget events subscribe by name and unsubscribe", async () => {
@@ -474,6 +477,11 @@ test("frontmatter get and update round-trip", async () => {
   const updated = await api.frontmatterUpdate("journal/a.md", { start: "09:00", extra: null });
   assert.equal(updated.start, "09:00");
   assert.equal(Object.prototype.hasOwnProperty.call(updated, "extra"), false);
+
+  await assert.rejects(
+    api.frontmatterUpdate("journal/a.md", JSON.parse('{"__proto__":"x"}')),
+    /reserved property name/
+  );
 });
 
 test("read extensions gate vault reads", async () => {

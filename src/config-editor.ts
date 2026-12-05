@@ -1,5 +1,6 @@
 import { Modal, Notice, setIcon, Setting } from "obsidian";
 import type { App } from "obsidian";
+import { patchKeyProblem } from "./core";
 import type { ConfigPatch } from "./janus-block";
 import type { WidgetConfig } from "./types";
 
@@ -155,7 +156,7 @@ export class ConfigEditorModal extends Modal {
         }
         continue;
       }
-      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key)) {
+      if (patchKeyProblem(key)) {
         this.showError(`Invalid key: ${key}`);
         row.key.focus();
         return;

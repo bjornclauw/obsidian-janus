@@ -1,5 +1,5 @@
 import { MarkdownView, Notice, Plugin, type TAbstractFile } from "obsidian";
-import { JanusApi, parseMaxWriteBytes, parsePolicy } from "./api";
+import { JanusApi } from "./api";
 import type { StateEntry } from "./api";
 import { assetPath, readLocalAsset } from "./assets";
 import { collectAssetPaths, inlineSaveFiles } from "./inline";
@@ -16,6 +16,8 @@ import {
   parseExtensionList,
   parseFileNameDate,
   parseFolderList,
+  parseMaxWriteBytes,
+  parsePolicy,
   readExpectedMtime,
   safePath,
   toPlainFrontmatter,

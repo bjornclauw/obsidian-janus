@@ -62,10 +62,9 @@ export function parseInlineHtml(html: string, base?: string): ParsedInlineHtml {
     else scripts.push({ content: node.textContent ?? "" });
   });
 
-  const renderTemplate = new DOMParser().parseFromString(html, "text/html");
-  renderTemplate.querySelectorAll("style, script, link").forEach(node => node.remove());
-
-  const saveTemplate = new DOMParser().parseFromString(html, "text/html");
+  // One parse, one clone: mutate the source for render markup and the clone for save markup.
+  const saveTemplate = source.cloneNode(true) as Document;
+  source.querySelectorAll("style, script, link").forEach(node => node.remove());
   saveTemplate.querySelectorAll("style").forEach(node => node.remove());
   saveTemplate.querySelectorAll("script").forEach(node => {
     if (!node.getAttribute("src")) node.remove();
@@ -86,7 +85,7 @@ export function parseInlineHtml(html: string, base?: string): ParsedInlineHtml {
   }
 
   return {
-    renderMarkup: renderTemplate.body ? renderTemplate.body.innerHTML : "",
+    renderMarkup: source.body ? source.body.innerHTML : "",
     saveMarkup: saveParts.join("\n"),
     styles,
     scripts
