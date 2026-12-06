@@ -104,6 +104,10 @@ interface MountedWidget {
   cleanup: () => void;
   done: boolean;
   key: string;
+  /** Signature of the block this widget currently shows (see blockSignature). */
+  signature: string;
+  /** Set while Obsidian has removed the block and the widget waits to be re-attached. */
+  parked: boolean;
   owner: MarkdownRenderChild;
   binding: BlockBinding;
   liveConfig: WidgetConfig;
@@ -156,6 +160,7 @@ interface ResolvedBlock {
 
 interface MountEntryOptions {
   instanceKey: string;
+  signature: string;
   heightKey: string | null;
   binding: BlockBinding;
   chrome: ChromeHandle | null;
@@ -501,6 +506,7 @@ export class WidgetRenderer {
       if (!content) return;
       const mountError = this.mount(shell, label, block.config, content, ctx, api, {
         instanceKey,
+        signature: blockSignature(block),
         heightKey,
         binding: { el, ctx },
         chrome: newChrome
@@ -756,6 +762,8 @@ export class WidgetRenderer {
       host,
       done: false,
       key: options.instanceKey,
+      signature: options.signature,
+      parked: false,
       owner: child,
       binding: options.binding,
       liveConfig,
@@ -902,9 +910,18 @@ export class WidgetRenderer {
    * about to be rendered again; keep the widget alive so that render can adopt it.
    */
   private releaseOwner(entry: MountedWidget, child: MarkdownRenderChild): void {
-    if (entry.done || entry.owner !== child) return;
+    if (entry.done || entry.owner !== child || entry.parked) return;
     if (!entry.pending.length) {
-      this.cleanEntry(entry);
+      // Live Preview often removes a block and renders the identical one a moment
+      // later. Wait briefly so that render can take this widget over instead of
+      // running its script again.
+      entry.parked = true;
+      trace("widget parked", { key: entry.key, waitMs: PARK_WAIT_MS });
+      if (entry.parkTimer) clearTimeout(entry.parkTimer);
+      entry.parkTimer = setTimeout(() => {
+        entry.parkTimer = null;
+        this.cleanEntry(entry);
+      }, PARK_WAIT_MS);
       return;
     }
     entry.releasedAt = performance.now();
@@ -933,6 +950,18 @@ export class WidgetRenderer {
     const signature = blockSignature(block);
     for (const entry of this.mounted) {
       if (entry.done || entry.key !== key) continue;
+      // Parked, or its block is already out of the document but Obsidian has not
+      // unloaded it yet. A block that is still in a document belongs to another pane.
+      if ((entry.parked || !entry.binding.el.isConnected) && entry.signature === signature) {
+        trace("parked widget adopted", { key, hostStillInDocument: entry.host.isConnected });
+        entry.parked = false;
+        // The old header went away with the old block; use the freshly built one.
+        entry.chrome?.discard();
+        entry.chrome = null;
+        const usedChrome = this.adoptChrome(entry, block, binding, newChrome);
+        this.attach(entry, block.config, binding, usedChrome?.chrome ?? null, null);
+        return true;
+      }
       const at = entry.pending.findIndex(item => item.signature === signature);
       if (at === -1) continue;
       const pending = entry.pending[at];
@@ -946,6 +975,7 @@ export class WidgetRenderer {
         clearTimeout(item.timer);
         item.stopWatching?.();
       }
+      entry.signature = signature;
       const usedChrome = this.adoptChrome(entry, block, binding, newChrome);
       this.attach(entry, block.config, binding, usedChrome?.chrome ?? null, pending.state);
       return true;
@@ -1313,6 +1343,13 @@ export class WidgetRenderer {
   }
 
   /** Remove every mounted widget when the plugin unloads. */
+  /** Clean up widgets that are only waiting to be re-attached (before a forced re-render). */
+  dropParked(): void {
+    for (const entry of [...this.mounted]) {
+      if (entry.parked) this.cleanEntry(entry);
+    }
+  }
+
   destroy(): void {
     for (const entry of [...this.mounted]) this.cleanEntry(entry);
   }

@@ -39,7 +39,9 @@ const CHECKS = {
   clickAwayDuringSave: { adopted: true, scriptRuns: 0, focusLost: true },
   twoPortals: { adopted: true, scriptRuns: 1, content: 2, hosts: 2, stableFrames: false },
   manyWidgets: { adopted: true, content: 2, hosts: 100, manyWidgets: true, stableFrames: false },
-  externalEdit: { adopted: false, scriptRuns: 1, content: 2 }
+  externalEdit: { adopted: false, scriptRuns: 1, content: 2 },
+  // Live Preview rebuilds a block with identical source: the live widget must be reused.
+  rebuild: { adopted: true, scriptRuns: 0, content: 2 }
 };
 
 async function scenario(browser, variant, name, act) {
@@ -868,6 +870,9 @@ const actions = {
     if (result.afterEscape.openForms !== 0) throw new Error("dialog stayed open after Escape");
     if (result.afterEscape.layers !== 0) throw new Error(`portal layers remain ${result.afterEscape.layers}`);
   },
+  async rebuild(page) {
+    await page.evaluate(() => window.sim.changed());
+  },
   async externalEdit(page) {
     await page.evaluate(() => {
       const file = window.plugin.app.vault.getAbstractFileByPath("note.md");
@@ -884,7 +889,11 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME || un
 async function runCase(variant, name) {
   const { page, ...result } = await scenario(browser, variant, name, actions[name]);
   await page.close();
-  const expected = CHECKS[name];
+  // "detached" renders the new block while the old one is still in the document, which is
+  // indistinguishable from a second pane showing the same note, so it must remount.
+  const expected = name === "rebuild" && variant === "detached"
+    ? { ...CHECKS.rebuild, adopted: false, scriptRuns: 1 }
+    : CHECKS[name];
   const problems = [];
   if (result.errors.length) problems.push(`console: ${result.errors[0]}`);
   if (result.interrupted) problems.push(`interrupted: ${result.interrupted}`);

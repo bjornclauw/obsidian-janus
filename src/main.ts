@@ -268,6 +268,8 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
    * mention one of those widgets; null or empty re-renders every note with a janus block.
    */
   private rerenderMarkdownView(view: MarkdownView, widgetIds: ReadonlySet<string> | null = null): void {
+    // A forced re-render must never re-adopt a widget built from the old files.
+    this.renderer.dropParked();
     const text = view.editor?.getValue?.() ?? "";
     if (!/(```|~~~)janus/.test(text)) return;
     if (widgetIds && widgetIds.size && ![...widgetIds].some(id => text.includes(id))) return;
