@@ -17,6 +17,8 @@ interface PortalState {
   style: string;
   active: HTMLElement | null;
   returnFocus: HTMLElement | null;
+  /** performance.now() when the panel opened; scroll events created earlier must not close it. */
+  openedAt: number;
 }
 
 /**
@@ -168,9 +170,12 @@ export class WidgetPortal {
     // A panel scrolling inside itself is not the note scrolling.
     if (event.composedPath().some(node => node instanceof HTMLElement && this.isOpenLayer(node))) return;
 
+    // A scroll that was queued before a panel opened (a right-click that scrolled its
+    // target into view, say) can be delivered afterwards; it must not close that panel.
+    const since = event.timeStamp;
     const settings = this.getSettings();
-    if (settings.closeMenusOnScroll) this.closeByRole(role => role === "menu");
-    if (settings.closeDialogsOnScroll) this.closeByRole(role => role !== "menu");
+    if (settings.closeMenusOnScroll) this.closeByRole(role => role === "menu", since);
+    if (settings.closeDialogsOnScroll) this.closeByRole(role => role !== "menu", since);
   }
 
   handlePointerDown(event: Event): void {
@@ -205,9 +210,10 @@ export class WidgetPortal {
   }
 
   /** Close what is open and whose role matches: portalled and native panels. */
-  private closeByRole(match: (role: string) => boolean): void {
-    for (const el of Array.from(this.states.keys())) {
+  private closeByRole(match: (role: string) => boolean, since = Infinity): void {
+    for (const [el, state] of Array.from(this.states.entries())) {
       if (!match(el.getAttribute("role") ?? "")) continue;
+      if (state.openedAt > since) continue;
       el.hidden = true;
       this.restore(el);
     }
@@ -356,7 +362,8 @@ export class WidgetPortal {
       next: el.nextSibling,
       style: el.getAttribute("style") ?? "",
       active: activeElement && inside ? activeElement : null,
-      returnFocus: activeElement && !inside && activeElement.isConnected ? activeElement : null
+      returnFocus: activeElement && !inside && activeElement.isConnected ? activeElement : null,
+      openedAt: performance.now()
     };
     this.states.set(el, state);
 

@@ -654,7 +654,7 @@ const actions = {
       document.body.style.minHeight = "3000px";
       window.scrollTo(0, 100);
     });
-    await page.waitForTimeout(80);
+    await page.waitForTimeout(250);
     const dialogDefault = await page.evaluate(() =>
       window.deepAll(".cr-form").some(form => form.offsetHeight > 0)
     );
@@ -668,23 +668,39 @@ const actions = {
       window.deepAll(".cr-form").some(form => form.offsetHeight > 0)
     );
 
-    await bringCardIntoView(page);
     await page.locator(".janus-widget").first().locator(".cr-card").first()
       .click({ button: "right", position: { x: 30, y: 30 } });
     await page.waitForSelector(".cr-menu:not([hidden])");
+    // The portal only treats a menu as open once it has moved it into its layer; a scroll
+    // created before that point is deliberately ignored.
+    await page.waitForFunction(() => window.deepAll(".cr-menu").some(menu =>
+      !menu.hidden && menu.getRootNode().host?.classList.contains("janus-portal-layer")));
+    // A scroll event is stamped with its frame's start, up to one frame before the call
+    // that caused it, so scrolling in the same frame the menu opened would count as stale.
+    await page.waitForTimeout(50);
     await page.evaluate(() => window.scrollTo(0, 300));
-    await page.waitForTimeout(80);
+    await page.waitForFunction(
+      () => window.deepAll(".cr-menu").every(menu => menu.hidden),
+      undefined,
+      { timeout: 1500 }
+    ).catch(() => {});
     const menuClosed = await page.evaluate(() =>
       window.deepAll(".cr-menu").filter(menu => !menu.hidden).length
     );
 
     await page.evaluate(() => { window.plugin.settings.closeMenusOnScroll = false; });
-    await bringCardIntoView(page);
     await page.locator(".janus-widget").first().locator(".cr-card").first()
       .click({ button: "right", position: { x: 30, y: 30 } });
     await page.waitForSelector(".cr-menu:not([hidden])");
+    // The portal only treats a menu as open once it has moved it into its layer; a scroll
+    // created before that point is deliberately ignored.
+    await page.waitForFunction(() => window.deepAll(".cr-menu").some(menu =>
+      !menu.hidden && menu.getRootNode().host?.classList.contains("janus-portal-layer")));
+    // A scroll event is stamped with its frame's start, up to one frame before the call
+    // that caused it, so scrolling in the same frame the menu opened would count as stale.
+    await page.waitForTimeout(50);
     await page.evaluate(() => window.scrollTo(0, 400));
-    await page.waitForTimeout(80);
+    await page.waitForTimeout(250);
     const menuKept = await page.evaluate(() =>
       window.deepAll(".cr-menu").filter(menu => !menu.hidden).length
     );
@@ -883,13 +899,6 @@ const actions = {
     });
   }
 };
-
-// Playwright scrolls an off-screen target into view before clicking, and that scroll's
-// event can arrive after the menu opened and close it. Scroll first and let it settle.
-async function bringCardIntoView(page) {
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.waitForTimeout(80);
-}
 
 const failures = [];
 const rows = [];
