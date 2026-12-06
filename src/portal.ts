@@ -35,7 +35,7 @@ class PortalManager {
   };
 
   private readonly onResize = (): void => {
-    for (const portal of [...this.portals]) portal.closeAll();
+    for (const portal of [...this.portals]) portal.handleResize();
   };
 
   private readonly onPointerDown = (event: Event): void => {
@@ -180,6 +180,18 @@ export class WidgetPortal {
 
   handlePointerDown(event: Event): void {
     if (this.insideLayers(event)) return;
+    this.closeAll();
+  }
+
+  /**
+   * A phone keyboard resizes the viewport while someone types into a dialog;
+   * closing then would make portalled forms unusable on mobile.
+   */
+  handleResize(): void {
+    const active = this.activeElement();
+    const typing = active instanceof HTMLElement &&
+      (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
+    if (typing) return;
     this.closeAll();
   }
 

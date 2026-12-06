@@ -41,7 +41,9 @@ const CHECKS = {
   manyWidgets: { adopted: true, content: 2, hosts: 100, manyWidgets: true, stableFrames: false },
   externalEdit: { adopted: false, scriptRuns: 1, content: 2 },
   // Live Preview rebuilds a block with identical source: the live widget must be reused.
-  rebuild: { adopted: true, scriptRuns: 0, content: 2 }
+  rebuild: { adopted: true, scriptRuns: 0, content: 2 },
+  // A phone keyboard resizes the viewport while a dialog field has focus.
+  dialogKeyboardResize: { adopted: true, scriptRuns: 0, keyboard: true }
 };
 
 async function scenario(browser, variant, name, act) {
@@ -888,6 +890,23 @@ const actions = {
     if (result.afterEscape.openForms !== 0) throw new Error("dialog stayed open after Escape");
     if (result.afterEscape.layers !== 0) throw new Error(`portal layers remain ${result.afterEscape.layers}`);
   },
+  async dialogKeyboardResize(page, result) {
+    await page.locator(".janus-widget").first().locator(".cr-card").first()
+      .dblclick({ position: { x: 40, y: 30 } });
+    await page.waitForSelector(".cr-form");
+    await page.evaluate(() => window.deepAll(".cr-form input, .cr-form textarea")[0]?.focus());
+    await page.waitForTimeout(100);
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: size.width, height: Math.round(size.height * 0.55) });
+    await page.waitForTimeout(250);
+    const openWhileTyping = await page.evaluate(() => window.deepAll(".cr-form").some(form => form.offsetHeight > 0));
+    await page.evaluate(() => document.activeElement?.blur?.() || window.deepAll(".cr-form *").forEach(el => el.blur?.()));
+    await page.setViewportSize(size);
+    await page.waitForTimeout(250);
+    const closedWhenIdle = await page.evaluate(() => !window.deepAll(".cr-form").some(form => form.offsetHeight > 0));
+    result.keyboardOk = openWhileTyping && closedWhenIdle;
+    result.keyboard = { openWhileTyping, closedWhenIdle };
+  },
   async rebuild(page) {
     await page.evaluate(() => window.sim.changed());
   },
@@ -960,6 +979,9 @@ async function runCase(variant, name) {
   }
   if (expected.nativeSettings && !result.nativeSettingsOk) {
     problems.push(`native scroll settings ${JSON.stringify(result.nativeSettings)}`);
+  }
+  if (expected.keyboard && !result.keyboardOk) {
+    problems.push(`keyboard resize ${JSON.stringify(result.keyboard)}`);
   }
   if (expected.portalSettings && !result.portalSettingsOk) {
     problems.push(`portal scroll settings ${JSON.stringify(result.portalSettings)}`);
