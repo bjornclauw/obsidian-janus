@@ -322,6 +322,8 @@ class OpenUiBlock {
   private scheduled = false;
   private destroyed = false;
   private renderToken = 0;
+  /** Signature of the markup currently on screen; null until the first render. */
+  private shownSignature: string | null = null;
 
   private readonly onContentClick = (event: MouseEvent): void => {
     if (this.options.handle.handleContentClick?.(event)) {
@@ -375,6 +377,7 @@ class OpenUiBlock {
     );
     const errors = [...diagnostics.map(error => error.message), ...rendered.errors];
     if (!errors.length) this.mountFn = rendered.mount ?? null;
+    if (this.shownSignature === null && !errors.length) this.shownSignature = markupSignature(rendered.markup);
     return {
       markup: rendered.markup,
       errors,
@@ -431,6 +434,13 @@ class OpenUiBlock {
       console.error("Janus OpenUI re-render errors:", message);
       return;
     }
+    // Most state changes do not alter what is on screen. Swapping identical markup would
+    // still reset scroll, <details>, selection, animations and component mount state.
+    const signature = markupSignature(next.markup);
+    if (signature === this.shownSignature) {
+      this.options.handle.openui.markdown?.discard?.(next.markup);
+      return;
+    }
     const markup = await hydrateOpenUiMarkup(next.markup, this.options.handle.openui.markdown);
     if (token !== this.renderToken || this.destroyed || !this.root || !this.body) return;
     const focus = captureFocus(this.root);
@@ -443,6 +453,7 @@ class OpenUiBlock {
     }
     this.cleanup = null;
     this.body.innerHTML = markup;
+    this.shownSignature = signature;
     const cleanup = this.mountFn?.(this.root, this.config);
     this.cleanup = typeof cleanup === "function" ? cleanup : null;
     restoreFocus(this.root, focus);
@@ -490,6 +501,11 @@ function evaluationLibrary(runtime: OpenUiRuntime): Library {
     components[name] = { name, props: { shape: {} } };
   }
   return { components } as unknown as Library;
+}
+
+/** Markdown placeholders carry a per-render counter; ignore it when comparing markup. */
+function markupSignature(markup: string): string {
+  return markup.replace(/(data-janus-markdown(?:-inline)?=")janus-md-(?:inline-)?\d+"/g, '$1"');
 }
 
 /** Resolve Markdown placeholders before markup reaches the shadow, to avoid a blank frame. */
@@ -591,6 +607,21 @@ export async function renderOpenUi(
     const message = `Unresolved OpenUI references: ${result.meta.unresolved.join(", ")}.`;
     errors.push(message);
     diagnostics.push(diagnostic("parser", "parse-failed", message));
+  }
+  // Parsed but never executed: without this the UI would render with empty data and no hint.
+  if (result.queryStatements?.length) {
+    const message = "Query(...) is not available in Janus yet. Use $variables and literal data instead.";
+    errors.push(message);
+    diagnostics.push(diagnostic("query", "query-unsupported", message, {
+      statementId: result.queryStatements[0]?.statementId
+    }));
+  }
+  if (result.mutationStatements?.length) {
+    const message = "Mutation(...) is not available in Janus yet. Use @Set and @Reset on $variables instead.";
+    errors.push(message);
+    diagnostics.push(diagnostic("mutation", "mutation-unsupported", message, {
+      statementId: result.mutationStatements[0]?.statementId
+    }));
   }
   if (!result.root) {
     if (!errors.length) {

@@ -22,10 +22,12 @@ const program = [
   '@openui',
   '$count = 0',
   '$saved = "not saved"',
+  '$noise = 0',
   'root = Stack([',
   '  Counter($count),',
   '  Button("Increment", @Set($count, $count + 1)),',
   '  Button("Reset", @Reset($count), "secondary"),',
+  '  Button("Noise", @Set($noise, $noise + 1), "secondary"),',
   '  Form("demo", [',
   '    FormControl("Email", "email", { required: true, minLength: 3 }, "")',
   '  ], [',
@@ -190,6 +192,24 @@ assert(focus.value === "abc" && focus.start === 3 && focus.end === 3, "caret sho
 await click("Save");
 await shadowText(".pinned-callout-text", "saved");
 assert((await callout()) === "saved", "valid form should run @Set");
+
+// A state change that does not alter the markup must not replace the DOM (no flicker);
+// one that does alter it must.
+await page.evaluate(() => {
+  document.querySelector(".janus-widget").shadowRoot.querySelector(".pinned-image").dataset.marker = "kept";
+});
+await click("Noise");
+await page.waitForTimeout(250);
+const afterNoise = await page.evaluate(
+  () => document.querySelector(".janus-widget").shadowRoot.querySelector(".pinned-image")?.dataset.marker
+);
+assert(afterNoise === "kept", "an unrelated state change must not replace the rendered DOM");
+await click("Increment");
+await shadowText(".pinned-counter", "1");
+const afterChange = await page.evaluate(
+  () => document.querySelector(".janus-widget").shadowRoot.querySelector(".pinned-image")?.dataset.marker
+);
+assert(afterChange === undefined, "a visible change must still re-render");
 
 const markdown = await page.evaluate(() => {
   const host = document.querySelector(".janus-widget");

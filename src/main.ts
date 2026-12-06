@@ -42,11 +42,11 @@ import {
   updateConfig,
   widgetBlockSource
 } from "./janus-block";
-import { WidgetRenderer } from "./renderer";
+import { createScopedTimers, WidgetRenderer } from "./renderer";
 import { openUiSystemPrompt, renderOpenUi, renderOpenUiTree } from "./openui";
 import { formatOpenUiErrorDetails, formatOpenUiProblem, renderOpenUiError } from "./openui-error";
 import { createOpenUiRuntime, OPENUI_STATE_PREFIX, openExternalUrl } from "./openui-runtime";
-import { createOpenUiHost, OPENUI_MARKDOWN_CSS } from "./openui-host";
+import { createOpenUiHost, neutralizeCodeFences, OPENUI_MARKDOWN_CSS } from "./openui-host";
 import {
   OpenUiPackRegistry,
   buildLibrarySchema,
@@ -64,6 +64,8 @@ import { JanusSettingTab } from "./settings";
 import type { SettingsHost } from "./settings";
 import type { JanusSettings } from "./types";
 
+declare const require: (id: string) => unknown;
+
 export default class JanusPlugin extends Plugin implements SettingsHost {
   settings: JanusSettings = { ...DEFAULT_SETTINGS };
 
@@ -72,6 +74,9 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
   private renderer!: WidgetRenderer;
   private save!: InlineSaveController;
   private packReloadTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastScriptPermission: boolean | null = null;
+  /** Widget ids changed since the last reload; null means "any note may be affected". */
+  private pendingWidgetIds: Set<string> | null = new Set();
   private widgetReloadTimer: ReturnType<typeof setTimeout> | null = null;
 
   async onload(): Promise<void> {
@@ -111,11 +116,20 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
       if (isPackPath(file.path) || isPackPath(oldPath)) reloadPacksOnChange();
     }));
 
-    const reloadWidgetsOnChange = (): void => {
+    const reloadWidgetsOnChange = (...paths: string[]): void => {
+      const root = vaultPaths(effectiveVaultRoot(this.settings.vaultRoot)).widgets;
+      for (const path of paths) {
+        const id = path.startsWith(`${root}/`) ? path.slice(root.length + 1).split("/")[0] : "";
+        // A change that is not inside one widget folder could affect any note.
+        if (!id || !path.slice(root.length + 1).includes("/")) this.pendingWidgetIds = null;
+        else if (this.pendingWidgetIds) this.pendingWidgetIds.add(id);
+      }
       if (this.widgetReloadTimer) clearTimeout(this.widgetReloadTimer);
       this.widgetReloadTimer = setTimeout(() => {
         this.widgetReloadTimer = null;
-        this.rerenderMarkdownPreviews();
+        const ids = this.pendingWidgetIds;
+        this.pendingWidgetIds = new Set();
+        this.rerenderMarkdownPreviews(ids);
       }, 250);
     };
     const isWidgetPath = (path: string): boolean => {
@@ -123,16 +137,16 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
       return path === root || path.startsWith(`${root}/`);
     };
     this.registerEvent(this.app.vault.on("modify", file => {
-      if (isWidgetPath(file.path)) reloadWidgetsOnChange();
+      if (isWidgetPath(file.path)) reloadWidgetsOnChange(file.path);
     }));
     this.registerEvent(this.app.vault.on("create", file => {
-      if (isWidgetPath(file.path)) reloadWidgetsOnChange();
+      if (isWidgetPath(file.path)) reloadWidgetsOnChange(file.path);
     }));
     this.registerEvent(this.app.vault.on("delete", file => {
-      if (isWidgetPath(file.path)) reloadWidgetsOnChange();
+      if (isWidgetPath(file.path)) reloadWidgetsOnChange(file.path);
     }));
     this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
-      if (isWidgetPath(file.path) || isWidgetPath(oldPath)) reloadWidgetsOnChange();
+      if (isWidgetPath(file.path) || isWidgetPath(oldPath)) reloadWidgetsOnChange(file.path, oldPath);
     }));
 
     this.register(() => {
@@ -182,9 +196,15 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
 
   async loadSettings(): Promise<void> {
     this.settings = normalizeSettings(await this.loadData());
+    const scriptsChanged =
+      this.lastScriptPermission !== null && this.lastScriptPermission !== this.settings.enableJavaScript;
+    this.lastScriptPermission = this.settings.enableJavaScript;
 
     this.api = new JanusApi(this.app, parsePolicy(this.settings), this.stateStore);
     this.applyVaultFolderVisibility();
+    // Mounted widgets keep running the code they started with, so re-render them
+    // as soon as the permission flips.
+    if (scriptsChanged && this.renderer) this.reloadOpenUiPacks();
   }
 
   async saveSettings(): Promise<void> {
@@ -243,8 +263,14 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
     this.rerenderMarkdownPreviews();
   }
 
-  private rerenderMarkdownView(view: MarkdownView): void {
-    if (!view.editor?.getValue?.().includes("```janus")) return;
+  /**
+   * Re-render the janus blocks of one note. `widgetIds` limits the work to notes that
+   * mention one of those widgets; null or empty re-renders every note with a janus block.
+   */
+  private rerenderMarkdownView(view: MarkdownView, widgetIds: ReadonlySet<string> | null = null): void {
+    const text = view.editor?.getValue?.() ?? "";
+    if (!/(```|~~~)janus/.test(text)) return;
+    if (widgetIds && widgetIds.size && ![...widgetIds].some(id => text.includes(id))) return;
 
     if (view.getMode() === "preview") {
       view.previewMode?.rerender?.(true);
@@ -253,7 +279,7 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
 
     const editor = view.editor as unknown as {
       cm?: {
-        state: { doc: { length: number }; selection: unknown };
+        state: { doc: { length: number; toString: () => string }; selection: unknown };
         dispatch: (transaction: unknown) => void;
         scrollDOM?: { scrollTop: number };
       };
@@ -264,19 +290,42 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
       return;
     }
 
+    // Live Preview only rebuilds a block widget when its covered text goes away, so the
+    // document is emptied and restored. Both steps are kept out of the undo history, and
+    // a failure in between always restores the text so the note is never left empty.
     const scrollTop = cm.scrollDOM?.scrollTop ?? 0;
-    const text = cm.state.doc;
     const selection = cm.state.selection;
-    cm.dispatch({ changes: { from: 0, to: text.length } });
-    cm.dispatch({ changes: { from: 0, to: cm.state.doc.length, insert: text }, selection });
+    const current = cm.state.doc.toString();
+    let annotations: unknown;
+    try {
+      // Provided by Obsidian at runtime (listed as external in the bundler config).
+      const { Transaction } = require("@codemirror/state") as {
+        Transaction: { addToHistory: { of: (value: boolean) => unknown } };
+      };
+      annotations = Transaction.addToHistory.of(false);
+    } catch {
+      // Without the annotation the reload lands in the undo history; still safe.
+    }
+    try {
+      cm.dispatch({
+        changes: { from: 0, to: cm.state.doc.length },
+        ...(annotations ? { annotations } : {})
+      });
+    } finally {
+      cm.dispatch({
+        changes: { from: 0, to: cm.state.doc.length, insert: current },
+        selection,
+        ...(annotations ? { annotations } : {})
+      });
+    }
     window.requestAnimationFrame(() => {
       if (cm.scrollDOM) cm.scrollDOM.scrollTop = scrollTop;
     });
   }
 
-  private rerenderMarkdownPreviews(): void {
+  private rerenderMarkdownPreviews(widgetIds: ReadonlySet<string> | null = null): void {
     for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
-      if (leaf.view instanceof MarkdownView) this.rerenderMarkdownView(leaf.view);
+      if (leaf.view instanceof MarkdownView) this.rerenderMarkdownView(leaf.view, widgetIds);
     }
   }
 
@@ -349,6 +398,8 @@ export const _internals = {
   OPENUI_STATE_PREFIX,
   openExternalUrl,
   createOpenUiHost,
+  createScopedTimers,
+  neutralizeCodeFences,
   iconCategoryFallback,
   iconLookupNames,
   highlightCode,

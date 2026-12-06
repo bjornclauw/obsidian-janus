@@ -46,3 +46,6 @@ jobs:
 
       - name: OpenUI local interaction tests
         run: npm run test:browser:openui
+
+      - name: Markup sanitizer tests
+        run: npm run test:browser:sanitize

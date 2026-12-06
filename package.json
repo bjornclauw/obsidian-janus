@@ -11,6 +11,7 @@
     "test:browser": "node test/browser/run.mjs",
     "test:browser:smoke": "node test/browser/smoke.mjs",
     "test:browser:openui": "node test/browser/openui.mjs",
+    "test:browser:sanitize": "node test/browser/sanitize.mjs",
     "demo": "node test/browser/demo.mjs"
   },
   "keywords": [

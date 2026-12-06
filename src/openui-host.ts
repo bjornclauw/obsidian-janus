@@ -1,5 +1,6 @@
 import { getIcon, MarkdownRenderer, normalizePath } from "obsidian";
 import type { App, Component } from "obsidian";
+import { safePath } from "./core";
 import { iconLookupNames } from "./icons";
 import type { OpenUiHostBridges } from "./openui-runtime";
 
@@ -165,6 +166,47 @@ function isExternalPath(src: string): boolean {
   return /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith("//");
 }
 
+/** Remote images are fine in <img>; schemes that reach scripts or local files are not. */
+function isAllowedRemoteImage(src: string): boolean {
+  return /^https?:\/\//i.test(src) || /^data:image\//i.test(src);
+}
+
+/** Fence languages that only ever display code; every other fence is shown as plain text. */
+const DISPLAY_FENCE_LANGUAGES = new Set([
+  "", "text", "txt", "plain", "plaintext", "md", "markdown", "json", "yaml", "yml", "toml", "ini", "xml",
+  "html", "css", "scss", "js", "javascript", "jsx", "ts", "typescript", "tsx", "bash", "sh", "shell",
+  "zsh", "powershell", "python", "py", "ruby", "rb", "php", "java", "kotlin", "swift", "c", "cpp", "csharp",
+  "cs", "go", "rust", "rs", "sql", "diff", "csv", "tsv", "graphql", "lua", "r", "perl", "scala", "dart"
+]);
+
+/**
+ * Markdown inside an OpenUI document may come from a model or from vault data. Obsidian
+ * hands every fenced block to whichever plugin registered that language (janus,
+ * dataviewjs, js-engine, ...), so a fence in this text could run code that the OpenUI
+ * block itself never asked for. Fences outside a display-only allowlist are re-labelled
+ * "text" so they render as inert code.
+ */
+export function neutralizeCodeFences(text: string): string {
+  const lines = text.split("\n");
+  let open: { char: string; length: number } | null = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    const match = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(lines[index]);
+    if (!match) continue;
+    const [, indent, fence, rest] = match;
+    if (open) {
+      if (fence[0] === open.char && fence.length >= open.length && rest.trim() === "") open = null;
+      continue;
+    }
+    // A backtick fence cannot have backticks in its info string; that is inline code.
+    if (fence[0] === "`" && rest.includes("`")) continue;
+    open = { char: fence[0], length: fence.length };
+    const info = rest.trim();
+    const language = info.split(/[\s{]/)[0].toLowerCase();
+    if (!DISPLAY_FENCE_LANGUAGES.has(language)) lines[index] = `${indent}${fence}text`;
+  }
+  return lines.join("\n");
+}
+
 interface PendingMarkdown {
   text: string;
   inline: boolean;
@@ -188,6 +230,11 @@ export function createOpenUiHost(options: OpenUiHostOptions): OpenUiHostBridges 
       pending.set(id, { text: value, inline: true });
       return `<span class="janus-openui-inline-markdown" data-janus-markdown-inline="${id}">${fallbackInlineHtml(value)}</span>`;
     },
+    discard(markup: string): void {
+      for (const match of String(markup).matchAll(/data-janus-markdown(?:-inline)?="([^"]+)"/g)) {
+        pending.delete(match[1]);
+      }
+    },
     async hydrate(root: HTMLElement): Promise<void> {
       const placeholders = Array.from(root.querySelectorAll<HTMLElement>(
         "[data-janus-markdown], [data-janus-markdown-inline]"
@@ -206,7 +253,7 @@ export function createOpenUiHost(options: OpenUiHostOptions): OpenUiHostBridges 
         if (target === element) element.replaceChildren();
         try {
           const render = options.renderMarkdown ?? MarkdownRenderer.render;
-          await render(options.app, entry.text, target, options.sourcePath, options.component);
+          await render(options.app, neutralizeCodeFences(entry.text), target, options.sourcePath, options.component);
           if (entry.inline) {
             if (target !== element) {
               flattenInline(target);
@@ -240,13 +287,15 @@ export function createOpenUiHost(options: OpenUiHostOptions): OpenUiHostBridges 
     },
     highlight: options.highlight,
     resolveAsset: src => {
-      if (!src || isExternalPath(src)) return src;
+      if (!src) return src;
+      if (isExternalPath(src)) return isAllowedRemoteImage(src) ? src : "";
       try {
         const file = options.app.metadataCache?.getFirstLinkpathDest?.(src, options.sourcePath);
         if (file) return options.app.vault.getResourcePath(file);
-        return options.app.vault.adapter.getResourcePath(normalizePath(src));
+        // Same path rules as every other vault path: no "..", no hidden folders.
+        return options.app.vault.adapter.getResourcePath(normalizePath(safePath(src)));
       } catch {
-        return src;
+        return "";
       }
     },
     handleContentClick: event => {

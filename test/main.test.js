@@ -1705,3 +1705,133 @@ test("a config write produces the signature the widget expects to see rendered",
     H.blockSignature({ mode: "widget", widget: "vertical-cards", config: { card1: "{\"width\":60}", card2: "line one\nline two" } })
   );
 });
+
+test("JavaScript is off by default and only an explicit true turns it on", () => {
+  assert.equal(H.DEFAULT_SETTINGS.enableJavaScript, false);
+  assert.equal(H.normalizeSettings(null).enableJavaScript, false);
+  assert.equal(H.normalizeSettings({ enableJavaScript: "true" }).enableJavaScript, false);
+  assert.equal(H.normalizeSettings({ enableJavaScript: 1 }).enableJavaScript, false);
+  assert.equal(H.normalizeSettings({ enableJavaScript: true }).enableJavaScript, true);
+});
+
+test("the pack registry never reads or runs pack code while JavaScript is off", async () => {
+  const files = pinnedPackFiles();
+  let reads = 0;
+  const app = openUiTestApp(files);
+  const read = app.vault.adapter.read;
+  app.vault.adapter.read = async file => {
+    reads += 1;
+    return read(file);
+  };
+  let allowed = false;
+  const registry = new H.OpenUiPackRegistry(app, () => "Janus/openui/packs", () => allowed);
+  assert.equal(await registry.getRuntime(), null);
+  assert.equal(reads, 0);
+
+  allowed = true;
+  registry.reset();
+  assert.notEqual(await registry.getRuntime(), null);
+  assert.ok(reads > 0);
+});
+
+test("OpenUI markdown re-labels fences that other plugins would execute", () => {
+  const fenced = (lang, body = "x") => `\`\`\`${lang}\n${body}\n\`\`\``;
+  for (const lang of ["janus", "dataviewjs", "dataview", "js-engine", "tasks", "JANUS"]) {
+    assert.equal(H.neutralizeCodeFences(fenced(lang)), fenced("text"), lang);
+  }
+  assert.equal(H.neutralizeCodeFences("~~~janus @inline\n<script>1</script>\n~~~"), "~~~text\n<script>1</script>\n~~~");
+  assert.equal(H.neutralizeCodeFences("   ```dataviewjs\nx\n   ```"), "   ```text\nx\n   ```");
+  // Display-only languages, bare fences and attribute-style info strings stay as written.
+  for (const lang of ["", "js", "TypeScript", "json", "python"]) {
+    assert.equal(H.neutralizeCodeFences(fenced(lang)), fenced(lang), lang);
+  }
+  // Content that only looks like a fence is data, not a new block.
+  const nested = "````md\n```janus\nx\n```\n````";
+  assert.equal(H.neutralizeCodeFences(nested), nested);
+  // Inline code with three backticks is not a fence.
+  assert.equal(H.neutralizeCodeFences("```janus``` inline"), "```janus``` inline");
+  // Text after a closed fence is still inspected.
+  assert.equal(
+    H.neutralizeCodeFences("```js\na\n```\n\n```janus\nb\n```"),
+    "```js\na\n```\n\n```text\nb\n```"
+  );
+});
+
+test("OpenUI asset bridge blocks script, file and traversal paths", () => {
+  const host = H.createOpenUiHost({
+    app: {
+      vault: { adapter: { getResourcePath: path => `app://${path}` }, getResourcePath: file => `app://${file.path}` },
+      metadataCache: { getFirstLinkpathDest: () => null }
+    },
+    sourcePath: "Notes/a.md",
+    component: {}
+  });
+  assert.equal(host.resolveAsset("https://example.com/a.png"), "https://example.com/a.png");
+  assert.equal(host.resolveAsset("data:image/png;base64,AAAA"), "data:image/png;base64,AAAA");
+  for (const bad of ["javascript:alert(1)", "file:///etc/passwd", "app://local/x", "//evil/x.png", "data:text/html,<b>"]) {
+    assert.equal(host.resolveAsset(bad), "", bad);
+  }
+  assert.equal(host.resolveAsset("../secret.png"), "");
+  assert.equal(host.resolveAsset(".obsidian/plugins/x.png"), "");
+  assert.equal(host.resolveAsset("assets/a.png"), "app://assets/a.png");
+});
+
+test("OpenUI rejects Query and Mutation instead of rendering empty data", async () => {
+  const registry = new H.OpenUiPackRegistry(openUiTestApp(pinnedPackFiles()), () => "Janus/openui/packs");
+  const query = await H.renderOpenUi(
+    'rows = Query("vault_notes", {folder: "a"}, {rows: []})\nroot = Stack([Counter(0)])',
+    registry,
+    {},
+    {}
+  );
+  assert.ok(query.errors.some(message => /Query\(\.\.\.\) is not available/.test(message)), JSON.stringify(query.errors));
+  assert.equal(query.markup, "");
+  assert.equal(query.diagnostics.some(item => item.code === "query-unsupported"), true);
+
+  const mutation = await H.renderOpenUi(
+    'save = Mutation("vault_write", {path: "a.md"})\nroot = Stack([Counter(0)])',
+    registry,
+    {},
+    {}
+  );
+  assert.equal(mutation.diagnostics.some(item => item.code === "mutation-unsupported"), true);
+});
+
+test("write access defaults to the Janus data folder, following a custom root", () => {
+  assert.equal(H.DEFAULT_SETTINGS.writeFolders, "Janus/data");
+  assert.equal(H.normalizeSettings(null).writeFolders, "Janus/data");
+  assert.equal(H.normalizeSettings({ vaultRoot: "Apps" }).writeFolders, "Apps/data");
+  // An explicit empty value is still honoured as "whole vault".
+  assert.equal(H.normalizeSettings({ writeFolders: "" }).writeFolders, "");
+});
+
+test("scoped timers stop intervals, timeouts, frames and observers on cleanup", async () => {
+  const frameHost = {
+    setTimeout, clearTimeout, setInterval, clearInterval,
+    requestAnimationFrame: callback => setTimeout(() => callback(0), 1),
+    cancelAnimationFrame: id => clearTimeout(id),
+    ResizeObserver: class { constructor() { this.connected = true; } disconnect() { this.connected = false; } }
+  };
+  const timers = H.createScopedTimers(frameHost);
+  const g = timers.globals;
+  let ticks = 0;
+  let late = 0;
+  let frames = 0;
+  g.setInterval(() => { ticks += 1; }, 5);
+  g.setTimeout(() => { late += 1; }, 300);
+  g.requestAnimationFrame(() => { frames += 1; });
+  const doneTimeout = new Promise(resolve => g.setTimeout(resolve, 1));
+  const observer = new g.ResizeObserver(() => {});
+  const cleared = g.setTimeout(() => { late += 100; }, 10);
+  g.clearTimeout(cleared);
+  await doneTimeout;
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(ticks > 0 && frames === 1);
+
+  timers.cleanup();
+  const seen = ticks;
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.equal(ticks, seen, "interval must stop after cleanup");
+  assert.equal(late, 0, "pending timeout must not fire after cleanup");
+  assert.equal(observer.connected, false, "observer must be disconnected");
+});

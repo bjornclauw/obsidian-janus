@@ -109,7 +109,7 @@ async function scenario(browser, variant, name, act) {
     window.runs = 0;
     window.Function = new Proxy(Function, {
       construct(target, args, newTarget) {
-        if (args.length === 6) window.runs++;
+        if (args[0] === "janus" && args[1] === "root" && args[4] === "window") window.runs++;
         return Reflect.construct(target, args, newTarget);
       }
     });

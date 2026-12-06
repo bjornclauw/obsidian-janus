@@ -253,7 +253,9 @@ export class OpenUiPackRegistry {
 
   constructor(
     private readonly app: App,
-    private readonly packsRoot: () => string
+    private readonly packsRoot: () => string,
+    /** Pack render.js is user code; it only loads while the global JavaScript permission is on. */
+    private readonly allowCode: () => boolean = () => true
   ) {}
 
   reset(): void {
@@ -273,6 +275,7 @@ export class OpenUiPackRegistry {
   }
 
   private async load(): Promise<OpenUiRuntime | null> {
+    if (!this.allowCode()) return null;
     const adapter = this.app.vault.adapter;
     let listing: { files: string[]; folders: string[] };
     try {

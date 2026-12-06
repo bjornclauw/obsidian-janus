@@ -1,3 +1,4 @@
+import { stripActiveContent } from "./sanitize";
 import { MarkdownRenderChild, Notice } from "obsidian";
 import type { App, MarkdownPostProcessorContext } from "obsidian";
 import type { JanusApi } from "./api";
@@ -191,8 +192,17 @@ function createScopedDocument(
   shadow: ShadowRoot,
   htmlEl: HTMLElement,
   headEl: HTMLElement,
-  bodyEl: HTMLElement
+  bodyEl: HTMLElement,
+  portal: Pick<WidgetPortal, "query" | "queryAll" | "activeElement">
 ): Document {
+  // Menus and dialogs move out of the shadow root into the portal layer while open;
+  // lookups must still find them or `document.getElementById("menu")` returns null.
+  const find = (selector: string): Element | null => shadow.querySelector(selector) ?? portal.query(selector);
+  const findAll = (selector: string): Element[] => {
+    const found = new Set<Element>(shadow.querySelectorAll(selector));
+    for (const el of portal.queryAll(selector)) found.add(el);
+    return Array.from(found);
+  };
   return new Proxy(document, {
     get: (target, property) => {
       switch (property) {
@@ -205,15 +215,17 @@ function createScopedDocument(
         case "readyState":
           return "complete";
         case "getElementById":
-          return (id: string): HTMLElement | null => shadow.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
+          return (id: string): HTMLElement | null => find(`#${CSS.escape(id)}`) as HTMLElement | null;
         case "querySelector":
-          return (selector: string): Element | null => shadow.querySelector(selector);
+          return (selector: string): Element | null => find(selector);
         case "querySelectorAll":
-          return (selector: string): NodeListOf<Element> => shadow.querySelectorAll(selector);
+          return (selector: string): Element[] => findAll(selector);
         case "getElementsByClassName":
-          return (name: string): NodeListOf<Element> => shadow.querySelectorAll(`.${CSS.escape(name)}`);
+          return (name: string): Element[] => findAll(`.${CSS.escape(name)}`);
         case "getElementsByTagName":
-          return (name: string): NodeListOf<Element> => shadow.querySelectorAll(name);
+          return (name: string): Element[] => findAll(name);
+        case "activeElement":
+          return portal.activeElement() ?? shadow.activeElement;
         case "addEventListener":
           return (
             type: string,
@@ -245,16 +257,104 @@ function createScopedDocument(
   }) as Document;
 }
 
+/**
+ * Timers, animation frames and observers a widget starts are tracked so they stop when
+ * the widget unloads. Live Preview destroys and recreates block widgets constantly; an
+ * untracked setInterval would keep running (and keep detached DOM alive) every time.
+ */
+export interface ScopedTimers {
+  globals: Record<string, unknown>;
+  cleanup(): void;
+}
+
+export function createScopedTimers(host: Window = window): ScopedTimers {
+  const timeouts = new Set<number>();
+  const intervals = new Set<number>();
+  const frames = new Set<number>();
+  const observers = new Set<{ disconnect(): void }>();
+
+  const globals: Record<string, unknown> = {
+    setTimeout: (handler: TimerHandler, delay?: number, ...args: unknown[]): number => {
+      if (typeof handler !== "function") return host.setTimeout(handler, delay);
+      const id: number = host.setTimeout((...rest: unknown[]) => {
+        timeouts.delete(id);
+        (handler as (...values: unknown[]) => void)(...rest);
+      }, delay, ...args);
+      timeouts.add(id);
+      return id;
+    },
+    clearTimeout: (id?: number): void => {
+      if (id !== undefined) timeouts.delete(id);
+      host.clearTimeout(id);
+    },
+    setInterval: (handler: TimerHandler, delay?: number, ...args: unknown[]): number => {
+      const id = host.setInterval(handler, delay, ...args);
+      if (typeof handler === "function") intervals.add(id);
+      return id;
+    },
+    clearInterval: (id?: number): void => {
+      if (id !== undefined) intervals.delete(id);
+      host.clearInterval(id);
+    },
+    requestAnimationFrame: (callback: FrameRequestCallback): number => {
+      const id: number = host.requestAnimationFrame(time => {
+        frames.delete(id);
+        callback(time);
+      });
+      frames.add(id);
+      return id;
+    },
+    cancelAnimationFrame: (id: number): void => {
+      frames.delete(id);
+      host.cancelAnimationFrame(id);
+    }
+  };
+
+  for (const name of ["MutationObserver", "ResizeObserver", "IntersectionObserver"] as const) {
+    const Native = (host as unknown as Record<string, unknown>)[name] as
+      (new (...args: unknown[]) => { disconnect(): void }) | undefined;
+    if (typeof Native !== "function") continue;
+    globals[name] = class extends Native {
+      constructor(...args: unknown[]) {
+        super(...args);
+        observers.add(this);
+      }
+      disconnect(): void {
+        observers.delete(this);
+        super.disconnect();
+      }
+    };
+  }
+
+  return {
+    globals,
+    cleanup(): void {
+      for (const id of timeouts) host.clearTimeout(id);
+      for (const id of intervals) host.clearInterval(id);
+      for (const id of frames) host.cancelAnimationFrame(id);
+      for (const observer of Array.from(observers)) observer.disconnect();
+      timeouts.clear();
+      intervals.clear();
+      frames.clear();
+      observers.clear();
+    }
+  };
+}
+
 function createScopedWindow(
   scopedDocument: Document,
   api: WidgetApi,
-  windowListeners: Set<WindowListenerEntry>
+  windowListeners: Set<WindowListenerEntry>,
+  timers: ScopedTimers
 ): Window {
   return new Proxy(window, {
     get: (target, property) => {
       if (property === "document") return scopedDocument;
       if (property === "janus") return api;
       if (property === "parent" || property === "top") return target;
+      if (typeof property === "string" && Object.prototype.hasOwnProperty.call(timers.globals, property)) {
+        return timers.globals[property];
+      }
       if (property === "addEventListener") {
         return (
           type: string,
@@ -306,7 +406,11 @@ export class WidgetRenderer {
     private readonly getSettings: () => JanusSettings,
     private readonly save: InlineSaveController
   ) {
-    this.openUi = new OpenUiPackRegistry(app, () => openUiPacksPath(this.getSettings().vaultRoot));
+    this.openUi = new OpenUiPackRegistry(
+      app,
+      () => openUiPacksPath(this.getSettings().vaultRoot),
+      () => this.getSettings().enableJavaScript === true
+    );
   }
 
   /** Drop the cached OpenUI pack runtime so the next render reads the vault again. */
@@ -367,6 +471,12 @@ export class WidgetRenderer {
         text: "Janus: inline and OpenUI blocks are disabled in settings.",
         cls: "janus-error"
       });
+      return;
+    }
+
+    if (block.mode === "openui" && this.getSettings().enableJavaScript !== true) {
+      chrome?.setError("JavaScript is disabled in settings.");
+      this.renderScriptsDisabled(el, "OpenUI blocks need component packs, which are JavaScript.");
       return;
     }
 
@@ -484,6 +594,26 @@ export class WidgetRenderer {
     };
   }
 
+  /** Visible "scripts are off" notice with a shortcut to the setting. */
+  private renderScriptsDisabled(parent: ParentNode, reason: string): void {
+    const notice = document.createElement("div");
+    notice.className = "janus-error janus-js-disabled";
+    notice.append(`Janus: JavaScript is disabled. ${reason} `);
+    const button = document.createElement("button");
+    button.textContent = "Open settings";
+    button.addEventListener("click", () => this.openSettings());
+    notice.append(button);
+    parent.append(notice);
+  }
+
+  private openSettings(): void {
+    const setting = (this.app as unknown as {
+      setting?: { open?: () => void; openTabById?: (id: string) => void };
+    }).setting;
+    setting?.open?.();
+    setting?.openTabById?.("janus");
+  }
+
   private renderBlockFailure(block: RenderBlock, shell: LoadingShell, error: unknown): string {
     const message = errorMessage(error);
     if (block.mode === "openui") renderOpenUiError(shell.host, [], message);
@@ -554,8 +684,23 @@ export class WidgetRenderer {
     const bodyEl = document.createElement("body");
     bodyEl.className = document.body.className;
     htmlEl.append(headEl, bodyEl);
-    bodyEl.innerHTML = content.markup;
+    const scriptsAllowed = this.getSettings().enableJavaScript === true;
+    let scriptsSkipped = !scriptsAllowed && content.js.trim().length > 0;
+    if (scriptsAllowed) {
+      bodyEl.innerHTML = content.markup;
+    } else {
+      const safe = stripActiveContent(content.markup);
+      bodyEl.innerHTML = safe.markup;
+      if (safe.stripped) scriptsSkipped = true;
+    }
     shadow.append(htmlEl);
+    if (scriptsSkipped) {
+      this.renderScriptsDisabled(shadow, "This widget's scripts did not run.");
+      shadow.querySelector(".janus-js-disabled")?.setAttribute(
+        "style",
+        "margin:4px 0;padding:6px 8px;border:1px solid var(--background-modifier-border);border-radius:4px;font:12px var(--font-interface,sans-serif);color:var(--text-muted)"
+      );
+    }
 
     const liveConfig: WidgetConfig = { ...config };
     const readonlyConfig = new Proxy(liveConfig, {
@@ -635,6 +780,7 @@ export class WidgetRenderer {
         host.remove();
       }
     };
+    trace("widget mounted", { key: options.instanceKey, label, live: this.mounted.size + 1 });
     this.mounted.add(entry);
 
     if (options.heightKey && typeof ResizeObserver !== "undefined") {
@@ -659,24 +805,35 @@ export class WidgetRenderer {
       activeEvents,
       unloadCallbacks
     );
-    const scopedDocument = createScopedDocument(shadow, htmlEl, headEl, bodyEl);
-    const scopedWindow = createScopedWindow(scopedDocument, widgetApi, windowListeners);
+    const scopedDocument = createScopedDocument(shadow, htmlEl, headEl, bodyEl, portal);
+    const timers = createScopedTimers();
+    unloadCallbacks.add(() => timers.cleanup());
+    const scopedWindow = createScopedWindow(scopedDocument, widgetApi, windowListeners, timers);
 
     child.onunload = () => this.releaseOwner(entry, child);
 
     try {
+      if (!scriptsAllowed) return null;
       if (content.mount) {
         const cleanup = content.mount(htmlEl, readonlyConfig);
         if (typeof cleanup === "function") unloadCallbacks.add(cleanup);
       }
-      const runner = new Function("janus", "root", "host", "document", "window", content.js);
-      runner(widgetApi, scopedRoot, host, scopedDocument, scopedWindow);
+      // Bare names (setInterval, ResizeObserver, ...) resolve to the tracked versions too.
+      const globalNames = Object.keys(timers.globals);
+      const runner = new Function("janus", "root", "host", "document", "window", ...globalNames, content.js);
+      runner(widgetApi, scopedRoot, host, scopedDocument, scopedWindow, ...globalNames.map(name => timers.globals[name]));
       return null;
     } catch (error) {
-      host.createEl("div", {
-        text: `Janus – ${label}: ${errorMessage(error)}`,
-        cls: "janus-error"
-      });
+      // The host's light DOM is never rendered (the shadow tree has no slot), so the
+      // error must live inside the shadow root to be visible.
+      const failure = document.createElement("div");
+      failure.className = "janus-error";
+      failure.setAttribute(
+        "style",
+        "margin:4px 0;padding:6px 8px;border:1px solid var(--text-error,#c00);border-radius:4px;font:12px var(--font-interface,sans-serif);color:var(--text-error,#c00)"
+      );
+      failure.textContent = `Janus – ${label}: ${errorMessage(error)}`;
+      shadow.append(failure);
       console.error("Janus widget error:", label, error);
       return errorMessage(error);
     }
@@ -1129,6 +1286,7 @@ export class WidgetRenderer {
   private cleanEntry(entry: MountedWidget): void {
     if (entry.done) return;
     entry.done = true;
+    trace("widget cleaned", { key: entry.key, hadPendingWrite: entry.pending.length > 0, live: this.mounted.size - 1 });
     entry.cleanup();
     this.mounted.delete(entry);
   }

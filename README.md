@@ -137,6 +137,16 @@ The root is configurable in **Settings → Janus → Vault folder**, and **Creat
 
 The other settings control write folders, writable and readable extensions, maximum write size, delete confirmation, inline and OpenUI blocks, OpenUI component packs, and local assets. Each field shows the effective policy below it and reports invalid values inline. These settings guard actions through the `janus` API only; they are not a sandbox.
 
+## JavaScript permission
+
+Like DataviewJS, running code is a global opt-in. **Settings → Janus → Enable JavaScript** is **off by default** and gates every place Janus runs user code: widget `script.js`, inline `<script>`, and OpenUI component packs (`render.js`).
+
+- **Off:** widgets still render their HTML and CSS, but scripts, `on*` event-handler attributes, `javascript:` URLs, `srcdoc`, `<object>` and `<embed>` are removed, and a notice says what was skipped. OpenUI blocks do not render, and packs are never read or run.
+- **On:** code runs with full Obsidian and Electron privileges (`app`, `require`, the network, your files). Turn it on only if you trust every note and widget in your vault, including synced or shared ones. Enabling asks for confirmation.
+- Flipping the setting re-renders open notes straight away.
+
+Network use: Janus makes no network requests of its own. Widget code you enable can. OpenUI links open in your browser only after you confirm.
+
 ## What it deliberately does not do
 
 - It is **not a sandbox**: widget code runs with full Obsidian/Electron privileges.

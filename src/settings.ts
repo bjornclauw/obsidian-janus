@@ -9,6 +9,7 @@ import {
   safePath,
   vaultPaths
 } from "./core";
+import { JanusConfirmModal } from "./confirm";
 import type { JanusSettings } from "./types";
 import { openUiPacksPath } from "./openui-pack";
 
@@ -78,9 +79,30 @@ export class JanusSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl("p", {
-      text: "Widgets and inline blocks run with full Obsidian privileges, like DataviewJS. OpenUI blocks render escaped markup without running widget code. These settings restrict only actions made through the janus API."
-    });
+    new Setting(containerEl).setName("JavaScript").setHeading();
+
+    new Setting(containerEl)
+      .setName("Enable JavaScript")
+      .setDesc("Allow widget scripts, inline scripts and OpenUI component packs to run. Like DataviewJS, this code has full Obsidian privileges (app, require, network, your files); the options below only guard the janus API. Turn this on only if you trust every note and widget in your vault, including synced or shared ones. When off, widgets still show their HTML and CSS, but scripts and event-handler attributes are removed and OpenUI blocks do not render.")
+      .addToggle(toggle => toggle
+        .setValue(this.host.settings.enableJavaScript === true)
+        .onChange(async value => {
+          if (!value) {
+            this.host.settings.enableJavaScript = false;
+            await this.host.saveSettings();
+            return;
+          }
+          const confirmed = await new Promise<boolean>(resolve => {
+            new JanusConfirmModal(
+              this.app,
+              "Enable JavaScript? Any note or widget in this vault can then run code with full access to Obsidian and your computer. Only continue if you trust everything in this vault.",
+              resolve
+            ).open();
+          });
+          this.host.settings.enableJavaScript = confirmed;
+          await this.host.saveSettings();
+          if (!confirmed) this.display();
+        }));
 
     new Setting(containerEl).setName("Vault files").setHeading();
 
@@ -131,7 +153,7 @@ export class JanusSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Write folders")
-      .setDesc("Folders widgets may create, change or move files in. Empty = the whole vault. Hidden folders (.obsidian, .trash, …) are always blocked.")
+      .setDesc("Folders widgets may create, change or move files in. Default: the Janus data folder. Empty = the whole vault, which lets any widget change any note. Hidden folders (.obsidian, .trash, …) are always blocked.")
       .addTextArea(text => text
         .setPlaceholder("journal, Janus/data")
         .setValue(String(this.host.settings.writeFolders ?? ""))
@@ -210,7 +232,7 @@ export class JanusSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Enable inline and OpenUI blocks")
-      .setDesc("Render janus blocks that start with @inline or @openui. When off, no inline HTML, CSS or JavaScript runs and OpenUI programs are not rendered; named widgets are unaffected.")
+      .setDesc("Render janus blocks that start with @inline or @openui. When off, these blocks are not rendered at all; named widgets are unaffected. Scripts inside them still need Enable JavaScript.")
       .addToggle(toggle => toggle
         .setValue(this.host.settings.enableInline !== false)
         .onChange(async value => {

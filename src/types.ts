@@ -14,6 +14,8 @@ export interface JanusSettings {
   readExtensions: string;
   maxWriteBytes: number;
   confirmDelete: boolean;
+  /** Global permission to run JavaScript from notes, widgets and OpenUI packs. Off by default. */
+  enableJavaScript: boolean;
   enableInline: boolean;
   allowLocalAssets: boolean;
   closeMenusOnScroll: boolean;

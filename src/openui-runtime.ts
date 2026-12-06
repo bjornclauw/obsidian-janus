@@ -33,6 +33,8 @@ export interface OpenUiMarkdownBridge {
   render(text: string): string;
   renderInline?(text: string): string;
   hydrate?(root: HTMLElement): void | Promise<void>;
+  /** Drop placeholders from markup that was rendered but will never be hydrated. */
+  discard?(markup: string): void;
 }
 
 export interface OpenUiHostBridges {
