@@ -668,6 +668,7 @@ const actions = {
       window.deepAll(".cr-form").some(form => form.offsetHeight > 0)
     );
 
+    await bringCardIntoView(page);
     await page.locator(".janus-widget").first().locator(".cr-card").first()
       .click({ button: "right", position: { x: 30, y: 30 } });
     await page.waitForSelector(".cr-menu:not([hidden])");
@@ -678,6 +679,7 @@ const actions = {
     );
 
     await page.evaluate(() => { window.plugin.settings.closeMenusOnScroll = false; });
+    await bringCardIntoView(page);
     await page.locator(".janus-widget").first().locator(".cr-card").first()
       .click({ button: "right", position: { x: 30, y: 30 } });
     await page.waitForSelector(".cr-menu:not([hidden])");
@@ -881,6 +883,13 @@ const actions = {
     });
   }
 };
+
+// Playwright scrolls an off-screen target into view before clicking, and that scroll's
+// event can arrive after the menu opened and close it. Scroll first and let it settle.
+async function bringCardIntoView(page) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(80);
+}
 
 const failures = [];
 const rows = [];
