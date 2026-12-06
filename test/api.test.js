@@ -589,3 +589,38 @@ test("listNotes falls back to DD-MM-YYYY file names for range filtering", async 
   assert.equal(notes.length, 1);
   assert.equal(notes[0].date, "2026-11-12");
 });
+
+test("janus.platform reports the device and requestUrl validates what it sends", async () => {
+  const { api, context } = makePlugin();
+  const widgetApi = api.createWidgetApi("weekview", {}, context, new Set(), new Set());
+  assert.equal(widgetApi.platform, "desktop");
+
+  const sent = [];
+  globalThis.__requestUrl = async request => {
+    sent.push(request);
+    return { status: 201, headers: { "content-type": "application/json" }, text: '{"ok":true}' };
+  };
+  try {
+    const result = await widgetApi.requestUrl({
+      url: "https://example.com/a?b=1",
+      method: "post",
+      headers: { "x-test": "1" },
+      body: "{}"
+    });
+    assert.deepEqual(result, { status: 201, headers: { "content-type": "application/json" }, text: '{"ok":true}', json: { ok: true } });
+    assert.equal(sent[0].method, "POST");
+    assert.equal(sent[0].throw, false);
+
+    assert.deepEqual((await widgetApi.requestUrl("https://example.com/")).json, { ok: true });
+    globalThis.__requestUrl = async () => ({ status: 200, headers: {}, text: "plain" });
+    assert.equal((await widgetApi.requestUrl("https://example.com/")).json, null);
+
+    for (const bad of ["file:///etc/passwd", "javascript:alert(1)", "not a url", { url: "https://x.test", method: "TRACE" }, { url: "https://x.test", headers: { a: 1 } }, { url: "https://x.test", body: {} }, {}, null]) {
+      await assert.rejects(widgetApi.requestUrl(bad), /REQUEST_INVALID/, JSON.stringify(bad));
+    }
+    globalThis.__requestUrl = async () => ({ status: 200, headers: {}, text: "x".repeat(5_000_001) });
+    await assert.rejects(widgetApi.requestUrl("https://example.com/"), /REQUEST_TOO_LARGE/);
+  } finally {
+    delete globalThis.__requestUrl;
+  }
+});

@@ -360,17 +360,35 @@ export function createScopedTimers(host: Window = window): ScopedTimers {
   };
 }
 
+/**
+ * Node and Electron globals only exist in Obsidian on desktop. Widgets must run on a
+ * phone too, so Janus hides them everywhere. This is portability, not a sandbox: the
+ * JavaScript permission is the trust boundary.
+ */
+const NODE_GLOBALS = ["require", "process", "Buffer", "electron", "global"] as const;
+const NODE_ERROR_HINT =
+  "Node and Electron APIs are not available in Janus widgets, so they run on mobile too. Use the janus API, fetch or janus.requestUrl instead.";
+
 function createScopedWindow(
   scopedDocument: Document,
   api: WidgetApi,
   windowListeners: Set<WindowListenerEntry>,
   timers: ScopedTimers
 ): Window {
-  return new Proxy(window, {
+  const scoped: Window = new Proxy(window, {
+    has: (target, property) =>
+      typeof property === "string" && (NODE_GLOBALS as readonly string[]).includes(property)
+        ? false
+        : Reflect.has(target, property),
     get: (target, property) => {
       if (property === "document") return scopedDocument;
       if (property === "janus") return api;
-      if (property === "parent" || property === "top") return target;
+      if (typeof property === "string" && (NODE_GLOBALS as readonly string[]).includes(property)) return undefined;
+      // Every way a script can name its window must lead back here, or window.parent.require wins.
+      if (
+        property === "parent" || property === "top" || property === "self" ||
+        property === "window" || property === "globalThis" || property === "frames"
+      ) return scoped;
       if (typeof property === "string" && Object.prototype.hasOwnProperty.call(timers.globals, property)) {
         return timers.globals[property];
       }
@@ -413,6 +431,7 @@ function createScopedWindow(
       return Reflect.set(target, property, value, target);
     }
   }) as Window;
+  return scoped;
 }
 
 export class WidgetRenderer {
@@ -842,8 +861,18 @@ export class WidgetRenderer {
       }
       // Bare names (setInterval, ResizeObserver, ...) resolve to the tracked versions too.
       const globalNames = Object.keys(timers.globals);
-      const runner = new Function("janus", "root", "host", "document", "window", ...globalNames, content.js);
-      runner(widgetApi, scopedRoot, host, scopedDocument, scopedWindow, ...globalNames.map(name => timers.globals[name]));
+      const aliases = ["self", "globalThis"];
+      const runner = new Function(
+        "janus", "root", "host", "document", "window",
+        ...globalNames, ...aliases, ...NODE_GLOBALS,
+        content.js
+      );
+      runner(
+        widgetApi, scopedRoot, host, scopedDocument, scopedWindow,
+        ...globalNames.map(name => timers.globals[name]),
+        ...aliases.map(() => scopedWindow),
+        ...NODE_GLOBALS.map(() => undefined)
+      );
       return null;
     } catch (error) {
       // The host's light DOM is never rendered (the shadow tree has no slot), so the
@@ -854,7 +883,9 @@ export class WidgetRenderer {
         "style",
         "margin:4px 0;padding:6px 8px;border:1px solid var(--text-error,#c00);border-radius:4px;font:12px var(--font-interface,sans-serif);color:var(--text-error,#c00)"
       );
-      failure.textContent = `Janus – ${label}: ${errorMessage(error)}`;
+      const detail = errorMessage(error);
+      const nodeUse = /\b(require|process|Buffer|electron|global)\b/.test(detail);
+      failure.textContent = `Janus – ${label}: ${detail}${nodeUse ? ` ${NODE_ERROR_HINT}` : ""}`;
       shadow.append(failure);
       console.error("Janus widget error:", label, error);
       return errorMessage(error);

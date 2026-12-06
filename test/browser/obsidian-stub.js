@@ -72,4 +72,12 @@ function loadPrism() {
     }
   });
 }
-module.exports = { Events, Plugin, MarkdownRenderChild, MarkdownView, Notice, Modal, Menu, Setting, ButtonComponent, PluginSettingTab, MarkdownRenderer, setIcon, getIcon, loadPrism, normalizePath, getAllTags };
+const Platform = { isMobile: false, isDesktop: true };
+async function requestUrl(request) {
+  if (globalThis.__requestUrl) return globalThis.__requestUrl(request);
+  return { status: 200, headers: {}, text: "" };
+}
+
+module.exports = {
+  Platform,
+  requestUrl, Events, Plugin, MarkdownRenderChild, MarkdownView, Notice, Modal, Menu, Setting, ButtonComponent, PluginSettingTab, MarkdownRenderer, setIcon, getIcon, loadPrism, normalizePath, getAllTags };

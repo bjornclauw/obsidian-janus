@@ -82,7 +82,28 @@ export interface MetadataApi {
   backlinks: (path?: string) => BacklinkInfo[];
 }
 
+export interface RequestOptions {
+  url: string;
+  /** GET, POST, PUT, PATCH, DELETE or HEAD; defaults to GET. */
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+  contentType?: string;
+}
+
+export interface RequestResult {
+  status: number;
+  headers: Record<string, string>;
+  text: string;
+  /** Parsed body when it is valid JSON, otherwise null. */
+  json: unknown;
+}
+
 export interface WidgetApi {
+  /** "mobile" on phones and tablets. Node and Electron are never available to widgets. */
+  platform: "desktop" | "mobile";
+  /** HTTP request through Obsidian; not limited by CORS and works on mobile. http(s) only. */
+  requestUrl: (request: string | RequestOptions) => Promise<RequestResult>;
   context: Readonly<{
     widget: string;
     sourcePath: string;

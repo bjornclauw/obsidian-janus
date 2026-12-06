@@ -2,7 +2,7 @@
 
 An Obsidian plugin that turns a `janus` code block into live HTML, CSS and JavaScript inside the note. Widgets are plain web code rendered in a Shadow DOM: no iframe, no `postMessage`, no build step. It exists so you and local models can build dashboards, panels and forms without DataviewJS.
 
-> **Important:** widgets and inline blocks run with full Obsidian/Electron privileges, like DataviewJS. The Shadow DOM isolates CSS and DOM, not JavaScript. Only run code you trust.
+> **Important:** widgets and inline blocks run with full access to Obsidian (the `app` object, the network and your vault), like DataviewJS. The Shadow DOM isolates CSS and DOM, not JavaScript. Only run code you trust.
 
 ## What it is
 
@@ -142,14 +142,23 @@ The other settings control write folders, writable and readable extensions, maxi
 Like DataviewJS, running code is a global opt-in. **Settings → Janus → Enable JavaScript** is **off by default** and gates every place Janus runs user code: widget `script.js`, inline `<script>`, and OpenUI component packs (`render.js`).
 
 - **Off:** widgets still render their HTML and CSS, but scripts, `on*` event-handler attributes, `javascript:` URLs, `srcdoc`, `<object>` and `<embed>` are removed, and a notice says what was skipped. OpenUI blocks do not render, and packs are never read or run.
-- **On:** code runs with full Obsidian and Electron privileges (`app`, `require`, the network, your files). Turn it on only if you trust every note and widget in your vault, including synced or shared ones. Enabling asks for confirmation.
+- **On:** code runs with full access to Obsidian (`app`, the network, your vault). Turn it on only if you trust every note and widget in your vault, including synced or shared ones. Enabling asks for confirmation.
 - Flipping the setting re-renders open notes straight away.
+
+### Desktop and mobile
+
+Janus runs on desktop and mobile, and so must its widgets. Scripts therefore cannot see Node or Electron: `require`, `process`, `Buffer`, `electron` and `global` are hidden, on desktop too, and `window.parent`, `self` and `globalThis` lead back to the same restricted window. Files outside the vault and shell commands are out of scope for Janus. A script that tries gets an error that says so.
+
+- `janus.platform` is `"desktop"` or `"mobile"`, for widgets that adapt their layout.
+- `janus.requestUrl(url | { url, method, headers, body, contentType })` makes an HTTP(S) request through Obsidian. It is not limited by CORS and works on mobile. It returns `{ status, headers, text, json }`, where `json` is the parsed body or `null`, and refuses responses over 5 MB.
+- Hiding these names keeps widgets portable; it is not a security boundary. Use the JavaScript permission for trust.
+- Right-click and double-click do not exist on touch screens, so give widgets a visible button for anything important.
 
 Network use: Janus makes no network requests of its own. Widget code you enable can. OpenUI links open in your browser only after you confirm.
 
 ## What it deliberately does not do
 
-- It is **not a sandbox**: widget code runs with full Obsidian/Electron privileges.
+- It is **not a sandbox**: widget code can use `app`, the network and your vault directly.
 - No iframe, `postMessage`, build tooling, framework, remote assets or DataviewJS.
 - No built-in charting or UI toolkit; widgets use normal web APIs and Obsidian's theme variables.
 - Reading view and PDF show widget content without the editing header. An empty block's picker is left out, and controls marked `class="janus-no-print"` are left out of print and PDF export.

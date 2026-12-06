@@ -83,7 +83,7 @@ export class JanusSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Enable JavaScript")
-      .setDesc("Allow widget scripts, inline scripts and OpenUI component packs to run. Like DataviewJS, this code has full Obsidian privileges (app, require, network, your files); the options below only guard the janus API. Turn this on only if you trust every note and widget in your vault, including synced or shared ones. When off, widgets still show their HTML and CSS, but scripts and event-handler attributes are removed and OpenUI blocks do not render.")
+      .setDesc("Allow widget scripts, inline scripts and OpenUI component packs to run. Like DataviewJS, this code has full access to Obsidian (the app object, the network and your vault); the options below only guard the janus API. Turn this on only if you trust every note and widget in your vault, including synced or shared ones. When off, widgets still show their HTML and CSS, but scripts and event-handler attributes are removed and OpenUI blocks do not render.")
       .addToggle(toggle => toggle
         .setValue(this.host.settings.enableJavaScript === true)
         .onChange(async value => {
@@ -298,7 +298,7 @@ export class JanusSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("Safety").setHeading();
 
     containerEl.createEl("p", {
-      text: "Not a sandbox. Widget and inline code can use app, require, the network and your filesystem directly; the settings above only guard the janus API. Only run code you wrote or fully reviewed."
+      text: "Not a sandbox. Widget and inline code can use app, the network and your vault directly; the settings above only guard the janus API. Node and Electron are hidden so widgets run on mobile too, which is portability, not security. Only run code you wrote or fully reviewed."
     });
     const paths = vaultPaths(this.host.settings.vaultRoot);
     containerEl.createEl("p", {

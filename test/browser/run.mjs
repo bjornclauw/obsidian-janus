@@ -43,7 +43,9 @@ const CHECKS = {
   // Live Preview rebuilds a block with identical source: the live widget must be reused.
   rebuild: { adopted: true, scriptRuns: 0, content: 2 },
   // A phone keyboard resizes the viewport while a dialog field has focus.
-  dialogKeyboardResize: { adopted: true, scriptRuns: 0, keyboard: true }
+  dialogKeyboardResize: { adopted: true, scriptRuns: 0, keyboard: true },
+  // Widgets must not see Node or Electron, so they behave the same on mobile.
+  nodeHidden: { adopted: true, scriptRuns: 1, hosts: 2, nodeProbe: true, stableFrames: false }
 };
 
 async function scenario(browser, variant, name, act) {
@@ -907,6 +909,50 @@ const actions = {
     result.keyboardOk = openWhileTyping && closedWhenIdle;
     result.keyboard = { openWhileTyping, closedWhenIdle };
   },
+  async nodeHidden(page, result) {
+    result.nodeProbe = await page.evaluate(async () => {
+      // Stand in for what Electron puts on the desktop global scope.
+      window.require = () => { throw new Error("real require was called"); };
+      window.process = { env: {} };
+      window.Buffer = function Buffer() {};
+      window.electron = {};
+      window.global = window;
+      const source = [
+        "@inline",
+        '<div id="probe"></div>',
+        "<script>",
+        "const out = {",
+        '  bare: [typeof require, typeof process, typeof Buffer, typeof electron, typeof global],',
+        "  viaWindow: [typeof window.require, typeof window.process, typeof window.Buffer],",
+        "  aliases: [typeof self.require, typeof globalThis.require, typeof window.parent.require, typeof window.top.require, typeof window.window.require],",
+        '  inWindow: "require" in window,',
+        "  platform: janus.platform,",
+        "  requestUrl: typeof janus.requestUrl",
+        "};",
+        "host.dataset.probe = JSON.stringify(out);",
+        "try { require('fs'); } catch (error) { host.dataset.error = String(error.message); }",
+        "</script>"
+      ].join("\n");
+      const element = sim.newEl();
+      document.getElementById("slot").append(element);
+      const ctx = {
+        sourcePath: "note.md",
+        children: [],
+        getSectionInfo: () => ({ lineStart: 40, lineEnd: 46, text: "" }),
+        addChild(child) { this.children.push(child); }
+      };
+      element.__ctx = ctx;
+      await window.__processor(source, element, ctx);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      const host = [...document.querySelectorAll(".janus-widget")].find(node => node.dataset.probe);
+      const probe = host ? JSON.parse(host.dataset.probe) : null;
+      const shadowText = host?.shadowRoot?.textContent ?? "";
+      const out = { probe, error: host?.dataset.error ?? null, shadowText };
+      sim.unload(element);
+      for (const name of ["require", "process", "Buffer", "electron", "global"]) delete window[name];
+      return out;
+    });
+  },
   async rebuild(page) {
     await page.evaluate(() => window.sim.changed());
   },
@@ -979,6 +1025,18 @@ async function runCase(variant, name) {
   }
   if (expected.nativeSettings && !result.nativeSettingsOk) {
     problems.push(`native scroll settings ${JSON.stringify(result.nativeSettings)}`);
+  }
+  if (expected.nodeProbe) {
+    const { probe, error } = result.nodeProbe;
+    const hidden = probe
+      && probe.bare.every(type => type === "undefined")
+      && probe.viaWindow.every(type => type === "undefined")
+      && probe.aliases.every(type => type === "undefined")
+      && probe.inWindow === false
+      && probe.platform === "desktop"
+      && probe.requestUrl === "function"
+      && /not a function|not defined/.test(error ?? "");
+    if (!hidden) problems.push(`node globals visible ${JSON.stringify(result.nodeProbe)}`);
   }
   if (expected.keyboard && !result.keyboardOk) {
     problems.push(`keyboard resize ${JSON.stringify(result.keyboard)}`);

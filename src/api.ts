@@ -1,4 +1,4 @@
-import { Notice, getAllTags } from "obsidian";
+import { Notice, Platform, getAllTags, requestUrl } from "obsidian";
 import type { App, CachedMetadata, TAbstractFile, TFile } from "obsidian";
 import { JanusConfirmModal } from "./confirm";
 import {
@@ -30,6 +30,7 @@ import type {
   WriteResult
 } from "./types";
 import type {
+  RequestResult,
   WidgetApi,
   WidgetEventPayload
 } from "./widget-api";
@@ -154,6 +155,8 @@ function matchesEventFilter(filter: NormalizedEventFilter, payload: EventPayload
   return (index === -1 ? "" : path.slice(0, index)) === filter.folder;
 }
 
+const MAX_REQUEST_BYTES = 5_000_000;
+
 export class JanusApi {
   constructor(
     private readonly app: App,
@@ -175,6 +178,56 @@ export class JanusApi {
       delete: key => this.stateDelete(key, context),
       clear: () => this.stateClear(context)
     };
+  }
+
+  private async httpRequest(input: unknown): Promise<RequestResult> {
+    const options = typeof input === "string"
+      ? { url: input }
+      : input && typeof input === "object" ? input as Record<string, unknown> : null;
+    if (!options || typeof options.url !== "string") throw new Error("REQUEST_INVALID: url is required.");
+    let url: URL;
+    try {
+      url = new URL(options.url);
+    } catch {
+      throw new Error(`REQUEST_INVALID: not a valid URL: ${options.url}`);
+    }
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
+      throw new Error("REQUEST_INVALID: only http and https URLs are allowed.");
+    }
+    const method = String(options.method ?? "GET").toUpperCase();
+    if (!["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"].includes(method)) {
+      throw new Error(`REQUEST_INVALID: unsupported method ${method}.`);
+    }
+    const headers: Record<string, string> = {};
+    if (options.headers !== undefined) {
+      if (!options.headers || typeof options.headers !== "object") {
+        throw new Error("REQUEST_INVALID: headers must be an object of strings.");
+      }
+      for (const [name, value] of Object.entries(options.headers as Record<string, unknown>)) {
+        if (typeof value !== "string") throw new Error(`REQUEST_INVALID: header ${name} must be a string.`);
+        headers[name] = value;
+      }
+    }
+    if (options.body !== undefined && typeof options.body !== "string") {
+      throw new Error("REQUEST_INVALID: body must be a string.");
+    }
+    const response = await requestUrl({
+      url: url.href,
+      method,
+      headers,
+      body: options.body as string | undefined,
+      contentType: typeof options.contentType === "string" ? options.contentType : undefined,
+      throw: false
+    });
+    const text = response.text ?? "";
+    if (text.length > MAX_REQUEST_BYTES) throw new Error("REQUEST_TOO_LARGE: response is over 5 MB.");
+    let json: unknown = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = null;
+    }
+    return { status: response.status, headers: { ...response.headers }, text, json };
   }
 
   createWidgetApi(
@@ -209,6 +262,8 @@ export class JanusApi {
     };
 
     return {
+      platform: Platform.isMobile ? "mobile" : "desktop",
+      requestUrl: (request: unknown) => this.httpRequest(request),
       context: Object.freeze({
         widget,
         sourcePath: context.sourcePath,
