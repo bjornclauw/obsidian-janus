@@ -85,6 +85,20 @@ function trace(message: string, data: Record<string, unknown>): void {
   console.info("[janus-trace]", message, data);
 }
 
+/** Short call stack for trace output; empty (and free) while tracing is off. */
+function traceStack(): string {
+  try {
+    if (window.localStorage.getItem("janus-trace") !== "1") return "";
+  } catch {
+    return "";
+  }
+  return (new Error().stack ?? "")
+    .split("\n")
+    .slice(2, 12)
+    .map(line => line.trim().replace(/^at /, ""))
+    .join("\n");
+}
+
 interface MountedWidget {
   host: HTMLElement;
   cleanup: () => void;
@@ -1286,7 +1300,14 @@ export class WidgetRenderer {
   private cleanEntry(entry: MountedWidget): void {
     if (entry.done) return;
     entry.done = true;
-    trace("widget cleaned", { key: entry.key, hadPendingWrite: entry.pending.length > 0, live: this.mounted.size - 1 });
+    trace("widget cleaned", {
+      key: entry.key,
+      hadPendingWrite: entry.pending.length > 0,
+      hostConnected: entry.host.isConnected,
+      containerConnected: entry.binding.el.isConnected,
+      live: this.mounted.size - 1,
+      stack: traceStack()
+    });
     entry.cleanup();
     this.mounted.delete(entry);
   }
