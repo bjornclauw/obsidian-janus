@@ -165,6 +165,10 @@ Network use: Janus makes no network requests of its own. Widget code you enable 
 
 ## Installation
 
+### Beta testing with BRAT
+
+Install the [BRAT](https://github.com/TfTHacker/obsidian42-brat) plugin, choose **Add beta plugin**, and enter `bjornclauw/obsidian-janus`. BRAT installs the latest release and keeps it updated. Janus is not in the community plugin directory yet.
+
 ### Manual
 
 1. Build the plugin (or download `main.js` from a release):
@@ -206,5 +210,6 @@ During development you can use this repo as the plugin folder: clone or symlink 
 
 - `manifest.json` is in the repo root; `main.js` is the build artifact.
 - `versions.json` maps each plugin version to the minimum Obsidian version.
-- Create a GitHub release with a tag equal to the version (without `v`) and add `manifest.json`, `main.js` and `styles.css` as assets.
+- Run `npm run check:release`. It checks that `manifest.json`, `package.json`, `api.json` and `versions.json` agree. The release workflow runs it against the tag and refuses a tag that differs from the version or starts with `v`.
+- Create a GitHub release with a tag equal to the version (without `v`) and add `manifest.json`, `main.js` and `styles.css` as assets. Pushing the tag makes the workflow build, test and create a draft release with those files.
 - Then submit a PR to `obsidianmd/obsidian-releases`.
