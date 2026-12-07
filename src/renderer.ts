@@ -155,7 +155,7 @@ interface ResolvedBlock {
   css: string;
   js: string;
   assets: string[];
-  mount?: (root: HTMLElement, config: WidgetConfig) => (() => void) | void;
+  mount?: (root: HTMLElement, config: WidgetConfig, api?: WidgetApi) => (() => void) | void;
 }
 
 interface MountEntryOptions {
@@ -856,7 +856,7 @@ export class WidgetRenderer {
     try {
       if (!scriptsAllowed) return null;
       if (content.mount) {
-        const cleanup = content.mount(htmlEl, readonlyConfig);
+        const cleanup = content.mount(htmlEl, readonlyConfig, widgetApi);
         if (typeof cleanup === "function") unloadCallbacks.add(cleanup);
       }
       // Bare names (setInterval, ResizeObserver, ...) resolve to the tracked versions too.

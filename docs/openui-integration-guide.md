@@ -167,7 +167,7 @@ The pack owns the prompt's grouping, notes, examples and extra rules. Janus adds
 layout and styling rules plus the supported local-mode rules: declare `$variables`, use only
 `@Set`/`@Reset`/`@OpenUrl`/local `Action([...])`, and validate input with `Form`/`FormControl`.
 Unsupported annotations are still rewritten to `any`/`T` so positional argument slots stay
-intact, and the prompt tells the agent not to use assistant, query, mutation or custom actions.
+intact, and the prompt tells the agent not to use assistant or custom actions. Query, Mutation and `@Run` work against the vault tools.
 
 ## Validation and availability
 

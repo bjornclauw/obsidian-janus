@@ -45,6 +45,8 @@ import {
 import { createScopedTimers, WidgetRenderer } from "./renderer";
 import { openUiSystemPrompt, renderOpenUi, renderOpenUiTree } from "./openui";
 import { formatOpenUiErrorDetails, formatOpenUiProblem, renderOpenUiError } from "./openui-error";
+import { applyNoteQuery, noteQueryListOptions } from "./note-query";
+import { createVaultToolProvider } from "./openui-tools";
 import { createOpenUiRuntime, OPENUI_STATE_PREFIX, openExternalUrl } from "./openui-runtime";
 import { createOpenUiHost, neutralizeCodeFences, OPENUI_MARKDOWN_CSS } from "./openui-host";
 import {
@@ -397,6 +399,9 @@ export const _internals = {
   renderOpenUi,
   renderOpenUiTree,
   createOpenUiRuntime,
+  createVaultToolProvider,
+  applyNoteQuery,
+  noteQueryListOptions,
   OPENUI_STATE_PREFIX,
   openExternalUrl,
   createOpenUiHost,

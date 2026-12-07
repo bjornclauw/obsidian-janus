@@ -49,7 +49,7 @@ the official OpenUI vocabulary. This is Milestone A.
 - `ctx.openui` for the pack: state fields, local actions, form fields/validation, status flags.
 - Local component interactions already in the pack.
 - In-memory block state; no persistence across reloads.
-- `isStreaming` and `isQueryLoading` stay false.
+- `isStreaming` stays false. `isQueryLoading` is true until the block's queries have loaded (see B3).
 
 No assistant, model, tool provider, Query/Mutation or streaming source is required for this
 milestone.
@@ -74,7 +74,11 @@ skeletons, disabled controls and deferred default hydration. It needs a streamin
 (B1) and `createStreamingParser`, plus loading/retry UI. Without a streaming source, pasted
 blocks are complete and streaming has nothing to consume.
 
-#### B3. Query/Mutation and tool provider
+#### B3. Query/Mutation and tool provider (implemented)
+
+The plugin owns a `QueryManager` per block and a built-in vault tool provider
+(`src/openui-tools.ts`) over the widget API, so widget policies apply unchanged. Packs see only
+evaluated props and `ctx.openui.isQueryLoading`.
 
 Host tools for data reads and writes, plus `Query(...)`, `Mutation(...)` and `@Run`. This
 unlocks data-driven tables/charts and save flows. It needs a tool registry (function map or

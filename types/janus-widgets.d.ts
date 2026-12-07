@@ -95,6 +95,45 @@ export interface ListNotesOptions {
   useFileName?: boolean;
 }
 
+export interface NoteQueryOptions {
+  recursive?: boolean;
+  /** Frontmatter fields to include in each row; at most 20. All when omitted. */
+  fields?: string[];
+  tag?: string;
+  /** Equality filters on frontmatter; a list field matches when it contains the value. */
+  where?: Record<string, unknown>;
+  /** `name`, `path`, `date` or a frontmatter field. Notes without a value come last. */
+  sortBy?: string;
+  order?: "asc" | "desc";
+  /** Defaults and caps at 1000. */
+  limit?: number;
+  offset?: number;
+  dateField?: string;
+  from?: string;
+  to?: string;
+  useFileName?: boolean;
+}
+
+export type NoteRow = { path: string; name: string; date?: string } & Record<string, unknown>;
+
+export interface NoteQueryResult {
+  rows: NoteRow[];
+  /** Matches before `offset` and `limit`. */
+  total: number;
+}
+
+export interface LiveOptions {
+  /** Milliseconds to wait after a change; 0 to 5000, default 250. */
+  debounce?: number;
+  filter?: EventFilter;
+}
+
+export interface LiveHandle {
+  /** Run now. */
+  refresh: () => void;
+  stop: () => void;
+}
+
 export interface ListFilesOptions {
   recursive?: boolean;
 }
@@ -154,8 +193,15 @@ export interface WidgetApi {
     setConfig: (patch: Record<string, string | number | boolean | null>) => Promise<boolean>;
   };
   onUnload: (callback: () => void) => () => void;
+  /**
+   * Run `fn` now and again, debounced, whenever notes change. Runs never overlap and stop
+   * when the widget unloads. Re-render from inside `fn`.
+   */
+  live: (fn: () => unknown, options?: LiveOptions) => LiveHandle;
   vault: {
     listNotes: (folder?: string, options?: ListNotesOptions) => Promise<NoteInfo[]>;
+    /** Filter, sort and page notes: tag, frontmatter `where`, `sortBy`, `limit`, `offset`. */
+    query: (folder?: string, options?: NoteQueryOptions) => Promise<NoteQueryResult>;
     listFiles: (folder?: string, options?: ListFilesOptions) => FileInfo[];
     read: (path: string) => Promise<string>;
     readMany: (paths: string[]) => Promise<ReadManyItem[]>;

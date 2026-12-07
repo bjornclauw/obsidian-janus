@@ -73,7 +73,7 @@ native `ctx.openui` contract. See
 - [x] Milestone A: add local interaction browser/integration tests.
 - [ ] Milestone B: model/agent connection and `@ToAssistant`.
 - [ ] Milestone B: streaming/partial rendering.
-- [ ] Milestone B: Query/Mutation and tool provider.
+- [x] Milestone B: Query/Mutation and tool provider (vault tools over the widget API, `@Run`, refresh on vault events).
 - [ ] Milestone B: persistent state across reloads.
 - [ ] Milestone B: full external action policy beyond the `@OpenUrl` guard.
 - [x] Add a pack-side `ctx.openui` contract mock and conformance tests.

@@ -1003,7 +1003,6 @@ test("OpenUI prompt advertises local state and actions", async () => {
   assert.match(prompt, /Form and FormControl, use rules/);
   assert.doesNotMatch(prompt, /ActionExpression/);
   assert.doesNotMatch(prompt, /@ToAssistant/);
-  assert.doesNotMatch(prompt, /@Run\(/);
 });
 
 test("OpenUI shared defs, pack prompt data and renderer filtering work together", async () => {
@@ -1776,25 +1775,166 @@ test("OpenUI asset bridge blocks script, file and traversal paths", () => {
   assert.equal(host.resolveAsset("assets/a.png"), "app://assets/a.png");
 });
 
-test("OpenUI rejects Query and Mutation instead of rendering empty data", async () => {
-  const registry = new H.OpenUiPackRegistry(openUiTestApp(pinnedPackFiles()), () => "Janus/openui/packs");
-  const query = await H.renderOpenUi(
-    'rows = Query("vault_notes", {folder: "a"}, {rows: []})\nroot = Stack([Counter(0)])',
-    registry,
-    {},
-    {}
-  );
-  assert.ok(query.errors.some(message => /Query\(\.\.\.\) is not available/.test(message)), JSON.stringify(query.errors));
-  assert.equal(query.markup, "");
-  assert.equal(query.diagnostics.some(item => item.code === "query-unsupported"), true);
+function fakeVaultApi(extra = {}) {
+  const handlers = new Map();
+  const calls = [];
+  const api = {
+    context: { sourcePath: "home.md", widget: "x", config: {} },
+    vault: {
+      query: async (folder, options) => {
+        calls.push(["listNotes", folder, options]);
+        const list = extra.notes ?? [
+          { path: "p/b.md", name: "b", frontmatter: { status: "done", due: "2026-02-01", tags: ["work"] } },
+          { path: "p/a.md", name: "a", frontmatter: { status: "todo", due: "2026-01-01", tags: "home work" } },
+          { path: "p/c.md", name: "c", frontmatter: { status: "todo" } }
+        ];
+        return H.applyNoteQuery(list, options);
+      },
+      listFiles: () => [],
+      append: async (target, text) => {
+        calls.push(["append", target, text]);
+        if (extra.appendError) throw new Error(extra.appendError);
+        return { path: target, mtime: 1, created: false };
+      }
+    },
+    frontmatter: { get: () => ({}), update: async () => ({}) },
+    metadata: { tags: () => [], aliases: () => [], headings: () => [], links: () => [], backlinks: () => [] },
+    dates: { today: () => "2026-12-07" },
+    navigation: { open: async () => true },
+    requestUrl: async () => ({ status: 200, headers: {}, text: "", json: null }),
+    events: {
+      on: (name, handler) => {
+        handlers.set(name, handler);
+        return () => handlers.delete(name);
+      }
+    }
+  };
+  return { api, calls, handlers };
+}
 
-  const mutation = await H.renderOpenUi(
-    'save = Mutation("vault_write", {path: "a.md"})\nroot = Stack([Counter(0)])',
+function fakeMountRoot(markup) {
+  const listeners = {};
+  const button = {
+    dataset: {},
+    addEventListener(type, listener) { listeners[type] = listener; },
+    removeEventListener(type) { delete listeners[type]; }
+  };
+  const container = { dataset: {}, querySelector: () => button };
+  const body = { innerHTML: markup };
+  const root = {
+    querySelector: selector => selector === "body" ? body : container,
+    getRootNode: () => ({ activeElement: null }),
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  return { root, body, listeners };
+}
+
+async function waitFor(check, label) {
+  for (let i = 0; i < 100; i += 1) {
+    if (check()) return;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.fail(`timed out waiting for ${label}`);
+}
+
+test("OpenUI Query shows defaults first, then vault results, and refreshes on vault events", async () => {
+  const registry = new H.OpenUiPackRegistry(openUiTestApp(pinnedPackFiles()), () => "Janus/openui/packs");
+  const result = await H.renderOpenUi(
+    'notes = Query("vault_notes", {folder: "p", where: {status: "todo"}, sortBy: "due"}, {rows: [], total: 0})\n'
+    + 'root = Stack([Counter(notes.total)])',
     registry,
     {},
     {}
   );
-  assert.equal(mutation.diagnostics.some(item => item.code === "mutation-unsupported"), true);
+  assert.deepEqual(result.errors, []);
+  assert.match(result.markup, /data-count="0"/);
+
+  const { api, calls, handlers } = fakeVaultApi();
+  const { root, body } = fakeMountRoot(result.markup);
+  const cleanup = result.mount(root, {}, api);
+  await waitFor(() => /data-count="2"/.test(body.innerHTML), "query result");
+  assert.equal(calls.filter(call => call[0] === "listNotes").length, 1);
+  assert.equal(calls[0][1], "p");
+
+  handlers.get("modify")({ path: "p/a.md" });
+  await waitFor(() => calls.filter(call => call[0] === "listNotes").length === 2, "event refresh");
+  cleanup();
+  assert.equal(handlers.size, 0);
+});
+
+test("OpenUI Query reports tool errors and keeps defaults", async () => {
+  const registry = new H.OpenUiPackRegistry(openUiTestApp(pinnedPackFiles()), () => "Janus/openui/packs");
+  const errors = [];
+  const result = await H.renderOpenUi(
+    'notes = Query("vault_missing", {}, {rows: [], total: 0})\nroot = Stack([Counter(notes.total)])',
+    registry,
+    {},
+    { onError: message => errors.push(message) }
+  );
+  const { api } = fakeVaultApi();
+  const { root, body } = fakeMountRoot(result.markup);
+  const cleanup = result.mount(root, {}, api);
+  await waitFor(() => errors.length > 0, "tool error");
+  assert.match(errors[0], /Unknown tool "vault_missing"/);
+  assert.match(body.innerHTML, /data-count="0"/);
+  cleanup();
+});
+
+test("OpenUI Mutation runs through the vault api and halts the plan on failure", async () => {
+  const registry = new H.OpenUiPackRegistry(openUiTestApp(pinnedPackFiles()), () => "Janus/openui/packs");
+  for (const failing of [false, true]) {
+    const errors = [];
+    const result = await H.renderOpenUi(
+      '$done = 0\n'
+      + 'log = Mutation("vault_append", {path: "Janus/data/log.md", text: "- x"})\n'
+      + 'root = Stack([Counter($done), Button("Log", Action([@Run(log), @Set($done, 1)]))])',
+      registry,
+      {},
+      { onError: message => errors.push(message) }
+    );
+    assert.deepEqual(result.errors, []);
+    const { api, calls } = fakeVaultApi({ appendError: failing ? "WRITE_FOLDER_DENIED" : undefined });
+    const { root, body, listeners } = fakeMountRoot(result.markup);
+    const cleanup = result.mount(root, {}, api);
+    listeners.click({ preventDefault() {} });
+    if (failing) {
+      await waitFor(() => errors.some(message => /WRITE_FOLDER_DENIED/.test(message)), "mutation error");
+      assert.match(body.innerHTML, /data-count="0"/);
+    } else {
+      await waitFor(() => /data-count="1"/.test(body.innerHTML), "mutation then @Set");
+    }
+    assert.deepEqual(calls.filter(call => call[0] === "append"), [["append", "Janus/data/log.md", "- x"]]);
+    cleanup();
+  }
+});
+
+test("vault tools filter, sort and page notes", async () => {
+  const { api } = fakeVaultApi();
+  const provider = H.createVaultToolProvider(api);
+  const todo = await provider.callTool("vault_notes", { where: { status: "todo" }, sortBy: "due", order: "desc" });
+  assert.deepEqual(todo.rows.map(row => row.name), ["a", "c"]);
+  assert.equal(todo.total, 2);
+  const tagged = await provider.callTool("vault_notes", { tag: "#work", sortBy: "name", limit: 1, offset: 1 });
+  assert.deepEqual(tagged.rows.map(row => row.name), ["b"]);
+  assert.equal(tagged.total, 2);
+  const slim = await provider.callTool("vault_notes", { fields: ["status"] });
+  assert.deepEqual(Object.keys(slim.rows[0]).sort(), ["name", "path", "status"]);
+  await assert.rejects(provider.callTool("vault_notes", { where: [] }), /where/);
+  await assert.rejects(provider.callTool("vault_read", {}), /path/);
+  await assert.rejects(provider.callTool("nope", {}), /Unknown tool/);
+  await assert.rejects(
+    provider.callTool("http_request", { url: "https://x.test", method: "POST" }),
+    /GET and HEAD/
+  );
+});
+
+test("OpenUI prompt advertises vault tools and @Run", async () => {
+  const registry = new H.OpenUiPackRegistry(openUiTestApp(pinnedPackFiles()), () => "Janus/openui/packs");
+  const prompt = await H.openUiSystemPrompt(registry);
+  assert.match(prompt, /vault_notes/);
+  assert.match(prompt, /vault_append/);
+  assert.match(prompt, /@Run/);
 });
 
 test("write access defaults to the Janus data folder, following a custom root", () => {

@@ -326,7 +326,7 @@ test("the widget api object exposes the typed calls widgets use", async () => {
     sourcePath: "note.md",
     config: { height: 100 }
   });
-  for (const name of ["listNotes", "listFiles", "read", "readMany", "readJSON", "stat", "exists", "create", "write", "append", "prepend", "createFolder", "move", "delete", "writeJSON", "getResourcePath", "process"]) {
+  for (const name of ["listNotes", "query", "listFiles", "read", "readMany", "readJSON", "stat", "exists", "create", "write", "append", "prepend", "createFolder", "move", "delete", "writeJSON", "getResourcePath", "process"]) {
     assert.equal(typeof widgetApi.vault[name], "function", `widgetApi.vault.${name}`);
   }
   for (const name of ["get", "update"]) {
@@ -552,6 +552,92 @@ test("listNotes can limit frontmatter fields", async () => {
   vault.files.push(new FakeFile("journal/a.md", ""));
   const notes = await api.listNotes("journal", { fields: ["date", "start"] });
   assert.deepEqual(notes[0].frontmatter, { date: "2026-11-11", start: "07:30" });
+});
+
+test("vault.query filters, sorts and pages notes", async () => {
+  const { api, vault, context } = makePlugin();
+  vault.files.push(new FakeFile("journal/a.md", ""));
+  vault.files.push(new FakeFile("journal/b.md", ""));
+  const widgetApi = api.createWidgetApi("weekview", {}, context, new Set(), new Set());
+
+  const all = await widgetApi.vault.query("journal", { sortBy: "start", order: "desc" });
+  assert.deepEqual(all.rows.map(row => row.name), ["b", "a"]);
+  assert.equal(all.total, 2);
+
+  // The where-field is fetched even when `fields` leaves it out of the rows.
+  const holiday = await widgetApi.vault.query("journal", { fields: ["start"], where: { absent: "holiday" } });
+  assert.deepEqual(holiday.rows, [{ start: "07:30", path: "journal/a.md", name: "a" }]);
+
+  const page = await widgetApi.vault.query("journal", { sortBy: "name", limit: 1, offset: 1 });
+  assert.deepEqual(page.rows.map(row => row.name), ["b"]);
+  assert.equal(page.total, 2);
+
+  const ranged = await widgetApi.vault.query("journal", { from: "2026-11-15" });
+  assert.deepEqual(ranged.rows.map(row => [row.name, row.date]), [["b", "2026-11-20"]]);
+
+  await assert.rejects(widgetApi.vault.query("journal", { where: [] }), /OPTIONS_INVALID/);
+  await assert.rejects(widgetApi.vault.query("journal", { order: "up" }), /OPTIONS_INVALID/);
+  await assert.rejects(widgetApi.vault.query("journal", "x"), /OPTIONS_INVALID/);
+});
+
+test("live runs now, re-runs on vault changes without overlapping and stops on unload", async () => {
+  const { api, vault, context } = makePlugin();
+  const unload = new Set();
+  const widgetApi = api.createWidgetApi("weekview", {}, context, new Set(), unload);
+  const trigger = target => {
+    const file = new FakeFile(target, "");
+    for (const ref of vault.refs) if (ref.name === "modify") ref.handler(file);
+  };
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  let runs = 0;
+  let active = 0;
+  let overlapped = false;
+  const handle = widgetApi.live(async () => {
+    runs += 1;
+    active += 1;
+    if (active > 1) overlapped = true;
+    await sleep(40);
+    active -= 1;
+  }, { debounce: 20, filter: { folder: "journal" } });
+  await sleep(10);
+  assert.equal(runs, 1);
+
+  trigger("inbox/x.md");
+  await sleep(80);
+  assert.equal(runs, 1, "filtered-out changes do not refresh");
+
+  trigger("journal/a.md");
+  trigger("journal/b.md");
+  await sleep(150);
+  assert.equal(runs, 2, "a burst of changes triggers one run");
+
+  trigger("journal/a.md");
+  await sleep(35);
+  trigger("journal/a.md");
+  await sleep(250);
+  assert.equal(overlapped, false);
+  assert.ok(runs >= 3 && runs <= 4, `runs: ${runs}`);
+
+  const before = runs;
+  for (const callback of [...unload]) callback();
+  trigger("journal/a.md");
+  await sleep(100);
+  assert.equal(runs, before);
+  handle.stop();
+  assert.throws(() => widgetApi.live("x"), /ARGS_INVALID/);
+
+  // A throwing callback is reported and does not stop later runs.
+  const original = console.error;
+  console.error = () => {};
+  let failures = 0;
+  const failing = widgetApi.live(() => { failures += 1; throw new Error("boom"); }, { debounce: 10 });
+  await sleep(20);
+  trigger("journal/a.md");
+  await sleep(60);
+  console.error = original;
+  failing.stop();
+  assert.ok(failures >= 2);
 });
 
 test("listNotes can filter a date range", async () => {

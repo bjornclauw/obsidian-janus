@@ -1,6 +1,7 @@
 import { evaluateRoot } from "@openuidev/lang-core";
 import type { ElementNode, Library, OpenUIError, ParseResult } from "@openuidev/lang-core";
 import type { WidgetConfig } from "./types";
+import type { WidgetApi } from "./widget-api";
 import {
   buildSystemPrompt,
   type OpenUiPackRegistry,
@@ -32,7 +33,7 @@ export interface OpenUiRenderResult {
   errors: string[];
   diagnostics?: OpenUiDiagnostic[];
   css: string;
-  mount?: (root: HTMLElement, config: WidgetConfig) => (() => void) | void;
+  mount?: (root: HTMLElement, config: WidgetConfig, api?: WidgetApi) => (() => void) | void;
 }
 
 export interface OpenUiRenderOptions {
@@ -264,7 +265,7 @@ function focusSelector(active: HTMLElement): string {
 function captureFocus(root: HTMLElement): FocusSnapshot | null {
   const scope = root.getRootNode() as Document | ShadowRoot;
   const active = scope.activeElement;
-  if (!(active instanceof HTMLElement) || !root.contains(active)) return null;
+  if (typeof HTMLElement === "undefined" || !(active instanceof HTMLElement) || !root.contains(active)) return null;
   const body = root.querySelector<HTMLElement>("body");
   const snapshot: FocusSnapshot = {
     selector: focusSelector(active),
@@ -340,7 +341,7 @@ class OpenUiBlock {
     const tree = evaluateRoot(this.options.parseResult, {
       ctx: {
         getState: name => this.options.handle.store.get(name),
-        resolveRef: () => undefined
+        resolveRef: name => this.options.handle.resolveRef(name)
       },
       library: this.options.library,
       store: this.options.handle.store,
@@ -386,7 +387,7 @@ class OpenUiBlock {
     };
   }
 
-  attach(root: HTMLElement, config: WidgetConfig): () => void {
+  attach(root: HTMLElement, config: WidgetConfig, api?: WidgetApi): () => void {
     this.root = root;
     this.config = config;
     this.body = root.querySelector<HTMLElement>("body") ?? root;
@@ -394,6 +395,8 @@ class OpenUiBlock {
       root.addEventListener("click", this.onContentClick);
     }
     this.unsubscribe = this.options.handle.subscribe(() => this.schedule());
+    // Queries start only now: the widget API exists once the block is mounted.
+    if (api) this.options.handle.bindVault(api);
     try {
       const cleanup = this.mountFn?.(root, config);
       this.cleanup = typeof cleanup === "function" ? cleanup : null;
@@ -608,21 +611,6 @@ export async function renderOpenUi(
     errors.push(message);
     diagnostics.push(diagnostic("parser", "parse-failed", message));
   }
-  // Parsed but never executed: without this the UI would render with empty data and no hint.
-  if (result.queryStatements?.length) {
-    const message = "Query(...) is not available in Janus yet. Use $variables and literal data instead.";
-    errors.push(message);
-    diagnostics.push(diagnostic("query", "query-unsupported", message, {
-      statementId: result.queryStatements[0]?.statementId
-    }));
-  }
-  if (result.mutationStatements?.length) {
-    const message = "Mutation(...) is not available in Janus yet. Use @Set and @Reset on $variables instead.";
-    errors.push(message);
-    diagnostics.push(diagnostic("mutation", "mutation-unsupported", message, {
-      statementId: result.mutationStatements[0]?.statementId
-    }));
-  }
   if (!result.root) {
     if (!errors.length) {
       const message = `OpenUI did not produce a ${runtime.root} component.`;
@@ -648,6 +636,8 @@ export async function renderOpenUi(
     state: options.state,
     openUrl: options.openUrl,
     confirmExternal: options.confirmExternal,
+    queryStatements: result.queryStatements,
+    mutationStatements: result.mutationStatements,
     onDiagnostic: message => {
       console.warn("Janus OpenUI runtime:", message.message);
       options.onError?.(message.message);
@@ -673,6 +663,6 @@ export async function renderOpenUi(
     errors: [],
     diagnostics,
     css: runtime.css,
-    mount: (root, blockConfig) => block.attach(root, blockConfig)
+    mount: (root, blockConfig, api) => block.attach(root, blockConfig, api)
   };
 }

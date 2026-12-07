@@ -1,4 +1,5 @@
 import { createParser, generateSystemPrompt } from "@openuidev/lang-core";
+import { vaultToolSpecs } from "./openui-tools";
 import type {
   ComponentGroup,
   ComponentPromptSpec,
@@ -384,6 +385,16 @@ function promptSignature(signature: string): string {
     .replace(/\$binding<([^>]+)>/g, "$1");
 }
 
+const VAULT_TOOL_EXAMPLES = [
+  `tasks = Query("vault_notes", {folder: "Projects", fields: ["status", "due"], sortBy: "due", limit: 20}, {rows: [], total: 0})
+root = Stack([
+  TextContent("Open projects"),
+  Table([Col("Note", tasks.rows.name), Col("Due", tasks.rows.due)])
+])`,
+  `log = Mutation("vault_append", {path: "Janus/data/log.md", text: "- logged\\n"})
+root = Stack([Button("Log it", Action([@Run(log)]))])`
+];
+
 /** Build the agent prompt from the components that have native renderers. */
 export function buildSystemPrompt(runtime: OpenUiRuntime): string {
   const specs = new Map<string, OpenUiComponentManifest>();
@@ -423,14 +434,18 @@ export function buildSystemPrompt(runtime: OpenUiRuntime): string {
     promptOptions: {
       preamble: runtime.prompt.preamble ?? "Create a clear, compact interface for an Obsidian note. Use only the installed Janus OpenUI components.",
       examples: runtime.prompt.examples.length ? runtime.prompt.examples : undefined,
-      toolCalls: false,
+      toolCalls: true,
+      tools: vaultToolSpecs(),
+      toolExamples: VAULT_TOOL_EXAMPLES,
       bindings: true,
       builtinFunctions: false,
       additionalRules: [
         ...runtime.prompt.additionalRules,
         "Use $variables for local state and declare them before use.",
-        "Local actions are limited to @Set($variable, value), @Reset($variable), @OpenUrl(url) and Action([...]) of those.",
-        "Do not use assistant, query, mutation or custom actions; they are not available in this build.",
+        "Actions are limited to @Set($variable, value), @Reset($variable), @OpenUrl(url), @Run(queryOrMutation) and Action([...]) of those.",
+        "Query(tool, args, defaults) and Mutation(tool, args) call only the vault tools listed above; every tool returns an object, so give Query defaults the same shape (for example {rows: [], total: 0}).",
+        "Reads see the whole vault. Writes only succeed inside the folders the user allows, so write under Janus/data unless the user names another folder.",
+        "Do not use assistant or custom actions; they are not available in this build.",
         "When the pack provides Form and FormControl, use rules for input validation; validation runs locally.",
         "Keep the layout compact and readable at note width.",
         "Never ask for custom CSS; the component pack owns the styling."

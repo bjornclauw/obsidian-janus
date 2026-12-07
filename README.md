@@ -57,6 +57,30 @@ OpenUI blocks support the same optional trailing `@config` as inline blocks and 
 the **Enable inline and OpenUI blocks** setting. Janus watches the packs folder and
 reloads changed packs automatically. Use **Janus: copy OpenUI component prompt** to copy a
 prompt generated from the installed packs; it lists only components with native renderers.
+#### Vault data in OpenUI
+
+`Query(...)` reads the vault and `Mutation(...)` writes to it, through the same API and
+policies as HTML/JS widgets (`writeFolders`, write extensions, size limits, delete
+confirmation). OpenUI blocks are already behind the **JavaScript** permission.
+
+```
+$status = "todo"
+tasks = Query("vault_notes", {folder: "Projects", where: {status: $status}, sortBy: "due"}, {rows: [], total: 0})
+log = Mutation("vault_append", {path: "Janus/data/log.md", text: "- done\n"})
+root = Stack([Table([Col("Note", tasks.rows.name)]), Button("Log", Action([@Run(log)]))])
+```
+
+- Reads: `vault_notes` (folder, tag, where, fields, sortBy, order, limit, offset, from/to),
+  `vault_files`, `vault_read`, `vault_read_many`, `vault_read_json`, `vault_stat`,
+  `vault_exists`, `vault_frontmatter`, `vault_tags`, `vault_aliases`, `vault_headings`,
+  `vault_links`, `vault_backlinks`, `vault_today`, `http_request` (GET/HEAD only).
+- Writes: `vault_create`, `vault_write`, `vault_append`, `vault_prepend`, `vault_write_json`,
+  `vault_update_frontmatter`, `vault_create_folder`, `vault_move`, `vault_delete`, `vault_open`.
+- Every tool returns an object, so give `Query` defaults the same shape (lists are `{rows, total}`).
+- Queries show their defaults first, refetch when `$variables` in their arguments change and
+  refresh (debounced) when notes change. `@Run(query)` refetches; `@Run(mutation)` stops the
+  rest of the action when the write fails. Tool and policy errors appear in the block header.
+
 See [the OpenUI integration guide](docs/openui-integration-guide.md).
 
 ### Named widget
@@ -90,6 +114,8 @@ An empty `janus` block lists the available widgets; click a card to fill in the 
 Through the `janus` object passed to every widget:
 
 - **Read the vault** — list notes in a folder (optionally by date range), list any files with size and modified time, read text, read JSON, read up to 200 files in one call, check whether a path exists, inspect a file.
+- **Query notes** — `janus.vault.query(folder, {tag, where, sortBy, order, limit, offset, fields, from, to})` filters, sorts and pages notes and returns `{rows, total}`. OpenUI's `vault_notes` tool runs the same code.
+- **Live refresh** — `janus.live(fn, {debounce, filter})` runs `fn` now and again (debounced, never overlapping) whenever notes change, and stops when the widget unloads. Re-render from inside `fn`.
 - **Write the vault** — create, overwrite, append, prepend, write JSON, create folders, move, delete to the trash. Writes can carry `expectedMtime`, so a widget refuses to overwrite a file that changed underneath it.
 - **Frontmatter** — read a note's properties and update or delete individual keys; updates default to the note the widget lives in.
 - **Metadata** — tags, aliases, headings, outgoing links and backlinks from Obsidian's metadata cache.

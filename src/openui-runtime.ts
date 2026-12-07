@@ -1,14 +1,20 @@
-import { createStore, evaluate, parseStructuredRules, validate } from "@openuidev/lang-core";
+import { createQueryManager, createStore, evaluate, parseStructuredRules, validate } from "@openuidev/lang-core";
 import type {
   ActionPlan,
   ActionStep,
   ASTNode,
   Library,
+  MutationStatementInfo,
   ParsedRule,
+  QueryManager,
+  QueryStatementInfo,
   StateField,
-  Store
+  Store,
+  ToolProvider
 } from "@openuidev/lang-core";
 import type { OpenUiDiagnostic } from "./openui";
+import type { WidgetApi } from "./widget-api";
+import { createVaultToolProvider } from "./openui-tools";
 
 type RuleInput = ParsedRule[] | Record<string, unknown> | null | undefined;
 
@@ -111,6 +117,10 @@ export interface OpenUiRuntimeOptions {
   onDiagnostic?: (diagnostic: OpenUiDiagnostic) => void;
   openUrl?: (url: string) => void;
   confirmExternal?: (url: string) => boolean | Promise<boolean>;
+  /** `Query(...)` statements of the parsed program. */
+  queryStatements?: QueryStatementInfo[];
+  /** `Mutation(...)` statements of the parsed program. */
+  mutationStatements?: MutationStatementInfo[];
 }
 
 export interface OpenExternalUrlOptions {
@@ -157,8 +167,16 @@ export interface OpenUiRuntimeHandle {
   store: Store;
   subscribe(listener: () => void): () => void;
   handleContentClick?: (event: MouseEvent) => boolean;
+  /** Evaluate `Query(...)` results and `Mutation(...)` state for `evaluateRoot`. */
+  resolveRef(name: string): unknown;
+  /** Connect the vault tools and start running queries. Call once, when the block mounts. */
+  bindVault(api: WidgetApi): void;
   dispose(): void;
 }
+
+/** Vault events that can change what a query returns. */
+const VAULT_EVENTS = ["modify", "create", "delete", "rename", "metadata"] as const;
+const QUERY_REFRESH_DEBOUNCE_MS = 250;
 
 const EMPTY_LIBRARY = { components: {} } as unknown as Library;
 
@@ -432,9 +450,121 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
     };
   };
 
+  const queryStatements = options.queryStatements ?? [];
+  const mutationStatements = options.mutationStatements ?? [];
+  const mutationIds = new Set(mutationStatements.map(statement => statement.statementId));
+  let boundTools: ToolProvider | null = null;
+  let boundDisposers: Array<() => void> = [];
+  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  const reportedErrors = new Set<string>();
+
+  // The manager exists from the start so the first render shows each query's defaults.
+  // Nothing is fetched until bindVault() activates it.
+  let markVaultReady: () => void = () => undefined;
+  const vaultReady = new Promise<void>(resolve => {
+    markVaultReady = resolve;
+  });
+  const queryManager: QueryManager | null = queryStatements.length || mutationStatements.length
+    ? createQueryManager({
+        // Calls wait for bindVault(): the first render happens before the widget API exists.
+        callTool: async (toolName, args) => {
+          await vaultReady;
+          if (!boundTools) throw new Error("Vault tools are not connected.");
+          return boundTools.callTool(toolName, args);
+        }
+      })
+    : null;
+
+  const resolveRef = (name: string): unknown => {
+    if (!queryManager) return undefined;
+    if (mutationIds.has(name)) return queryManager.getMutationResult(name) ?? { status: "idle" };
+    return queryManager.getResult(name);
+  };
+
   const evalContext = {
     getState: (name: string) => getState(name),
-    resolveRef: (_name: string) => undefined
+    resolveRef
+  };
+
+  const evaluateQueries = (): void => {
+    if (!queryManager || !queryStatements.length) return;
+    try {
+      queryManager.evaluateStatements(queryStatements, evalContext);
+    } catch (error) {
+      report("query-error", `A query could not be evaluated: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
+  const reportQueryErrors = (): void => {
+    if (!queryManager) return;
+    for (const error of queryManager.getSnapshot().__openui_errors ?? []) {
+      const message = error.message;
+      if (reportedErrors.has(message)) continue;
+      reportedErrors.add(message);
+      report("tool-error", message);
+    }
+  };
+
+  if (queryManager) {
+    try {
+      queryManager.registerMutations(
+        mutationStatements.map(statement => ({
+          statementId: statement.statementId,
+          toolName: String(evaluate(statement.toolAST as ASTNode, evalContext, { library }) ?? "")
+        }))
+      );
+    } catch (error) {
+      report("mutation-error", `A mutation could not be registered: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    evaluateQueries();
+  }
+
+  const bindVault = (api: WidgetApi): void => {
+    if (!queryManager || boundTools) return;
+    boundTools = createVaultToolProvider(api);
+    const scheduleRefresh = (): void => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        queryManager.invalidate();
+      }, QUERY_REFRESH_DEBOUNCE_MS);
+    };
+    for (const name of VAULT_EVENTS) boundDisposers.push(api.events.on(name, scheduleRefresh));
+    boundDisposers.push(queryManager.subscribe(() => {
+      reportQueryErrors();
+      notify();
+    }));
+    queryManager.activate();
+    markVaultReady();
+    notify();
+  };
+
+  /** Run one `@Run(...)` target. Returns false when a mutation failed so the plan halts. */
+  const runStatement = async (statementId: string, refType: "query" | "mutation"): Promise<boolean> => {
+    if (!queryManager || !boundTools) {
+      report("tool-error", "Vault tools are not connected yet.");
+      return false;
+    }
+    if (refType === "query") {
+      queryManager.invalidate([statementId]);
+      return true;
+    }
+    const statement = mutationStatements.find(item => item.statementId === statementId);
+    if (!statement) {
+      report("mutation-error", `Unknown mutation "${statementId}".`);
+      return false;
+    }
+    const args = evaluate(statement.argsAST as ASTNode, evalContext, { library });
+    const ok = await queryManager.fireMutation(
+      statementId,
+      args && typeof args === "object" && !Array.isArray(args) ? args as Record<string, unknown> : {}
+    );
+    if (!ok) {
+      const failure = queryManager.getMutationResult(statementId)?.error;
+      const detail = failure instanceof Error ? failure.message : failure !== undefined ? String(failure) : "unknown error";
+      report("mutation-error", `Mutation ${statementId} failed: ${detail}`);
+    }
+    return ok;
   };
 
   const openUrl = (raw: string): Promise<boolean> =>
@@ -489,7 +619,7 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
             report("unsupported-action", "Sending a message to the assistant is not available yet.");
             break;
           case "run":
-            report("unsupported-action", "Running a query or mutation is not available yet.");
+            if (!(await runStatement(step.statementId, step.refType))) return;
             break;
           case "custom_action":
             report("unsupported-action", `The action "${step.name}" is not available yet.`);
@@ -509,7 +639,10 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
   const openui: OpenUiRuntimeContext = {
     version: 1,
     isStreaming: false,
-    isQueryLoading: false,
+    get isQueryLoading() {
+      if (!queryManager || !queryStatements.length) return false;
+      return !boundTools || queryManager.isAnyLoading();
+    },
     getState,
     setState,
     resetState,
@@ -533,6 +666,8 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
 
   const unsubscribeStore = store.subscribe(() => {
     persist();
+    // Query arguments may read $variables; the manager only refetches when they changed.
+    evaluateQueries();
     notify();
   });
 
@@ -544,9 +679,18 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
       return () => listeners.delete(listener);
     },
     handleContentClick: options.host?.handleContentClick,
+    resolveRef,
+    bindVault,
     dispose: () => {
       persist();
       unsubscribeStore();
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = null;
+      for (const dispose of boundDisposers) dispose();
+      boundDisposers = [];
+      boundTools = null;
+      markVaultReady();
+      queryManager?.dispose();
       listeners.clear();
       fields.clear();
       forms.clear();

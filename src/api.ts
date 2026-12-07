@@ -1,6 +1,8 @@
 import { Notice, Platform, getAllTags, requestUrl } from "obsidian";
 import type { App, CachedMetadata, TAbstractFile, TFile } from "obsidian";
 import { JanusConfirmModal } from "./confirm";
+import { applyNoteQuery, noteQueryListOptions } from "./note-query";
+import type { NoteQueryOptions, NoteQueryResult } from "./note-query";
 import {
   errorMessage,
   extensionOf,
@@ -133,6 +135,9 @@ interface NormalizedEventFilter {
   recursive: boolean;
 }
 
+const LIVE_EVENTS = ["modify", "create", "delete", "rename", "metadata"] as const;
+const LIVE_DEBOUNCE_MS = 250;
+
 function normalizeEventFilter(value: unknown): NormalizedEventFilter {
   const opts = isRecord(value) ? value : {};
   const rawPath = typeof opts.path === "string" && opts.path.trim() ? safePath(opts.path) : undefined;
@@ -261,8 +266,61 @@ export class JanusApi {
       }
     };
 
+    const live = (fn: unknown, options?: unknown): { refresh: () => void; stop: () => void } => {
+      if (typeof fn !== "function") throw new Error("ARGS_INVALID: live needs a function.");
+      const opts = isRecord(options) ? options : {};
+      const wait = typeof opts.debounce === "number" && Number.isFinite(opts.debounce)
+        ? Math.min(5000, Math.max(0, opts.debounce))
+        : LIVE_DEBOUNCE_MS;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      let running = false;
+      let again = false;
+      let stopped = false;
+      const run = async (): Promise<void> => {
+        if (stopped) return;
+        // One run at a time; changes that arrive meanwhile trigger exactly one more run.
+        if (running) {
+          again = true;
+          return;
+        }
+        running = true;
+        try {
+          await (fn as () => unknown)();
+        } catch (error) {
+          console.error("Janus live error:", error);
+        } finally {
+          running = false;
+          if (again && !stopped) {
+            again = false;
+            schedule();
+          }
+        }
+      };
+      const schedule = (): void => {
+        if (stopped) return;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = null;
+          void run();
+        }, wait);
+      };
+      const unsubscribers = LIVE_EVENTS.map(name => events.on(name, schedule, opts.filter));
+      const stop = (): void => {
+        if (stopped) return;
+        stopped = true;
+        if (timer) clearTimeout(timer);
+        timer = null;
+        for (const unsubscribe of unsubscribers) unsubscribe();
+        unloadCallbacks.delete(stop);
+      };
+      unloadCallbacks.add(stop);
+      void run();
+      return { refresh: () => void run(), stop };
+    };
+
     return {
       platform: Platform.isMobile ? "mobile" : "desktop",
+      live,
       requestUrl: (request: unknown) => this.httpRequest(request),
       context: Object.freeze({
         widget,
@@ -281,6 +339,7 @@ export class JanusApi {
       },
       vault: {
         listNotes: (folder?: unknown, options?: unknown) => this.listNotes(folder ?? "", options ?? {}),
+        query: (folder?: unknown, options?: unknown) => this.queryNotes(folder ?? "", options ?? {}),
         listFiles: (folder?: unknown, options?: unknown) => this.listFiles(folder ?? "", options ?? {}),
         read: (path: unknown) => this.readText(path),
         readMany: (paths: unknown) => this.readMany(paths),
@@ -521,6 +580,13 @@ export class JanusApi {
       if (!root) return recursive ? true : file.parent?.path === "";
       return recursive ? file.path.startsWith(root + "/") : file.parent?.path === root;
     };
+  }
+
+  private async queryNotes(folder: unknown, options: unknown): Promise<NoteQueryResult> {
+    if (!isRecord(options)) throw new Error("OPTIONS_INVALID: options must be an object.");
+    const query = options as NoteQueryOptions;
+    const notes = await this.listNotes(folder, noteQueryListOptions(query));
+    return applyNoteQuery(notes, query);
   }
 
   private async listNotes(folder: unknown, options: unknown): Promise<NoteInfo[]> {

@@ -23,6 +23,7 @@ const program = [
   '$count = 0',
   '$saved = "not saved"',
   '$noise = 0',
+  'notes = Query("vault_notes", {folder: "Projects", where: {status: "todo"}}, {rows: [], total: 0})',
   'root = Stack([',
   '  Counter($count),',
   '  Button("Increment", @Set($count, $count + 1)),',
@@ -34,6 +35,7 @@ const program = [
   '    Button("Save", @Set($saved, "saved"), "primary")',
   '  ]),',
   '  TextContent("**Bold** text"),',
+  '  TextContent("Todo notes: " + notes.total),',
   '  CodeBlock("js", "const answer = 42;"),',
   '  Callout("info", "Result", $saved),',
   '  Image("verify", "assets/verify.svg")',
@@ -94,7 +96,13 @@ await page.evaluate(({ files, program }) => {
     offref() {},
     getAbstractFileByPath() { return null; },
     getFiles() { return []; },
-    getMarkdownFiles() { return []; },
+    getMarkdownFiles() {
+      return [
+        { path: "Projects/a.md", name: "a.md", basename: "a", extension: "md", parent: { path: "Projects" } },
+        { path: "Projects/b.md", name: "b.md", basename: "b", extension: "md", parent: { path: "Projects" } },
+        { path: "Other/c.md", name: "c.md", basename: "c", extension: "md", parent: { path: "Other" } }
+      ];
+    },
     async cachedRead() { return ""; },
     getResourcePath(file) { return `https://cdn.test/${file.path}`; }
   };
@@ -103,7 +111,11 @@ await page.evaluate(({ files, program }) => {
     metadataCache: {
       on() { return {}; },
       offref() {},
-      getFileCache() { return null; },
+      getFileCache(file) {
+        if (file?.path === "Projects/a.md") return { frontmatter: { status: "todo" } };
+        if (file?.path === "Projects/b.md") return { frontmatter: { status: "done" } };
+        return null;
+      },
       getFirstLinkpathDest(src, source) {
         return src === "assets/verify.svg" && source === "note.md"
           ? { path: "Janus/assets/verify.svg" }
@@ -210,6 +222,13 @@ const afterChange = await page.evaluate(
   () => document.querySelector(".janus-widget").shadowRoot.querySelector(".pinned-image")?.dataset.marker
 );
 assert(afterChange === undefined, "a visible change must still re-render");
+
+// Query(...) reads the vault through the widget API: only Projects/a.md is "todo".
+await page.waitForFunction(
+  () => document.querySelector(".janus-widget")?.shadowRoot?.textContent.includes("Todo notes: 1"),
+  null,
+  { timeout: 3000 }
+);
 
 const markdown = await page.evaluate(() => {
   const host = document.querySelector(".janus-widget");
