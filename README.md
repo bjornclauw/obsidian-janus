@@ -75,7 +75,7 @@ root = Stack([Table([Col("Note", tasks.rows.name)]), Button("Log", Action([@Run(
   `vault_exists`, `vault_frontmatter`, `vault_tags`, `vault_aliases`, `vault_headings`,
   `vault_links`, `vault_backlinks`, `vault_today`, `http_request` (GET/HEAD only).
 - Writes: `vault_create`, `vault_write`, `vault_append`, `vault_prepend`, `vault_write_json`,
-  `vault_update_frontmatter`, `vault_create_folder`, `vault_move`, `vault_delete`, `vault_open`.
+  `vault_update_frontmatter`, `vault_replace`, `vault_toggle_task`, `vault_insert_under_heading`, `vault_create_folder`, `vault_move`, `vault_delete`, `vault_open`.
 - Every tool returns an object, so give `Query` defaults the same shape (lists are `{rows, total}`).
 - Queries show their defaults first, refetch when `$variables` in their arguments change and
   refresh (debounced) when notes change. `@Run(query)` refetches; `@Run(mutation)` stops the

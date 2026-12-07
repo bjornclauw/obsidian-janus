@@ -1929,6 +1929,47 @@ test("vault tools filter, sort and page notes", async () => {
   );
 });
 
+test("note edits replace text, toggle tasks and insert under headings", () => {
+  assert.equal(H.replaceText("a b a", "a", "x"), "x b a");
+  assert.equal(H.replaceText("a b a", "a", "x", true), "x b x");
+  assert.throws(() => H.replaceText("abc", "zzz", "x"), /NOT_FOUND/);
+  assert.throws(() => H.replaceText("abc", "", "x"), /ARGS_INVALID/);
+
+  const tasks = "# T\n- [ ] buy milk\n- [x] call mom\n1. [ ] numbered\ntext [ ] not a task";
+  assert.equal(H.toggleTask(tasks, { text: "milk" }).split("\n")[1], "- [x] buy milk");
+  assert.equal(H.toggleTask(tasks, { text: "mom" }).split("\n")[2], "- [ ] call mom");
+  assert.equal(H.toggleTask(tasks, { text: "mom", done: true }).split("\n")[2], "- [x] call mom");
+  assert.equal(H.toggleTask(tasks, { line: 4 }).split("\n")[3], "1. [x] numbered");
+  assert.throws(() => H.toggleTask(tasks, { line: 5 }), /NOT_FOUND/);
+  assert.throws(() => H.toggleTask(tasks, { text: "m" }), /AMBIGUOUS/);
+  assert.throws(() => H.toggleTask(tasks, { text: "nothing" }), /NOT_FOUND/);
+  assert.throws(() => H.toggleTask(tasks, {}), /ARGS_INVALID/);
+
+  const note = "# Log\n\n```\n## Today\n```\n## Today\n- one\n\n## Later\n- x\n";
+  assert.equal(
+    H.insertUnderHeading(note, "Today", "- two"),
+    "# Log\n\n```\n## Today\n```\n## Today\n- one\n- two\n\n## Later\n- x\n"
+  );
+  assert.equal(H.insertUnderHeading("## A\n", "A", "- n"), "## A\n- n\n");
+  assert.equal(H.insertUnderHeading("## A\nx\n### Sub\ny", "## A", "z"), "## A\nx\n### Sub\ny\nz");
+  assert.throws(() => H.insertUnderHeading(note, "Missing", "x"), /NOT_FOUND/);
+});
+
+test("vault edit tools run through vault.process", async () => {
+  const { api } = fakeVaultApi();
+  let content = "- [ ] a\n## Log\n";
+  api.vault.process = async (target, callback) => {
+    content = callback(content);
+    return { path: target, mtime: 1, created: false };
+  };
+  const provider = H.createVaultToolProvider(api);
+  await provider.callTool("vault_toggle_task", { path: "n.md", text: "a" });
+  await provider.callTool("vault_insert_under_heading", { path: "n.md", heading: "Log", text: "- done" });
+  await provider.callTool("vault_replace", { path: "n.md", find: "done", replace: "ok" });
+  assert.equal(content, "- [x] a\n## Log\n- ok\n");
+  await assert.rejects(provider.callTool("vault_replace", { path: "n.md", find: "gone" }), /NOT_FOUND/);
+});
+
 test("OpenUI prompt advertises vault tools and @Run", async () => {
   const registry = new H.OpenUiPackRegistry(openUiTestApp(pinnedPackFiles()), () => "Janus/openui/packs");
   const prompt = await H.openUiSystemPrompt(registry);

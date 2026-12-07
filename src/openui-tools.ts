@@ -1,4 +1,5 @@
 import type { ToolProvider, ToolSpec } from "@openuidev/lang-core";
+import { insertUnderHeading, replaceText, toggleTask } from "./note-edits";
 import { MAX_QUERY_ROWS } from "./note-query";
 import type { WidgetApi } from "./widget-api";
 
@@ -204,6 +205,35 @@ const TOOLS: Record<string, VaultTool> = {
     description: "Prepend text to a file (after any frontmatter).",
     signature: "{path, text} -> {path, mtime, created}",
     run: (api, args) => api.vault.prepend(text(args, "path"), typeof args.text === "string" ? args.text : "")
+  },
+  vault_replace: {
+    kind: "mutation",
+    description: "Replace text in a file. Fails when the text is not found. Edits the current content, so changes made elsewhere are kept.",
+    signature: "{path, find, replace, all?} -> {path, mtime, created}",
+    run: (api, args) => {
+      const find = text(args, "find");
+      const replacement = typeof args.replace === "string" ? args.replace : "";
+      return api.vault.process(text(args, "path"), content => replaceText(content, find, replacement, args.all === true));
+    }
+  },
+  vault_toggle_task: {
+    kind: "mutation",
+    description: "Check or uncheck a Markdown task (- [ ]). Identify it by line number or by text that exactly one task contains; pass done to set it instead of flipping it.",
+    signature: "{path, line? | text?, done?} -> {path, mtime, created}",
+    run: (api, args) => {
+      const target = { line: optionalNumber(args, "line"), text: optionalText(args, "text"), done: optionalBool(args, "done") };
+      return api.vault.process(text(args, "path"), content => toggleTask(content, target));
+    }
+  },
+  vault_insert_under_heading: {
+    kind: "mutation",
+    description: "Add text at the end of the section under a heading, such as a log entry under ## Today. Fails when the heading is missing.",
+    signature: "{path, heading, text} -> {path, mtime, created}",
+    run: (api, args) => {
+      const heading = text(args, "heading");
+      const added = text(args, "text");
+      return api.vault.process(text(args, "path"), content => insertUnderHeading(content, heading, added));
+    }
   },
   vault_write_json: {
     kind: "mutation",
