@@ -19,6 +19,7 @@ export interface SettingsHost extends Plugin {
   createVaultFolders(): Promise<void>;
   openOpenUiPacksFolder(): Promise<void>;
   reloadOpenUiPacks(): void;
+  copyWidgetPrompt(): Promise<void>;
 }
 
 const MIN_WRITE_KB = 1;
@@ -238,6 +239,15 @@ export class JanusSettingTab extends PluginSettingTab {
         .onChange(async value => {
           this.host.settings.enableInline = value;
           await this.host.saveSettings();
+        }));
+
+    new Setting(containerEl)
+      .setName("Widget prompt")
+      .setDesc("Copy a prompt that teaches an AI model to write Janus widgets. It is generated from the installed API and your settings above, so it stays current.")
+      .addButton(button => button
+        .setButtonText("Copy prompt")
+        .onClick(() => {
+          void this.host.copyWidgetPrompt();
         }));
 
     new Setting(containerEl).setName("OpenUI components").setHeading();

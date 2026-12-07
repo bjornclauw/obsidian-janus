@@ -46,6 +46,7 @@ import { createScopedTimers, WidgetRenderer } from "./renderer";
 import { openUiSystemPrompt, renderOpenUi, renderOpenUiTree } from "./openui";
 import { formatOpenUiErrorDetails, formatOpenUiProblem, renderOpenUiError } from "./openui-error";
 import { insertUnderHeading, replaceText, toggleTask } from "./note-edits";
+import { buildWidgetPrompt } from "./widget-prompt";
 import { applyNoteQuery, noteQueryListOptions } from "./note-query";
 import { createVaultToolProvider } from "./openui-tools";
 import { createOpenUiRuntime, OPENUI_STATE_PREFIX, openExternalUrl } from "./openui-runtime";
@@ -171,6 +172,14 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
       name: "Janus: save inline block as widget",
       callback: () => {
         void this.save.saveFromCommand();
+      }
+    });
+
+    this.addCommand({
+      id: "janus-copy-widget-prompt",
+      name: "Janus: copy widget prompt",
+      callback: () => {
+        void this.copyWidgetPrompt();
       }
     });
 
@@ -334,6 +343,19 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
     }
   }
 
+  async copyWidgetPrompt(): Promise<void> {
+    if (!navigator.clipboard?.writeText) {
+      new Notice("Janus: clipboard access is unavailable.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(await this.renderer.widgetPrompt());
+      new Notice("Janus: widget prompt copied.");
+    } catch (error) {
+      new Notice(`Janus: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   private async copyOpenUiPrompt(): Promise<void> {
     if (!navigator.clipboard?.writeText) {
       new Notice("Janus: clipboard access is unavailable.");
@@ -402,6 +424,7 @@ export const _internals = {
   createOpenUiRuntime,
   createVaultToolProvider,
   applyNoteQuery,
+  buildWidgetPrompt,
   insertUnderHeading,
   replaceText,
   toggleTask,

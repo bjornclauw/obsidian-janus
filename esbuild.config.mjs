@@ -1,5 +1,6 @@
 import esbuild from "esbuild";
 import process from "process";
+import { rawTextPlugin } from "./scripts/esbuild-raw.mjs";
 
 const prod = process.argv[2] === "production";
 
@@ -12,6 +13,7 @@ if you want to view the source, please visit the github repository of this plugi
 const context = await esbuild.context({
   banner: { js: banner },
   entryPoints: ["src/main.ts"],
+  plugins: [rawTextPlugin],
   bundle: true,
   external: ["obsidian", "@codemirror/state"],
   format: "cjs",

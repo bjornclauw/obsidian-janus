@@ -4,6 +4,7 @@ import type { App, MarkdownPostProcessorContext } from "obsidian";
 import type { JanusApi } from "./api";
 import type { WidgetApi } from "./widget-api";
 import { WidgetPortal } from "./portal";
+import { buildWidgetPrompt } from "./widget-prompt";
 import { rewriteHoverSelectors } from "./hover";
 import { captureInteraction, moveHost, restoreInteraction, watchForFocusLeave } from "./preserve";
 import type { InteractionState } from "./preserve";
@@ -471,6 +472,24 @@ export class WidgetRenderer {
 
   async openUiPrompt(): Promise<string> {
     return openUiSystemPrompt(this.openUi);
+  }
+
+  /** The widget-authoring prompt, filled in from the live settings and installed widgets. */
+  async widgetPrompt(): Promise<string> {
+    const settings = this.getSettings();
+    const widgets = await this.listWidgets(vaultPaths(effectiveVaultRoot(settings.vaultRoot)).widgets);
+    return buildWidgetPrompt({
+      vaultRoot: vaultPaths(effectiveVaultRoot(settings.vaultRoot)).root,
+      writeFolders: settings.writeFolders,
+      writeExtensions: settings.writeExtensions,
+      readExtensions: settings.readExtensions,
+      maxWriteBytes: settings.maxWriteBytes,
+      confirmDelete: settings.confirmDelete !== false,
+      javaScriptEnabled: settings.enableJavaScript === true,
+      inlineEnabled: settings.enableInline !== false,
+      allowLocalAssets: settings.allowLocalAssets !== false,
+      widgets
+    });
   }
 
   async renderWidget(

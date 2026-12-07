@@ -1970,6 +1970,57 @@ test("vault edit tools run through vault.process", async () => {
   await assert.rejects(provider.callTool("vault_replace", { path: "n.md", find: "gone" }), /NOT_FOUND/);
 });
 
+const promptOptions = {
+  vaultRoot: "Janus",
+  writeFolders: "Janus/data, journal",
+  writeExtensions: "md,json",
+  readExtensions: "md,json,css",
+  maxWriteBytes: 1000,
+  confirmDelete: true,
+  javaScriptEnabled: true,
+  inlineEnabled: true,
+  allowLocalAssets: true,
+  widgets: [{ id: "weekview", title: "Week view", description: "" }]
+};
+
+test("widget prompt embeds the typings and the live vault facts", () => {
+  const prompt = H.buildWidgetPrompt(promptOptions);
+  assert.match(prompt, /query: \(folder\?: string, options\?: NoteQueryOptions\)/);
+  assert.match(prompt, /live: \(fn: \(\) => unknown/);
+  assert.match(prompt, /requestUrl:/);
+  assert.match(prompt, /Janus\/data, journal/);
+  assert.match(prompt, /at most 1000 bytes/);
+  assert.match(prompt, /JavaScript is enabled/);
+  assert.match(prompt, /weekview/);
+  assert.doesNotMatch(prompt, /Use with JSDoc in a plain JavaScript widget/);
+  // Fences balance, so no section swallows the next one.
+  assert.equal(prompt.split("\n").filter(line => /^`{3,}/.test(line)).length % 2, 0);
+
+  const off = H.buildWidgetPrompt({ ...promptOptions, javaScriptEnabled: false, inlineEnabled: false, widgets: [], vaultRoot: "Apps" });
+  assert.match(off, /JavaScript is currently DISABLED/);
+  assert.match(off, /Inline blocks are DISABLED/);
+  assert.match(off, /No widgets are installed/);
+  assert.match(off, /Apps\/widgets\/<id>\//);
+});
+
+test("widget prompt only mentions janus methods that exist in the typings", () => {
+  const prompt = H.buildWidgetPrompt(promptOptions);
+  const typingsStart = prompt.indexOf("```ts");
+  const typingsEnd = prompt.indexOf("\n```", typingsStart + 5);
+  const typings = prompt.slice(typingsStart, typingsEnd);
+  const prose = prompt.slice(0, typingsStart) + prompt.slice(typingsEnd);
+  const notReal = new Set(["menu", "modal", "toast"]); // named only to say they do not exist
+  const missing = [];
+  for (const match of prose.matchAll(/janus\.((?:\w+\.)*\w+)/g)) {
+    const last = match[1].split(".").pop();
+    if (notReal.has(last)) continue;
+    if (!new RegExp(`\\b${last}\\b\\??:`).test(typings) && !new RegExp(`\\b${last}\\b`).test(typings)) {
+      missing.push(match[0]);
+    }
+  }
+  assert.deepEqual([...new Set(missing)], []);
+});
+
 test("OpenUI prompt advertises vault tools and @Run", async () => {
   const registry = new H.OpenUiPackRegistry(openUiTestApp(pinnedPackFiles()), () => "Janus/openui/packs");
   const prompt = await H.openUiSystemPrompt(registry);
