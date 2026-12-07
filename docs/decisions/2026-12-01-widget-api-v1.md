@@ -47,7 +47,7 @@ The additions are additive or pre-1.0 corrections. Flattening the old `ui.ui` na
 
 - Keep the old `ui.ui` namespace and `resize` and version later: more surface for agents, and the no-op stays misleading.
 - Keep asset paths vault-relative only: catalogue widgets either hard-code a root or need a separate shared library install.
-- Add a query/search/task API: that is Dataview territory; Janus stays a UI layer.
+- Add a query/search/task API: that is Dataview territory; Janus stays a UI layer. (Partly superseded: a small note filter, `janus.vault.query`, was added later; see [the note query decision](2026-12-07-note-query-and-live-in-widget-api.md).)
 - Persist `janus.state`: durable data belongs in notes or `Janus/data/`.
 - Publish a shared runtime bundle: only needed for live preview, which is deferred.
 
