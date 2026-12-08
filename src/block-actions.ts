@@ -69,9 +69,9 @@ function showWidgetFolder(app: App, widgetsRoot: string, widget: string): void {
 export function addBlockActions(chrome: BlockChrome, context: BlockActionsContext): void {
   const { block } = context;
 
-  if (block.mode === "inline") {
+  if (block.mode === "inline" || block.mode === "openui") {
     iconButton(chrome, "save", "Save as widget", () => {
-      context.save.saveWidget(context.ctx, context.el, block.content, block.config);
+      context.save.saveWidget(context.ctx, context.el, block.content, block.config, block.mode);
     });
   } else if (block.mode === "widget") {
     iconButton(chrome, "folder-open", "Show widget folder", () => {

@@ -99,3 +99,27 @@ export async function saveInlineWidget(
 
   return { id, path };
 }
+
+/** Save an OpenUI program as a widget folder: index.openui plus widget.json for the picker. */
+export async function saveOpenUiWidget(
+  app: App,
+  meta: InlineWidgetMeta,
+  program: string,
+  widgetsRoot = vaultPaths(DEFAULT_VAULT_ROOT).widgets
+): Promise<SavedWidget> {
+  const id = String(meta.id ?? "").trim();
+  if (!ID_RE.test(id)) throw new Error(`WIDGET_ID_INVALID: ${id || "(empty)"}`);
+
+  const path = `${widgetsRoot}/${id}`;
+  if (app.vault.getAbstractFileByPath(path)) throw new Error(`WIDGET_EXISTS: ${path}`);
+
+  await ensureFolder(app, path);
+  await app.vault.create(`${path}/index.openui`, `${String(program).replace(/\s+$/, "")}\n`);
+  const info = {
+    title: String(meta.title ?? "").trim() || humanizeWidgetId(id),
+    description: String(meta.description ?? ""),
+    icon: String(meta.icon ?? "")
+  };
+  await app.vault.create(`${path}/widget.json`, `${JSON.stringify(info, null, 2)}\n`);
+  return { id, path };
+}

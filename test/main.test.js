@@ -1338,6 +1338,13 @@ test("inlineSaveFiles derives inline css/js and keeps saved markup", () => {
   });
 });
 
+test("findSavableBlockAtLine finds inline and OpenUI blocks", () => {
+  const openui = H.findSavableBlockAtLine('```janus\nroot = Stack([])\n@config\nsize: 2\n```\n', 1);
+  assert.deepEqual(openui, { mode: "openui", content: "root = Stack([])", config: { size: 2 }, lineStart: 0 });
+  assert.equal(H.findSavableBlockAtLine("```janus\n<b>x</b>\n```\n", 1).mode, "inline");
+  assert.equal(H.findSavableBlockAtLine("```janus\nweekview\n```\n", 1), null);
+});
+
 test("findInlineBlockAtLine returns save content without @config", () => {
   const content = "# Note\n\n```janus\n@inline\n<div>x</div>\n@config\nnumber: 2\ntitle: Root cause\n```\n";
   assert.deepEqual(H.findInlineBlockAtLine(content, 4), {

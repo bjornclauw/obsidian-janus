@@ -522,7 +522,15 @@ export class WidgetRenderer {
     if (adopted) return;
     const chrome = newChrome?.chrome ?? null;
 
-    if ((block.mode === "inline" || block.mode === "openui") && this.getSettings().enableInline === false) {
+    // A widget folder with index.openui is an OpenUI widget; the block keeps its widget chrome.
+    const openUiProgram = block.mode === "widget"
+      ? await this.readOpenUiWidget(`${widgetsRoot}/${block.widget}`)
+      : null;
+    const renderBlock: RenderBlock = openUiProgram === null
+      ? block
+      : { mode: "openui", content: openUiProgram, config: block.config };
+
+    if ((renderBlock.mode === "inline" || renderBlock.mode === "openui") && this.getSettings().enableInline === false) {
       chrome?.setError("Inline and OpenUI blocks are disabled in settings.");
       el.createEl("div", {
         text: "Janus: inline and OpenUI blocks are disabled in settings.",
@@ -531,7 +539,7 @@ export class WidgetRenderer {
       return;
     }
 
-    if (block.mode === "openui" && this.getSettings().enableJavaScript !== true) {
+    if (renderBlock.mode === "openui" && this.getSettings().enableJavaScript !== true) {
       chrome?.setError("JavaScript is disabled in settings.");
       this.renderScriptsDisabled(el, "OpenUI blocks need component packs, which are JavaScript.");
       return;
@@ -540,7 +548,7 @@ export class WidgetRenderer {
     const label = blockRenderLabel(block);
     const shell = this.createLoadingShell(el, ctx, label, block.config, heightKey);
     try {
-      const content = await this.resolveBlock({ block, shell, ctx, api, instanceKey, widgetsRoot, chrome });
+      const content = await this.resolveBlock({ block: renderBlock, shell, ctx, api, instanceKey, widgetsRoot, chrome });
       if (!content) return;
       const mountError = this.mount(shell, label, block.config, content, ctx, api, {
         instanceKey,
@@ -553,7 +561,7 @@ export class WidgetRenderer {
       else chrome?.setStatus("ok");
     } catch (error) {
       if (shell.canceled) return;
-      chrome?.setError(this.renderBlockFailure(block, shell, error));
+      chrome?.setError(this.renderBlockFailure(renderBlock, shell, error));
       console.error(`Janus ${label} error:`, error);
     }
   }
@@ -1563,6 +1571,13 @@ export class WidgetRenderer {
     }
   }
 
+  /** The program of an OpenUI widget folder, or null when it has no index.openui. */
+  private async readOpenUiWidget(base: string): Promise<string | null> {
+    const file = this.app.vault.getAbstractFileByPath(`${base}/index.openui`);
+    if (!file || !isFile(file)) return null;
+    return this.app.vault.cachedRead(file);
+  }
+
   private async listWidgets(widgetsRoot: string): Promise<WidgetEntry[]> {
     const root = this.app.vault.getAbstractFileByPath(widgetsRoot);
     if (!root || !isFolder(root)) return [];
@@ -1570,6 +1585,25 @@ export class WidgetRenderer {
     const entries = await Promise.all(root.children.map(async child => {
       if (isFile(child) || !ID_RE.test(child.name)) return null;
       const base = `${widgetsRoot}/${child.name}`;
+      const program = this.app.vault.getAbstractFileByPath(`${base}/index.openui`);
+      if (program && isFile(program)) {
+        let title = humanizeWidgetId(child.name);
+        let description = "";
+        let icon = "";
+        try {
+          const meta = this.app.vault.getAbstractFileByPath(`${base}/widget.json`);
+          if (meta && isFile(meta)) {
+            const parsed: unknown = JSON.parse(await this.app.vault.cachedRead(meta));
+            const record = parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
+            if (typeof record.title === "string" && record.title.trim()) title = record.title.trim();
+            if (typeof record.description === "string") description = record.description.trim();
+            if (typeof record.icon === "string") icon = record.icon.trim();
+          }
+        } catch {
+          // Keep the fallback metadata.
+        }
+        return { id: child.name, title, description, icon };
+      }
       const index = this.app.vault.getAbstractFileByPath(`${base}/index.html`);
       const style = this.app.vault.getAbstractFileByPath(`${base}/style.css`);
       const script = this.app.vault.getAbstractFileByPath(`${base}/script.js`);

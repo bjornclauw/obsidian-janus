@@ -312,7 +312,7 @@ export class JanusSettingTab extends PluginSettingTab {
     });
     const paths = vaultPaths(this.host.settings.vaultRoot);
     containerEl.createEl("p", {
-      text: `Widgets live in ${paths.widgets}/<id>/ and need index.html, style.css and script.js. Inline (HTML) and OpenUI blocks live in the note and are detected from their first line. See the Janus skill or repository docs for the API reference.`
+      text: `Widgets live in ${paths.widgets}/<id>/ and need index.html, style.css and script.js, or a single index.openui for an OpenUI widget. Inline (HTML) and OpenUI blocks live in the note and are detected from their first line. See the Janus skill or repository docs for the API reference.`
     });
 
     new Setting(containerEl)

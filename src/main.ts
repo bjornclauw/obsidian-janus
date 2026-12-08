@@ -33,6 +33,7 @@ import {
   blockStateSeed,
   blockSignature,
   findInlineBlockAtLine,
+  findSavableBlockAtLine,
   findBlockAtLine,
   insertBlockMarker,
   insertWidgetName,
@@ -59,7 +60,7 @@ import {
 } from "./openui-pack";
 import { InlineSaveController } from "./inline-save";
 import { blockKind, blockLabel, chromeEnabled } from "./block-chrome";
-import { saveInlineWidget, slugifyWidgetId, uniqueWidgetId } from "./save-widget";
+import { saveInlineWidget, saveOpenUiWidget, slugifyWidgetId, uniqueWidgetId } from "./save-widget";
 import { JANUS_API_VERSION } from "./widget-api";
 import { diffConfig, hasConfigSection } from "./config-editor";
 import { rewriteHoverSelectors } from "./hover";
@@ -425,6 +426,8 @@ export const _internals = {
   SHADOW_BASE_CSS,
   NO_PRINT_CLASS,
   saveInlineWidget,
+  saveOpenUiWidget,
+  findSavableBlockAtLine,
   slugifyWidgetId,
   uniqueWidgetId,
   updateConfig,

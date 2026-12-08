@@ -26,7 +26,7 @@ export class SaveWidgetModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    this.titleEl.setText("Save inline block as widget");
+    this.titleEl.setText("Save block as widget");
 
     new Setting(contentEl)
       .setName("Widget id")

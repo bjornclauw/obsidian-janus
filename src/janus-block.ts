@@ -170,6 +170,18 @@ export function widgetBlockSource(widget: string, config: WidgetConfig): string 
   return lines.join("\n");
 }
 
+/** The inline or OpenUI block near a line, for saving it as a widget. */
+export function findSavableBlockAtLine(
+  content: string,
+  nearLine: number
+): { mode: "inline" | "openui"; content: string; config: WidgetConfig; lineStart: number } | null {
+  const found = findBlockAtLine(content, nearLine);
+  if (!found) return null;
+  const parsed = parseBlock(found.source);
+  if (parsed.mode !== "inline" && parsed.mode !== "openui") return null;
+  return { mode: parsed.mode, content: parsed.content, config: parsed.config, lineStart: found.lineStart };
+}
+
 export function findInlineBlockAtLine(
   content: string,
   nearLine: number

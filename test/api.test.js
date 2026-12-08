@@ -190,6 +190,21 @@ test("saveInlineWidget writes index, style and script files", async () => {
   assert.equal(js, "JsBarcode(\"#barcode\", \"123\");");
 });
 
+test("saveOpenUiWidget writes index.openui and widget.json", async () => {
+  const { app, vault } = makePlugin();
+  const result = await H.saveOpenUiWidget(app, { id: "hello", title: "Hello", description: "Greets", icon: "hi" },
+    'root = Stack([TextContent("hi")])\n\n');
+  assert.equal(result.path, "Janus/widgets/hello");
+  assert.equal(
+    await vault.cachedRead(vault.getAbstractFileByPath("Janus/widgets/hello/index.openui")),
+    'root = Stack([TextContent("hi")])\n'
+  );
+  const meta = JSON.parse(await vault.cachedRead(vault.getAbstractFileByPath("Janus/widgets/hello/widget.json")));
+  assert.deepEqual(meta, { title: "Hello", description: "Greets", icon: "hi" });
+  await assert.rejects(H.saveOpenUiWidget(app, { id: "hello", title: "x" }, "root = x"), /WIDGET_EXISTS/);
+  await assert.rejects(H.saveOpenUiWidget(app, { id: "Bad ID", title: "x" }, "root = x"), /WIDGET_ID_INVALID/);
+});
+
 test("saveInlineWidget refuses invalid or existing ids", async () => {
   const { app, vault } = makePlugin();
   await assert.rejects(
