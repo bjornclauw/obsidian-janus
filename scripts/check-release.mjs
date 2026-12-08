@@ -8,7 +8,8 @@ const manifest = read("manifest.json");
 const pkg = read("package.json");
 const versions = read("versions.json");
 const api = read("api.json");
-const tag = process.argv[2] ?? process.env.GITHUB_REF_NAME ?? "";
+// A branch name is not a tag: only trust the environment on tag builds.
+const tag = process.argv[2] ?? (process.env.GITHUB_REF_TYPE === "tag" ? process.env.GITHUB_REF_NAME : "") ?? "";
 const problems = [];
 
 const semver = /^\d+\.\d+\.\d+$/;
