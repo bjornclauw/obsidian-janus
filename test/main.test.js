@@ -1929,6 +1929,32 @@ test("OpenUI Mutation runs through the vault api and halts the plan on failure",
   }
 });
 
+test("OpenUI config and context become variables that win over defaults", () => {
+  const handle = H.createOpenUiRuntime({
+    defaults: { "$limit": 10, "$folder": "Notes" },
+    config: { limit: 5, "bad-key": "x", empty: null },
+    context: { widget: "open-tasks", sourcePath: "home.md" }
+  });
+  const { openui } = handle;
+  assert.equal(openui.getState("$limit"), 5);
+  assert.equal(openui.getState("$folder"), "Notes");
+  assert.equal(openui.getState("$widget"), "open-tasks");
+  assert.equal(openui.getState("$sourcePath"), "home.md");
+  handle.dispose();
+});
+
+test("block_set_config writes config and updates the variables", async () => {
+  const written = [];
+  const { api } = fakeVaultApi();
+  api.block = { setConfig: async patch => { written.push(patch); return true; } };
+  const seen = [];
+  const provider = H.createVaultToolProvider(api, { onConfigSet: patch => seen.push(patch) });
+  assert.deepEqual(await provider.callTool("block_set_config", { city: "Gent", n: 3 }), { updated: true });
+  assert.deepEqual(written, [{ city: "Gent", n: 3 }]);
+  assert.deepEqual(seen, [{ city: "Gent", n: 3 }]);
+  await assert.rejects(provider.callTool("block_set_config", { bad: { a: 1 } }), /ARGS_INVALID/);
+});
+
 test("vault tools filter, sort and page notes", async () => {
   const { api } = fakeVaultApi();
   const provider = H.createVaultToolProvider(api);

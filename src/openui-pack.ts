@@ -448,6 +448,7 @@ export function buildSystemPrompt(runtime: OpenUiRuntime): string {
         "Actions are limited to @Set($variable, value), @Reset($variable), @OpenUrl(url), @Run(queryOrMutation) and Action([...]) of those.",
         "Query(tool, args, defaults) and Mutation(tool, args) call only the vault tools listed above; every tool returns an object, so give Query defaults the same shape (for example {rows: [], total: 0}).",
         "Reads see the whole vault. Writes only succeed inside the folders the user allows, so write under Janus/data unless the user names another folder.",
+        "The block's config lines are available as read-only-by-convention $variables (for example `city: Gent` is $city); declare a default with $city = \"Gent\" and the config overrides it. $widget and $sourcePath hold the widget id and the note path. @Set changes a variable in memory only; Mutation(\"block_set_config\", {city: $draft}) saves it into the config lines in the note.",
         "Do not use assistant or custom actions; they are not available in this build.",
         "When the pack provides Form and FormControl, use rules for input validation; validation runs locally.",
         "Keep the layout compact and readable at note width.",

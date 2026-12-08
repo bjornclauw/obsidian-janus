@@ -175,6 +175,8 @@ interface BlockResolution {
   instanceKey: string;
   widgetsRoot: string;
   chrome: BlockChrome | null;
+  /** The widget id when this block came from a named widget. */
+  widgetId?: string;
 }
 
 /** Loading label shared by the shell, mount and failure paths. */
@@ -548,7 +550,7 @@ export class WidgetRenderer {
     const label = blockRenderLabel(block);
     const shell = this.createLoadingShell(el, ctx, label, block.config, heightKey);
     try {
-      const content = await this.resolveBlock({ block: renderBlock, shell, ctx, api, instanceKey, widgetsRoot, chrome });
+      const content = await this.resolveBlock({ block: renderBlock, shell, ctx, api, instanceKey, widgetsRoot, chrome, widgetId: block.mode === "widget" ? block.widget : undefined });
       if (!content) return;
       const mountError = this.mount(shell, label, block.config, content, ctx, api, {
         instanceKey,
@@ -592,6 +594,7 @@ export class WidgetRenderer {
       const rendered = await renderOpenUi(block.content, this.openUi, block.config, {
         host,
         state: api.createStateAccessor(instanceKey),
+        context: { widget: input.widgetId ?? "openui", sourcePath: ctx.sourcePath },
         confirmExternal: url => this.confirmExternal(url),
         onError: message => {
           chrome?.setError(message);

@@ -18,7 +18,13 @@ interface VaultTool {
   description: string;
   /** One-line argument and result summary shown to the model. */
   signature: string;
-  run: (api: WidgetApi, args: Args) => unknown;
+  run: (api: WidgetApi, args: Args, hooks?: VaultToolHooks) => unknown;
+}
+
+/** Callbacks the runtime hands to tools that change block state. */
+export interface VaultToolHooks {
+  /** Called after the block config was written, so config variables follow. */
+  onConfigSet?: (patch: Record<string, string | number | boolean | null>) => void;
 }
 
 function text(args: Args, key: string, required = true): string {
@@ -272,6 +278,24 @@ const TOOLS: Record<string, VaultTool> = {
     signature: "{path} -> {deleted}",
     run: async (api, args) => ({ deleted: await api.vault.delete(text(args, "path")) })
   },
+  block_set_config: {
+    kind: "mutation",
+    description: "Save settings in this block's config lines in the note. Keys become $variables.",
+    signature: "{<key>: string|number|boolean|null, ...} -> {updated}",
+    run: async (api, args, hooks) => {
+      const patch: Record<string, string | number | boolean | null> = {};
+      for (const [key, value] of Object.entries(args)) {
+        if (value === null || ["string", "number", "boolean"].includes(typeof value)) {
+          patch[key] = value as string | number | boolean | null;
+        } else {
+          throw new Error(`ARGS_INVALID: config value "${key}" must be a string, number, boolean or null.`);
+        }
+      }
+      const updated = await api.block.setConfig(patch);
+      if (updated) hooks?.onConfigSet?.(patch);
+      return { updated };
+    }
+  },
   vault_open: {
     kind: "mutation",
     description: "Open a note in the editor.",
@@ -289,14 +313,14 @@ export function isVaultMutation(toolName: string): boolean {
 }
 
 /** A tool provider bound to one block's widget API. */
-export function createVaultToolProvider(api: WidgetApi): ToolProvider {
+export function createVaultToolProvider(api: WidgetApi, hooks?: VaultToolHooks): ToolProvider {
   return {
     async callTool(toolName: string, args: Args): Promise<unknown> {
       const tool = Object.prototype.hasOwnProperty.call(TOOLS, toolName) ? TOOLS[toolName] : undefined;
       if (!tool) {
         throw new Error(`Unknown tool "${toolName}". Available: ${OPENUI_VAULT_TOOL_NAMES.join(", ")}.`);
       }
-      return tool.run(api, args && typeof args === "object" ? args : {});
+      return tool.run(api, args && typeof args === "object" ? args : {}, hooks);
     }
   };
 }

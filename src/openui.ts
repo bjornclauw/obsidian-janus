@@ -43,6 +43,8 @@ export interface OpenUiRenderOptions {
   onError?: (message: string) => void;
   openUrl?: (url: string) => void;
   confirmExternal?: (url: string) => boolean | Promise<boolean>;
+  /** Widget id (or "openui") and note path, exposed as `$widget` and `$sourcePath`. */
+  context?: { widget: string; sourcePath: string };
 }
 
 function diagnostic(
@@ -631,6 +633,8 @@ export async function renderOpenUi(
   const library = evaluationLibrary(runtime);
   const handle = createOpenUiRuntime({
     defaults: result.stateDeclarations,
+    config,
+    context: options.context,
     library,
     host: options.host,
     state: options.state,

@@ -110,8 +110,15 @@ export interface OpenUiStateAccessor {
   delete?(key: string): void | boolean;
 }
 
+/** Block config keys that can be written as `$name` in a program. */
+const VARIABLE_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 export interface OpenUiRuntimeOptions {
   defaults?: Record<string, unknown>;
+  /** The block's config lines; each valid key is available as `$key`. */
+  config?: Record<string, unknown>;
+  /** Read-only `$widget` and `$sourcePath`. */
+  context?: { widget: string; sourcePath: string };
   library?: Library;
   host?: OpenUiHostBridges;
   state?: OpenUiStateAccessor;
@@ -231,6 +238,16 @@ function sameValue(left: unknown, right: unknown): boolean {
  */
 export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiRuntimeHandle {
   const defaults = { ...(options.defaults ?? {}) };
+  // Config lines override the program's declared defaults.
+  const configValues: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(options.config ?? {})) {
+    if (VARIABLE_KEY.test(key) && value !== undefined && value !== null) configValues[`$${key}`] = value;
+  }
+  Object.assign(defaults, configValues);
+  const contextValues: Record<string, unknown> = options.context
+    ? { $widget: options.context.widget, $sourcePath: options.context.sourcePath }
+    : {};
+  Object.assign(defaults, contextValues);
   const state = options.state;
   const persisted: Record<string, unknown> = {};
   if (state) {
@@ -264,6 +281,8 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
   }
   const store = createStore();
   store.initialize(defaults, persisted);
+  // The note is the source of truth for config and context: they win over remembered values.
+  for (const [key, value] of Object.entries({ ...configValues, ...contextValues })) store.set(key, value);
   let lastSnapshot = store.getSnapshot();
   const library = options.library ?? EMPTY_LIBRARY;
 
@@ -522,7 +541,14 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
 
   const bindVault = (api: WidgetApi): void => {
     if (!queryManager || boundTools) return;
-    boundTools = createVaultToolProvider(api);
+    boundTools = createVaultToolProvider(api, {
+      onConfigSet: patch => {
+        for (const [key, value] of Object.entries(patch)) {
+          if (!VARIABLE_KEY.test(key)) continue;
+          store.set(`$${key}`, value === null ? defaults[`$${key}`] : value);
+        }
+      }
+    });
     const scheduleRefresh = (): void => {
       if (refreshTimer) clearTimeout(refreshTimer);
       refreshTimer = setTimeout(() => {

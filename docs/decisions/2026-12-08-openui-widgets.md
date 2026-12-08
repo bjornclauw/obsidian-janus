@@ -13,6 +13,8 @@ last_reviewed: 2026-12-08
 
 A widget folder holding `index.openui` is an OpenUI widget. The block that names it is unchanged (`id` plus `key: value` config) and keeps the widget chrome; at render time its program and config are rendered as an OpenUI block with the same permission gates (Enable JavaScript, inline setting). `widget.json` optionally gives the picker `title`, `description` and `icon`. `index.openui` wins over the three-file form. "Save as widget" and the save command now accept OpenUI blocks and write these two files.
 
+Config lines become `$variables` (overriding declared defaults), `$widget` and `$sourcePath` are provided, and the `block_set_config` mutation tool writes values into the block's config through `janus.block.setConfig`. Config and context come from the note and win over values remembered in memory.
+
 ## Reason
 
 Both block kinds should be reusable the same way. Reusing the widget block grammar means no new syntax, picker or config editor, and the existing widget-folder watcher reloads notes on edits.

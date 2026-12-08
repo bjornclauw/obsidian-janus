@@ -60,6 +60,10 @@ will receive a native `ctx.openui` contract. Copy the pack's `pack.json`, `rende
 the static and mount contracts; it is not the normal installed pack. Component names are
 globally unique, so install only one of them.
 
+#### Config, context and saving settings
+
+Config lines (the `key: value` lines after a widget id, or after `@config`) are available as `$variables`: `city: Gent` is `$city`. Declare a default in the program (`$city = "Gent"`) and the config overrides it. Only keys that are valid names (letters, digits, underscore) become variables. `$widget` and `$sourcePath` hold the widget id (or `openui`) and the note path. `@Set` changes a variable in memory only. `Mutation("block_set_config", {city: $draft})` saves values into the block's config lines in the note, the same as `janus.block.setConfig` in HTML widgets.
+
 OpenUI blocks support the same optional trailing `@config` as inline blocks and follow
 the **Enable inline and OpenUI blocks** setting. Janus watches the packs folder and
 reloads changed packs automatically. Use **Janus: copy OpenUI component prompt** to copy a
@@ -122,7 +126,7 @@ Janus/widgets/<id>/
   widget.json    optional: {"title": "...", "description": "...", "icon": "..."}
 ```
 
-It is used exactly like any named widget: the block names the id and adds `key: value` config. The config reaches the program like an OpenUI block's `@config`. OpenUI widgets need **Enable JavaScript**, like OpenUI blocks. If a folder has `index.openui`, it wins over the three-file form.
+It is used exactly like any named widget: the block names the id and adds `key: value` config. Config lines become `$variables` in the program (see below). OpenUI widgets need **Enable JavaScript**, like OpenUI blocks. If a folder has `index.openui`, it wins over the three-file form.
 
 ### Picker
 
