@@ -91,7 +91,8 @@ function readSelection(active: HTMLElement): InteractionState["selection"] {
 
 function readRange(active: HTMLElement, root: ShadowRoot | null): Range | null {
   if (!active.isContentEditable) return null;
-  const selected = (root as SelectionHost | null)?.getSelection?.() ?? active.ownerDocument.getSelection();
+  const host: SelectionHost | null = root;
+  const selected = host?.getSelection?.() ?? active.ownerDocument.getSelection();
   if (!selected || selected.rangeCount === 0) return null;
   const range = selected.getRangeAt(0);
   if (!active.contains(range.startContainer) && active !== range.startContainer) return null;

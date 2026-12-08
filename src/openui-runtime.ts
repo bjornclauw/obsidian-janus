@@ -15,6 +15,7 @@ import type {
 import type { OpenUiDiagnostic } from "./openui";
 import type { WidgetApi } from "./widget-api";
 import { createVaultToolProvider } from "./openui-tools";
+import { text } from "./text";
 
 type RuleInput = ParsedRule[] | Record<string, unknown> | null | undefined;
 
@@ -510,7 +511,7 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
       queryManager.registerMutations(
         mutationStatements.map(statement => ({
           statementId: statement.statementId,
-          toolName: String(evaluate(statement.toolAST as ASTNode, evalContext, { library }) ?? "")
+          toolName: text(evaluate(statement.toolAST as ASTNode, evalContext, { library }))
         }))
       );
     } catch (error) {
@@ -561,7 +562,7 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
     );
     if (!ok) {
       const failure = queryManager.getMutationResult(statementId)?.error;
-      const detail = failure instanceof Error ? failure.message : failure !== undefined ? String(failure) : "unknown error";
+      const detail = failure instanceof Error ? failure.message : text(failure) || "unknown error";
       report("mutation-error", `Mutation ${statementId} failed: ${detail}`);
     }
     return ok;
@@ -607,7 +608,7 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
       try {
         switch (step.type) {
           case "set":
-            store.set(keyFor(step.target), evaluate(step.valueAST as ASTNode, evalContext, { library }));
+            store.set(keyFor(step.target), evaluate(step.valueAST, evalContext, { library }));
             break;
           case "reset":
             resetState(...step.targets);

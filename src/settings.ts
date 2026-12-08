@@ -154,7 +154,7 @@ export class JanusSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Write folders")
-      .setDesc("Folders widgets may create, change or move files in. Default: the Janus data folder. Empty = the whole vault, which lets any widget change any note. Hidden folders (.obsidian, .trash, …) are always blocked.")
+      .setDesc("Folders widgets may create, change or move files in. Default: the Janus data folder. Empty = the whole vault, which lets any widget change any note. Hidden folders (such as the Obsidian config and trash folders) are always blocked.")
       .addTextArea(text => text
         .setPlaceholder("journal, Janus/data")
         .setValue(String(this.host.settings.writeFolders ?? ""))

@@ -12,9 +12,9 @@ export function parseConfig(source: string): { widget: string; config: WidgetCon
 function decodeConfigValue(raw: string): string | null {
   if (!raw.startsWith(JSON_MARKER)) return null;
   try {
-    const parsed = JSON.parse(raw.slice(JSON_MARKER.length));
+    const parsed: unknown = JSON.parse(raw.slice(JSON_MARKER.length));
     return typeof parsed === "string" ? parsed : null;
-  } catch (error) {
+  } catch {
     return null;
   }
 }
@@ -221,8 +221,11 @@ export type ConfigPatch = Record<string, string | number | boolean | null>;
 
 function serializeConfigValue(value: string | number | boolean): string {
   if (typeof value !== "string") return String(value);
+  // Control characters must be detected here so the value is stored as JSON.
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
+  const hasControlCharacter = /[\u0000-\u001f]/.test(value);
   const needsJson =
-    /[\u0000-\u001f]/.test(value) ||
+    hasControlCharacter ||
     value !== value.trim() ||
     value.startsWith(JSON_MARKER);
   return needsJson ? `${JSON_MARKER}${JSON.stringify(value)}` : value;

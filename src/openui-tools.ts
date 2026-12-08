@@ -18,7 +18,7 @@ interface VaultTool {
   description: string;
   /** One-line argument and result summary shown to the model. */
   signature: string;
-  run: (api: WidgetApi, args: Args) => Promise<unknown> | unknown;
+  run: (api: WidgetApi, args: Args) => unknown;
 }
 
 function text(args: Args, key: string, required = true): string {

@@ -577,3 +577,14 @@
   color: var(--text-error);
 }
 
+
+/* Header held while Live Preview rebuilds a block, then released without a fade. */
+.janus-chrome-held {
+  display: flex !important;
+  width: 100% !important;
+  transition: none !important;
+}
+
+.janus-chrome-instant {
+  transition: none !important;
+}

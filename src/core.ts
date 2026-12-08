@@ -3,6 +3,7 @@ import type {
   PlainFrontmatter,
   JanusSettings
 } from "./types";
+import { text } from "./text";
 
 export const DEFAULT_VAULT_ROOT = "Janus";
 export const ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
@@ -48,7 +49,10 @@ export const SHADOW_BASE_CSS =
   ":host{display:block}\n" +
   "html,body{display:block;margin:0;padding:0;}\n" +
   `@media print{.${NO_PRINT_CLASS}{display:none !important}}\n` +
-  `.print .${NO_PRINT_CLASS}{display:none !important}\n`;
+  `.print .${NO_PRINT_CLASS}{display:none !important}\n` +
+  ".janus-error,.janus-js-disabled{margin:4px 0;padding:6px 8px;border-radius:4px;font:12px var(--font-interface,sans-serif)}\n" +
+  ".janus-error{border:1px solid var(--text-error,#c00);color:var(--text-error,#c00)}\n" +
+  ".janus-js-disabled{border:1px solid var(--background-modifier-border);color:var(--text-muted)}\n";
 
 export const DEFAULT_SETTINGS: JanusSettings = {
   vaultRoot: DEFAULT_VAULT_ROOT,
@@ -104,7 +108,7 @@ export function extensionOf(path: string): string {
 }
 
 export function parseExtensionList(value: unknown): string[] {
-  const source = Array.isArray(value) ? value.join(",") : String(value || "");
+  const source = Array.isArray(value) ? value.join(",") : text(value);
   const seen = new Set<string>();
   const out: string[] = [];
   for (const raw of source.split(/[\s,;]+/)) {
@@ -118,7 +122,7 @@ export function parseExtensionList(value: unknown): string[] {
 }
 
 export function parseFolderList(value: unknown): string[] {
-  const source = Array.isArray(value) ? value.join("\n") : String(value || "");
+  const source = Array.isArray(value) ? value.join("\n") : text(value);
   const seen = new Set<string>();
   const out: string[] = [];
   for (const raw of source.split(/[\n,;]+/)) {
@@ -196,7 +200,7 @@ export function parsePolicy(settings: JanusSettings): WritePolicy {
 export function normalizeSettings(value: unknown): JanusSettings {
   const data = isRecord(value) ? value : {};
   const bool = (key: keyof JanusSettings, fallback: boolean): boolean =>
-    typeof data[key] === "boolean" ? data[key] as boolean : fallback;
+    typeof data[key] === "boolean" ? data[key] : fallback;
 
   let vaultRoot = DEFAULT_VAULT_ROOT;
   try {
@@ -258,7 +262,8 @@ export function toPlainFrontmatter(cache: FrontmatterSource | null | undefined):
   for (const [key, value] of Object.entries(fm)) {
     if (key === "position" || key === "__proto__" || key === "constructor" || key === "prototype") continue;
     if (hasToISOString(value)) out[key] = value.toISOString();
-    else if (isRecord(value)) out[key] = String(value);
+    // Nested objects are not part of PlainFrontmatter; they read as a placeholder string.
+    else if (isRecord(value)) out[key] = "[object Object]";
     else if (Array.isArray(value)) {
       try {
         out[key] = structuredClone(value);

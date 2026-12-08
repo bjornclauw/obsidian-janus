@@ -37,6 +37,7 @@ import type {
   WidgetEventPayload
 } from "./widget-api";
 import type { ConfigPatch } from "./janus-block";
+import { text } from "./text";
 export interface StateEntry {
   value: unknown;
 }
@@ -151,7 +152,7 @@ function normalizeEventFilter(value: unknown): NormalizedEventFilter {
 }
 
 function matchesEventFilter(filter: NormalizedEventFilter, payload: EventPayload): boolean {
-  const path = String(payload.path ?? "");
+  const path = text(payload.path);
   if (filter.path) return path === filter.path;
   if (filter.folder === undefined) return true;
   if (filter.folder === "") return filter.recursive ? true : !path.includes("/");
@@ -199,7 +200,7 @@ export class JanusApi {
     if (url.protocol !== "https:" && url.protocol !== "http:") {
       throw new Error("REQUEST_INVALID: only http and https URLs are allowed.");
     }
-    const method = String(options.method ?? "GET").toUpperCase();
+    const method = (text(options.method) || "GET").toUpperCase();
     if (!["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"].includes(method)) {
       throw new Error(`REQUEST_INVALID: unsupported method ${method}.`);
     }
@@ -220,19 +221,19 @@ export class JanusApi {
       url: url.href,
       method,
       headers,
-      body: options.body as string | undefined,
+      body: options.body,
       contentType: typeof options.contentType === "string" ? options.contentType : undefined,
       throw: false
     });
-    const text = response.text ?? "";
-    if (text.length > MAX_REQUEST_BYTES) throw new Error("REQUEST_TOO_LARGE: response is over 5 MB.");
+    const body = response.text ?? "";
+    if (body.length > MAX_REQUEST_BYTES) throw new Error("REQUEST_TOO_LARGE: response is over 5 MB.");
     let json: unknown = null;
     try {
-      json = text ? JSON.parse(text) : null;
+      json = body ? JSON.parse(body) : null;
     } catch {
       json = null;
     }
-    return { status: response.status, headers: { ...response.headers }, text, json };
+    return { status: response.status, headers: { ...response.headers }, text: body, json };
   }
 
   createWidgetApi(
@@ -347,13 +348,13 @@ export class JanusApi {
         stat: (path: unknown) => this.statFile(path),
         exists: (path: unknown) => this.existsFile(path),
         create: (path: unknown, content: unknown) =>
-          this.createFile(path, content == null ? "" : String(content)),
+          this.createFile(path, text(content)),
         write: (path: unknown, content: unknown, options?: unknown) =>
-          this.writeFile(path, content == null ? "" : String(content), options ?? {}),
-        append: (path: unknown, text: unknown, options?: unknown) =>
-          this.editFile(path, text == null ? "" : String(text), false, options ?? {}),
-        prepend: (path: unknown, text: unknown, options?: unknown) =>
-          this.editFile(path, text == null ? "" : String(text), true, options ?? {}),
+          this.writeFile(path, text(content), options ?? {}),
+        append: (path: unknown, addition: unknown, options?: unknown) =>
+          this.editFile(path, text(addition), false, options ?? {}),
+        prepend: (path: unknown, addition: unknown, options?: unknown) =>
+          this.editFile(path, text(addition), true, options ?? {}),
         createFolder: (path: unknown) => this.createFolder(path),
         move: (path: unknown, newPath: unknown) => this.moveFile(path, newPath),
         delete: (path: unknown) => this.deleteFile(path),
@@ -430,7 +431,7 @@ export class JanusApi {
 
   private metadataAliases(path: unknown): string[] {
     const { cache } = this.metadataFor(path);
-    const raw = cache?.frontmatter?.aliases ?? cache?.frontmatter?.alias;
+    const raw: unknown = cache?.frontmatter?.aliases ?? cache?.frontmatter?.alias;
     if (typeof raw === "string") return [raw];
     return Array.isArray(raw) ? raw.filter((value): value is string => typeof value === "string") : [];
   }
@@ -485,7 +486,7 @@ export class JanusApi {
       }
     }
     this.assertSize(JSON.stringify(patch));
-    await this.app.fileManager.processFrontMatter(file, frontmatter => {
+    await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
       for (const [key, value] of Object.entries(patch)) {
         if (value === null) delete frontmatter[key];
         else frontmatter[key] = value;

@@ -83,7 +83,7 @@ function trace(message: string, data: Record<string, unknown>): void {
   } catch {
     return;
   }
-  console.info("[janus-trace]", message, data);
+  console.debug("[janus-trace]", message, data);
 }
 
 /** Short call stack for trace output; empty (and free) while tracing is off. */
@@ -194,7 +194,7 @@ function configMinHeight(config: WidgetConfig): string | null {
 
 function fireWhenReady(target: EventTarget, listener: EventListenerOrEventListenerObject): void {
   const event = new Event("DOMContentLoaded");
-  Promise.resolve().then(() => {
+  void Promise.resolve().then(() => {
     if (typeof listener === "function") listener.call(target, event);
     else listener.handleEvent(event);
   });
@@ -265,8 +265,8 @@ function createScopedDocument(
             options?: boolean | EventListenerOptions
           ): void => shadow.removeEventListener(type, listener, options);
         default: {
-          const value = Reflect.get(target, property, target);
-          return typeof value === "function" ? value.bind(target) : value;
+          const value: unknown = Reflect.get(target, property, target);
+          return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
         }
       }
     },
@@ -274,7 +274,7 @@ function createScopedDocument(
       if (property === "body" || property === "documentElement" || property === "head") return true;
       return Reflect.set(target, property, value, target);
     }
-  }) as Document;
+  });
 }
 
 /**
@@ -419,8 +419,8 @@ function createScopedWindow(
           target.removeEventListener(type, listener, options);
         };
       }
-      const value = Reflect.get(target, property, target);
-      return typeof value === "function" ? value.bind(target) : value;
+      const value: unknown = Reflect.get(target, property, target);
+      return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
     },
     set: (target, property, value) => {
       if (
@@ -431,7 +431,7 @@ function createScopedWindow(
       ) return true;
       return Reflect.set(target, property, value, target);
     }
-  }) as Window;
+  });
   return scoped;
 }
 
@@ -744,20 +744,20 @@ export class WidgetRenderer {
     htmlEl.append(headEl, bodyEl);
     const scriptsAllowed = this.getSettings().enableJavaScript === true;
     let scriptsSkipped = !scriptsAllowed && content.js.trim().length > 0;
+    // The markup is the user's own widget file from their vault. With JavaScript off it first
+    // passes stripActiveContent (scripts, event handlers, javascript: URLs).
     if (scriptsAllowed) {
+      // eslint-disable-next-line no-unsanitized/property -- the user's own widget markup, rendered inside a Shadow DOM
       bodyEl.innerHTML = content.markup;
     } else {
       const safe = stripActiveContent(content.markup);
+      // eslint-disable-next-line no-unsanitized/property -- sanitized by stripActiveContent just above
       bodyEl.innerHTML = safe.markup;
       if (safe.stripped) scriptsSkipped = true;
     }
     shadow.append(htmlEl);
     if (scriptsSkipped) {
       this.renderScriptsDisabled(shadow, "This widget's scripts did not run.");
-      shadow.querySelector(".janus-js-disabled")?.setAttribute(
-        "style",
-        "margin:4px 0;padding:6px 8px;border:1px solid var(--background-modifier-border);border-radius:4px;font:12px var(--font-interface,sans-serif);color:var(--text-muted)"
-      );
     }
 
     const liveConfig: WidgetConfig = { ...config };
@@ -791,8 +791,8 @@ export class WidgetRenderer {
             return Array.from(found);
           };
         }
-        const value = Reflect.get(target, property, target);
-        return typeof value === "function" ? value.bind(target) : value;
+        const value: unknown = Reflect.get(target, property, target);
+        return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
       }
     });
 
@@ -881,11 +881,14 @@ export class WidgetRenderer {
       // Bare names (setInterval, ResizeObserver, ...) resolve to the tracked versions too.
       const globalNames = Object.keys(timers.globals);
       const aliases = ["self", "globalThis"];
+      // Running the widget's own script is the plugin's purpose: it is code the user wrote in their
+      // vault, it runs only when the JavaScript permission is on, and nothing is fetched remotely.
+      // eslint-disable-next-line @typescript-eslint/no-implied-eval -- user widget script, see above
       const runner = new Function(
         "janus", "root", "host", "document", "window",
         ...globalNames, ...aliases, ...NODE_GLOBALS,
         content.js
-      );
+      ) as (...args: unknown[]) => unknown;
       runner(
         widgetApi, scopedRoot, host, scopedDocument, scopedWindow,
         ...globalNames.map(name => timers.globals[name]),
@@ -898,10 +901,6 @@ export class WidgetRenderer {
       // error must live inside the shadow root to be visible.
       const failure = document.createElement("div");
       failure.className = "janus-error";
-      failure.setAttribute(
-        "style",
-        "margin:4px 0;padding:6px 8px;border:1px solid var(--text-error,#c00);border-radius:4px;font:12px var(--font-interface,sans-serif);color:var(--text-error,#c00)"
-      );
       const detail = errorMessage(error);
       const nodeUse = /\b(require|process|Buffer|electron|global)\b/.test(detail);
       failure.textContent = `Janus – ${label}: ${detail}${nodeUse ? ` ${NODE_ERROR_HINT}` : ""}`;
@@ -1142,7 +1141,7 @@ export class WidgetRenderer {
     const doc = root.ownerDocument;
     // Start above the whole code-block wrapper; the preview block is removed with the old block.
     const block = entry.binding.el.closest(".cm-embed-block") ?? entry.binding.el;
-    let view = block.parentElement as HTMLElement | null;
+    let view = block.parentElement;
     while (view && view !== doc.body && view !== doc.documentElement) {
       const position = doc.defaultView?.getComputedStyle(view).position;
       if (position && position !== "static") break;
@@ -1192,9 +1191,7 @@ export class WidgetRenderer {
     });
 
     root.parentNode?.insertBefore(placeholder, root);
-    root.style.display = "flex";
-    root.style.width = "100%";
-    root.style.transition = "none";
+    root.classList.add("janus-chrome-held");
     root.style.opacity = opacity;
     // Resolve inherited metrics before leaving the editor context.
     if (computed) {
@@ -1227,7 +1224,8 @@ export class WidgetRenderer {
       }
       if (hold.style) root.setAttribute("style", hold.style);
       else root.removeAttribute("style");
-      root.style.transition = "none";
+      root.classList.remove("janus-chrome-held");
+      root.classList.add("janus-chrome-instant");
       root.style.opacity = hold.opacity;
       this.keepChromeVisible(entry, root);
       this.traceChrome(root, "header placed");
@@ -1271,7 +1269,7 @@ export class WidgetRenderer {
           frame = 0;
           if (!entry.chrome || entry.chrome.chrome.root !== root) return;
           root.style.removeProperty("opacity");
-          root.style.removeProperty("transition");
+          root.classList.remove("janus-chrome-instant");
         });
       }
       if (entry.chrome) entry.chrome.revealCleanup = null;

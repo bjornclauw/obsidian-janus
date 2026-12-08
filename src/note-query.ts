@@ -1,4 +1,5 @@
 import type { NoteInfo, PlainFrontmatter } from "./types";
+import { text } from "./text";
 
 /**
  * Filtering, sorting and paging for `janus.vault.query`. Pure functions over the notes that
@@ -55,7 +56,7 @@ function sameValue(actual: unknown, expected: unknown): boolean {
   if (Array.isArray(actual)) return actual.some(item => sameValue(item, expected));
   if (actual === expected) return true;
   if (missing(actual) || expected === undefined || expected === null) return false;
-  return String(actual) === String(expected);
+  return text(actual) === text(expected);
 }
 
 function hasTag(frontmatter: PlainFrontmatter, tag: string): boolean {

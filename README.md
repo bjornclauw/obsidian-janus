@@ -197,6 +197,14 @@ Network use: Janus makes no network requests of its own. Widget code you enable 
 - No built-in charting or UI toolkit; widgets use normal web APIs and Obsidian's theme variables.
 - Reading view and PDF show widget content without the editing header. An empty block's picker is left out, and controls marked `class="janus-no-print"` are left out of print and PDF export.
 
+## Disclosures
+
+- **Code execution.** Janus runs the widget scripts and OpenUI packs that you keep in your own vault, using `new Function`. This is off until you turn on the JavaScript permission. Nothing is downloaded or updated at run time, and remote scripts are not supported. The code is not sandboxed, so only enable it for vaults and widgets you trust.
+- **Network use.** Janus itself makes no network requests. A widget or OpenUI program that you (or a model you asked) wrote can: through `janus.requestUrl`, `fetch`, the OpenUI `http_request` tool, or remote images in OpenUI. Nothing is contacted unless such a program runs.
+- **Files.** Janus reads and writes only inside your vault, and writes only in the write folders you allow. It does not access files outside the vault or run shell commands.
+- **Privacy and money.** No telemetry, no ads, no account and no payment. Free, MIT licensed and open source.
+- **Review.** Obsidian's automated review reports the `Function` constructor. It is used only for the code described above.
+
 ## Installation
 
 ### Beta testing with BRAT

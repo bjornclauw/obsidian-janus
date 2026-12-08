@@ -159,8 +159,8 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
     });
 
     this.addCommand({
-      id: "janus-reload-current-note",
-      name: "Janus: reload current note",
+      id: "reload-current-note",
+      name: "reload current note",
       callback: () => {
         const view = this.app.workspace.getActiveViewOfType(MarkdownView);
         if (view) this.rerenderMarkdownView(view);
@@ -169,31 +169,31 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
 
     this.addCommand({
       id: "save-inline-widget",
-      name: "Janus: save inline block as widget",
+      name: "save inline block as widget",
       callback: () => {
         void this.save.saveFromCommand();
       }
     });
 
     this.addCommand({
-      id: "janus-copy-widget-prompt",
-      name: "Janus: copy widget prompt",
+      id: "copy-widget-prompt",
+      name: "copy widget prompt",
       callback: () => {
         void this.copyWidgetPrompt();
       }
     });
 
     this.addCommand({
-      id: "janus-copy-openui-prompt",
-      name: "Janus: copy OpenUI component prompt",
+      id: "copy-openui-prompt",
+      name: "copy OpenUI component prompt",
       callback: () => {
         void this.copyOpenUiPrompt();
       }
     });
 
     this.addCommand({
-      id: "janus-create-vault-folders",
-      name: "Janus: create vault folders",
+      id: "create-vault-folders",
+      name: "create vault folders",
       callback: () => {
         void this.createVaultFolders();
       }
@@ -203,7 +203,7 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
   onunload(): void {
     this.renderer?.destroy();
     this.stateStore.clear();
-    document.getElementById("janus-hide-vault-folder")?.remove();
+    this.removeVaultFolderSheet();
   }
 
   async loadSettings(): Promise<void> {
@@ -225,17 +225,27 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
   }
 
   /** Hides the configured root in Obsidian's File explorer. */
+  private vaultFolderSheet: CSSStyleSheet | null = null;
+
+  private removeVaultFolderSheet(): void {
+    const sheet = this.vaultFolderSheet;
+    if (!sheet) return;
+    this.vaultFolderSheet = null;
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter(item => item !== sheet);
+  }
+
   private applyVaultFolderVisibility(): void {
-    const styleId = "janus-hide-vault-folder";
-    document.getElementById(styleId)?.remove();
+    this.removeVaultFolderSheet();
     if (!this.settings.hideVaultFolder) return;
+    if (typeof CSSStyleSheet === "undefined" || !("adoptedStyleSheets" in document)) return;
 
     const root = effectiveVaultRoot(this.settings.vaultRoot);
     const escaped = `"${root.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
-    const style = document.createElement("style");
-    style.id = styleId;
-    style.textContent = `.nav-folder:has(> .nav-folder-title[data-path=${escaped}]) { display: none !important; }`;
-    document.head.appendChild(style);
+    // A constructed stylesheet: the rule depends on the vault path, so it cannot live in styles.css.
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`.nav-folder:has(> .nav-folder-title[data-path=${escaped}]) { display: none !important; }`);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    this.vaultFolderSheet = sheet;
   }
 
   async createVaultFolders(): Promise<void> {

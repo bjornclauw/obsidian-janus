@@ -1,5 +1,6 @@
 import type { App } from "obsidian";
 import { DEFAULT_VAULT_ROOT, ID_RE, humanizeWidgetId, vaultPaths } from "./core";
+import { text } from "./text";
 
 export interface InlineWidgetMeta {
   id: string;
@@ -20,7 +21,7 @@ export interface SavedWidget {
 }
 
 function escapeHtml(value: unknown): string {
-  return String(value ?? "")
+  return text(value)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

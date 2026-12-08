@@ -3,6 +3,7 @@ import type { App, Component } from "obsidian";
 import { safePath } from "./core";
 import { iconLookupNames } from "./icons";
 import type { OpenUiHostBridges } from "./openui-runtime";
+import { text } from "./text";
 
 export interface OpenUiHostOptions {
   app: App;
@@ -127,7 +128,7 @@ export const OPENUI_MARKDOWN_CSS = `
 `;
 
 function escapeHtml(value: unknown): string {
-  return String(value ?? "").replace(/[&<>"']/g, character => ({
+  return text(value).replace(/[&<>"']/g, character => ({
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
@@ -252,7 +253,8 @@ export function createOpenUiHost(options: OpenUiHostOptions): OpenUiHostBridges 
         const target = documentRef ? documentRef.createElement("div") : element;
         if (target === element) element.replaceChildren();
         try {
-          const render = options.renderMarkdown ?? MarkdownRenderer.render;
+          const render = options.renderMarkdown
+            ?? ((app, markdown, el, path, component) => MarkdownRenderer.render(app, markdown, el, path, component));
           await render(options.app, neutralizeCodeFences(entry.text), target, options.sourcePath, options.component);
           if (entry.inline) {
             if (target !== element) {
@@ -267,6 +269,7 @@ export function createOpenUiHost(options: OpenUiHostOptions): OpenUiHostBridges 
             element.removeAttribute(attribute);
           }
         } catch (error) {
+          // eslint-disable-next-line no-unsanitized/property -- fallback markup is built from escaped text only
           element.innerHTML = entry.inline ? fallbackInlineHtml(entry.text) : fallbackHtml(entry.text);
           element.removeAttribute(attribute);
           console.error("Janus OpenUI markdown bridge:", error);

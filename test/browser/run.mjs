@@ -87,6 +87,7 @@ async function scenario(browser, variant, name, act) {
       createSpan(options) { return this.createEl("span", options); },
       setText(text) { this.textContent = text; },
       empty() { this.replaceChildren(); },
+      setCssProps(props) { for (const [name, value] of Object.entries(props)) this.style.setProperty(name, value); },
       addClass(name) { this.classList.add(name); },
       removeClass(name) { this.classList.remove(name); }
     });

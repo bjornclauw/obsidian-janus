@@ -16,6 +16,7 @@ import {
   type OpenUiRuntimeHandle,
   type OpenUiStateAccessor
 } from "./openui-runtime";
+import { text } from "./text";
 
 export interface OpenUiDiagnostic {
   source: "parser" | "runtime" | "query" | "mutation";
@@ -54,7 +55,7 @@ function diagnostic(
 }
 
 function escapeHtml(value: unknown): string {
-  return String(value ?? "").replace(/[&<>"']/g, character => ({
+  return text(value).replace(/[&<>"']/g, character => ({
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
@@ -276,7 +277,7 @@ function captureFocus(root: HTMLElement): FocusSnapshot | null {
     (typeof HTMLInputElement !== "undefined" && active instanceof HTMLInputElement)
     || (typeof HTMLTextAreaElement !== "undefined" && active instanceof HTMLTextAreaElement)
   ) {
-    const input = active as HTMLInputElement | HTMLTextAreaElement;
+    const input = active;
     snapshot.start = input.selectionStart ?? undefined;
     snapshot.end = input.selectionEnd ?? undefined;
   }
@@ -301,7 +302,7 @@ function restoreFocus(root: HTMLElement, snapshot: FocusSnapshot | null): void {
     (typeof HTMLInputElement !== "undefined" && next instanceof HTMLInputElement)
     || (typeof HTMLTextAreaElement !== "undefined" && next instanceof HTMLTextAreaElement)
   ) {
-    const input = next as HTMLInputElement | HTMLTextAreaElement;
+    const input = next;
     if (snapshot.start !== undefined && snapshot.end !== undefined) {
       try {
         input.setSelectionRange(snapshot.start, snapshot.end);
@@ -455,6 +456,7 @@ class OpenUiBlock {
       }
     }
     this.cleanup = null;
+    // eslint-disable-next-line no-unsanitized/property -- markup built by the OpenUI pack from validated props, inside a Shadow DOM
     this.body.innerHTML = markup;
     this.shownSignature = signature;
     const cleanup = this.mountFn?.(this.root, this.config);
@@ -467,12 +469,9 @@ class OpenUiBlock {
     const markdown = this.options.handle.openui.markdown;
     if (!markdown || typeof markdown.hydrate !== "function" || !this.root) return;
     try {
-      const result = markdown.hydrate(this.root);
-      if (result && typeof (result as Promise<void>).catch === "function") {
-        (result as Promise<void>).catch(error => {
-          console.error("Janus OpenUI markdown:", error);
-        });
-      }
+      Promise.resolve(markdown.hydrate(this.root)).catch((error: unknown) => {
+        console.error("Janus OpenUI markdown:", error);
+      });
     } catch (error) {
       console.error("Janus OpenUI markdown:", error);
     }
@@ -518,6 +517,7 @@ async function hydrateOpenUiMarkup(
 ): Promise<string> {
   if (!markdown?.hydrate || typeof document === "undefined") return markup;
   const container = document.createElement("div");
+  // eslint-disable-next-line no-unsanitized/property -- pack-built markup parsed into a detached element for comparison only
   container.innerHTML = markup;
   try {
     await markdown.hydrate(container);

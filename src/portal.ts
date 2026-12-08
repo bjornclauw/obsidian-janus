@@ -81,6 +81,15 @@ function portalManager(doc: Document): PortalManager {
   return manager;
 }
 
+const PORTALED_ATTRIBUTE = "data-janus-portaled";
+
+// The layer styles itself and the elements moved into it from inside its own shadow root.
+// !important keeps the priority inline styles had over page and widget CSS.
+const PORTAL_LAYER_CSS =
+  ":host{position:fixed !important;inset:0 !important;z-index:1000 !important;pointer-events:none !important;overflow:visible !important}\n" +
+  `[${PORTALED_ATTRIBUTE}]{position:fixed !important;margin:0 !important;max-width:calc(100vw - 16px) !important;right:auto !important;bottom:auto !important;pointer-events:auto !important;z-index:1 !important}\n` +
+  `[${PORTALED_ATTRIBUTE}][role=dialog],[${PORTALED_ATTRIBUTE}][role=alertdialog]{max-height:calc(100vh - 16px) !important;overflow:auto !important}\n`;
+
 /**
  * Moves opt-in elements out of the widget's Shadow DOM while they are visible.
  * The element itself is moved, so its listeners and handlers keep working.
@@ -256,11 +265,10 @@ export class WidgetPortal {
 
     const layer = this.doc.createElement("div");
     layer.className = "janus-portal-layer";
-    layer.style.cssText = "position:fixed;inset:0;z-index:1000;pointer-events:none;overflow:visible;";
 
     const layerShadow = layer.attachShadow({ mode: "open" });
     const style = this.doc.createElement("style");
-    style.textContent = this.css;
+    style.textContent = PORTAL_LAYER_CSS + this.css;
     layerShadow.append(style);
     const root = this.doc.createElement("div");
     root.className = "janus-portal-root";
@@ -380,19 +388,11 @@ export class WidgetPortal {
     this.states.set(el, state);
 
     layerRoot.append(el);
-    el.style.position = "fixed";
-    el.style.margin = "0";
+    el.setAttribute(PORTALED_ATTRIBUTE, "");
     el.style.width = `${rect.width}px`;
-    el.style.maxWidth = "calc(100vw - 16px)";
-    el.style.right = "auto";
-    el.style.bottom = "auto";
-    el.style.pointerEvents = "auto";
-    el.style.zIndex = "1";
     const role = el.getAttribute("role");
     if (role === "dialog" || role === "alertdialog") {
       el.style.height = `${rect.height}px`;
-      el.style.maxHeight = "calc(100vh - 16px)";
-      el.style.overflow = "auto";
     }
 
     const width = el.offsetWidth;
@@ -421,6 +421,7 @@ export class WidgetPortal {
     }
     if (state.style) el.setAttribute("style", state.style);
     else el.removeAttribute("style");
+    el.removeAttribute(PORTALED_ATTRIBUTE);
 
     const target = state.returnFocus;
     if (target && target.isConnected) {

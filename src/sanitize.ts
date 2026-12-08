@@ -8,7 +8,7 @@ const BLOCKED_ELEMENTS = "script, object, embed, applet, base, meta[http-equiv]"
 
 function isScriptUrl(value: string): boolean {
   // Browsers ignore ASCII whitespace and control characters inside the scheme.
-  // eslint-disable-next-line no-control-regex
+  // eslint-disable-next-line no-control-regex -- stripping control characters from URL schemes is the point
   const compact = value.replace(/[\u0000- \u007f]+/g, "").toLowerCase();
   return compact.startsWith("javascript:") || compact.startsWith("vbscript:") || compact.startsWith("data:text/html");
 }

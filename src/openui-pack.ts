@@ -320,7 +320,10 @@ export class OpenUiPackRegistry {
           };
 
           try {
-            new Function("janus", code)({ openui: { register } });
+            // Packs are code the user installed in their vault; they run only when the JavaScript
+            // permission is on, and nothing is fetched remotely.
+            // eslint-disable-next-line @typescript-eslint/no-implied-eval -- user-installed pack, see above
+            (new Function("janus", code) as (janus: unknown) => void)({ openui: { register } });
           } catch (error) {
             throw new Error(`OpenUI pack "${pack.manifest.id}" failed to load: ${errorMessage(error)}`);
           }

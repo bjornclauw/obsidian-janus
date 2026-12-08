@@ -23,6 +23,9 @@ jobs:
       - name: Check release metadata
         run: npm run check:release
 
+      - name: Lint (Obsidian review rules)
+        run: npm run lint
+
       - name: Typecheck, build and test
         run: npm test
 
