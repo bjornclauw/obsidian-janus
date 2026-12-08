@@ -114,7 +114,6 @@ Janus moves visible \`role="menu"\`, \`role="dialog"\` and \`role="alertdialog"\
 ### Inline block
 
 ${code("markdown", `${FENCE}janus
-@inline
 <div id="app">Loading…</div>
 <style>
   #app { padding: 12px; }
@@ -124,7 +123,7 @@ ${code("markdown", `${FENCE}janus
 </script>
 ${FENCE}`)}
 
-- \`@inline\` must be the first line. Put one HTML fragment with embedded \`<style>\` and \`<script>\` after it.
+- The first line must start with an HTML tag (\`<div>\`, \`<style>\`, ...). Write one HTML fragment with embedded \`<style>\` and \`<script>\`. An optional \`@inline\` first line is also accepted.
 - Optional config: a line \`@config\` after the code, then \`key: value\` lines. They appear in \`janus.context.config\`. Without \`@config\`, \`janus.block.setConfig\` fails with \`CONFIG_UNSUPPORTED\`.
 - If the code contains triple backticks, fence the block with four or more backticks.
 - Add \`chrome: none\` to the config to remove the Live Preview header.

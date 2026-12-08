@@ -233,7 +233,7 @@ export class JanusSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Enable inline and OpenUI blocks")
-      .setDesc("Render janus blocks that start with @inline or @openui. When off, these blocks are not rendered at all; named widgets are unaffected. Scripts inside them still need Enable JavaScript.")
+      .setDesc("Render janus blocks that hold HTML, CSS and JavaScript or an OpenUI program. When off, these blocks are not rendered at all; named widgets are unaffected. Scripts inside them still need Enable JavaScript.")
       .addToggle(toggle => toggle
         .setValue(this.host.settings.enableInline !== false)
         .onChange(async value => {
@@ -312,7 +312,7 @@ export class JanusSettingTab extends PluginSettingTab {
     });
     const paths = vaultPaths(this.host.settings.vaultRoot);
     containerEl.createEl("p", {
-      text: `Widgets live in ${paths.widgets}/<id>/ and need index.html, style.css and script.js. Inline and OpenUI blocks live in the note and start with @inline or @openui. See the Janus skill or repository docs for the API reference.`
+      text: `Widgets live in ${paths.widgets}/<id>/ and need index.html, style.css and script.js. Inline (HTML) and OpenUI blocks live in the note and are detected from their first line. See the Janus skill or repository docs for the API reference.`
     });
 
     new Setting(containerEl)

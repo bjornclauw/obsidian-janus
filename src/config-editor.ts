@@ -1,6 +1,7 @@
 import { Modal, Notice, setIcon, Setting } from "obsidian";
 import type { App } from "obsidian";
 import { patchKeyProblem } from "./core";
+import { parseBlock } from "./janus-block";
 import type { ConfigPatch } from "./janus-block";
 import type { WidgetConfig } from "./types";
 
@@ -15,12 +16,11 @@ interface ConfigRow {
   value: HTMLInputElement | HTMLTextAreaElement;
 }
 
-/** True when an `@inline` or `@openui` block has a trailing `@config` marker. */
+/** True when an inline or OpenUI block has a trailing `@config` marker. */
 export function hasConfigSection(source: string): boolean {
-  const lines = String(source).split(/\r?\n/);
-  const first = (lines[0] ?? "").trim().toLowerCase();
-  if (first !== "@inline" && first !== "@openui") return false;
-  return lines.slice(1).some(line => line.trim().toLowerCase() === "@config");
+  const block = parseBlock(String(source));
+  if (block.mode !== "inline" && block.mode !== "openui") return false;
+  return String(source).split(/\r?\n/).some(line => line.trim().toLowerCase() === "@config");
 }
 
 /** Only the entries that differ, with null for removed keys. */

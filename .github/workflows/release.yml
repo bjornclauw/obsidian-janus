@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - "*"
+      # Alpha builds are published by hand as prereleases and skip the metadata gate.
+      - "!*-alpha*"
 
 permissions:
   contents: write

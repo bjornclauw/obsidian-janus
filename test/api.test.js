@@ -495,7 +495,7 @@ test("frontmatter update rejects non-JSON and oversized values", async () => {
     list: [1, "x"]
   });
   assert.equal(updated.start, "07:30");
-  assert.equal(updated.nested, "[object Object]");
+  assert.deepEqual(updated.nested, { okay: true });
   assert.deepEqual(updated.list, [1, "x"]);
 });
 

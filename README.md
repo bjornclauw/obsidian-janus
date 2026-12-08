@@ -16,7 +16,6 @@ For a one-off panel, write the HTML, CSS and JavaScript in the note:
 
 ````markdown
 ```janus
-@inline
 <div id="app"></div>
 <style>
   #app { padding: 12px; }

@@ -44,28 +44,39 @@ export type ParsedBlock =
   | { mode: "widget"; widget: string; config: WidgetConfig }
   | { mode: "invalid"; widget: string };
 
+/**
+ * Which kind of content an unmarked block holds, judged from its first
+ * non-empty line only. Used for blocks that are not a valid widget id, so a
+ * widget block never changes meaning. `@inline` and `@openui` always win.
+ */
+export function detectContentMode(firstLine: string): "inline" | "openui" | null {
+  const line = firstLine.trim();
+  const lower = line.toLowerCase();
+  if (lower === "@openui") return "openui";
+  if (lower === "@inline") return "inline";
+  // HTML: a tag, comment or doctype.
+  if (/^<(?:[a-z][\w:-]*[\s/>]|[a-z][\w:-]*$|!--|!doctype\b)/i.test(line)) return "inline";
+  // OpenUI: a statement such as `root = Stack(...)` or `$name = "x"`.
+  if (/^\$?[A-Za-z_][\w]*\s*=(?!=)\s*\S/.test(line)) return "openui";
+  return null;
+}
+
+function firstContentIndex(lines: string[]): number {
+  return lines.findIndex(line => line.trim() !== "");
+}
+
 export function parseBlock(source: string): ParsedBlock {
   const text = String(source ?? "");
   if (!text.trim()) return { mode: "picker" };
 
   const lines = text.split(/\r?\n/);
   const first = (lines[0] ?? "").trim();
-  if (first.toLowerCase() === "@openui") {
-    const body = lines.slice(1);
-    let configIndex = -1;
-    for (let index = body.length - 1; index >= 0; index--) {
-      if (body[index].trim().toLowerCase() === "@config") {
-        configIndex = index;
-        break;
-      }
-    }
-    const content = (configIndex === -1 ? body : body.slice(0, configIndex)).join("\n");
-    const config = configIndex === -1 ? {} : parseConfigLines(body.slice(configIndex + 1));
-    return { mode: "openui", content, config };
-  }
+  const marked = ["@inline", "@openui"].includes(first.toLowerCase());
+  let mode: "inline" | "openui" | null = marked ? detectContentMode(first) : null;
+  if (!mode && !ID_RE.test(first)) mode = detectContentMode(lines[firstContentIndex(lines)] ?? "");
 
-  if (first.toLowerCase() === "@inline") {
-    const body = lines.slice(1);
+  if (mode) {
+    const body = marked ? lines.slice(1) : lines;
     let configIndex = -1;
     for (let index = body.length - 1; index >= 0; index--) {
       if (body[index].trim().toLowerCase() === "@config") {
@@ -75,7 +86,7 @@ export function parseBlock(source: string): ParsedBlock {
     }
     const content = (configIndex === -1 ? body : body.slice(0, configIndex)).join("\n");
     const config = configIndex === -1 ? {} : parseConfigLines(body.slice(configIndex + 1));
-    return { mode: "inline", content, config };
+    return { mode, content, config };
   }
 
   const { widget, config } = parseConfig(text);
@@ -247,7 +258,8 @@ export function updateConfig(content: string, lineStart: number, patch: ConfigPa
 
   let configStart: number;
   let indent: string;
-  if (firstContent.trim().toLowerCase() === "@inline" || firstContent.trim().toLowerCase() === "@openui") {
+  const firstTrim = firstContent.trim();
+  if (detectContentMode(firstTrim) !== null) {
     let marker = -1;
     for (let index = inner.length - 1; index >= 0; index--) {
       if (inner[index].trim().toLowerCase() === "@config") {

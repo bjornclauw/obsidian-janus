@@ -256,21 +256,30 @@ function hasToISOString(value: unknown): value is { toISOString(): string } {
     && typeof (value as { toISOString?: unknown }).toISOString === "function";
 }
 
+/** Deep copy of frontmatter data: dates become ISO strings, unsafe keys are dropped. */
+function clonePlain(value: unknown, depth = 0): unknown {
+  if (hasToISOString(value)) return value.toISOString();
+  if (depth > 32) return null;
+  if (Array.isArray(value)) return value.map(item => clonePlain(item, depth + 1));
+  if (isRecord(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+      out[key] = clonePlain(item, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
+
 export function toPlainFrontmatter(cache: FrontmatterSource | null | undefined): PlainFrontmatter {
   const fm = cache?.frontmatter ?? {};
   const out: PlainFrontmatter = {};
   for (const [key, value] of Object.entries(fm)) {
     if (key === "position" || key === "__proto__" || key === "constructor" || key === "prototype") continue;
     if (hasToISOString(value)) out[key] = value.toISOString();
-    // Nested objects are not part of PlainFrontmatter; they read as a placeholder string.
-    else if (isRecord(value)) out[key] = "[object Object]";
-    else if (Array.isArray(value)) {
-      try {
-        out[key] = structuredClone(value);
-      } catch {
-        out[key] = value.slice();
-      }
-    } else out[key] = value;
+    else if (isRecord(value) || Array.isArray(value)) out[key] = clonePlain(value);
+    else out[key] = value;
   }
   return out;
 }

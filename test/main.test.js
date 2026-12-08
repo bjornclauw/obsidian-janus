@@ -53,6 +53,22 @@ test("parseConfig reads the widget name and typed options", () => {
   });
 });
 
+test("parseBlock detects inline HTML and OpenUI without markers", () => {
+  assert.equal(H.parseBlock("<div>Hi</div>").mode, "inline");
+  assert.equal(H.parseBlock("<div>Hi</div>").content, "<div>Hi</div>");
+  assert.equal(H.parseBlock("\n<!doctype html>\n<p>x</p>").mode, "inline");
+  assert.equal(H.parseBlock('root = Stack([t])\nt = TextContent("x")').mode, "openui");
+  assert.equal(H.parseBlock("$n = 3\nroot = Stack([])").mode, "openui");
+  const withConfig = H.parseBlock("<b>x</b>\n@config\nsize: 3");
+  assert.deepEqual(withConfig.config, { size: 3 });
+  assert.equal(withConfig.content, "<b>x</b>");
+  assert.equal(H.parseBlock("weekview\nheight: 340").mode, "widget");
+  assert.equal(H.parseBlock("just some prose here").mode, "invalid");
+  assert.equal(H.parseBlock("a == b").mode, "invalid");
+  assert.equal(H.parseBlock("@inline\n<div>x</div>").mode, "inline");
+  assert.equal(H.hasConfigSection("<b>x</b>\n@config\nsize: 3"), true);
+});
+
 test("parseBlock classifies picker, widget and marker-only inline blocks", () => {
   assert.deepEqual(H.parseBlock("  \n\t"), { mode: "picker" });
   assert.deepEqual(H.parseBlock("weekview\nheight: 340"), {
@@ -1134,11 +1150,7 @@ test("parseBlock ignores reserved and overlong config keys", () => {
   );
 });
 
-test("parseBlock reports an invalid widget name instead of sniffing HTML", () => {
-  assert.deepEqual(H.parseBlock("<div>Hello</div>"), {
-    mode: "invalid",
-    widget: "<div>Hello</div>"
-  });
+test("parseBlock only detects content from its first line and reports prose as invalid", () => {
   assert.deepEqual(H.parseBlock("Here is the dashboard:\n<div>Hello</div>"), {
     mode: "invalid",
     widget: "Here is the dashboard:"
@@ -1525,7 +1537,8 @@ test("toPlainFrontmatter serializes dates and skips position", () => {
   assert.equal(result.position, undefined);
   assert.equal(result.title, "x");
   assert.equal(result.when, "2026-11-11T00:00:00.000Z");
-  assert.equal(result.nested, "[object Object]");
+  assert.deepEqual(result.nested, { a: 1 });
+  assert.notEqual(result.nested, cache.frontmatter.nested);
   assert.deepEqual(result.tags, ["a", "b"]);
 
   result.tags.push("c");
