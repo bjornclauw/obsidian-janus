@@ -88,7 +88,7 @@ class FakeVault extends Events {
   }
 
   async trash(file) {
-    this.files = this.files.filter(item => item !== file);
+    this.files = this.files.filter(item => item !== file && !item.path.startsWith(`${file.path}/`));
   }
 }
 
@@ -203,6 +203,52 @@ test("saveOpenUiWidget writes index.openui and widget.json", async () => {
   assert.deepEqual(meta, { title: "Hello", description: "Greets", icon: "hi" });
   await assert.rejects(H.saveOpenUiWidget(app, { id: "hello", title: "x" }, "root = x"), /WIDGET_EXISTS/);
   await assert.rejects(H.saveOpenUiWidget(app, { id: "Bad ID", title: "x" }, "root = x"), /WIDGET_ID_INVALID/);
+});
+
+const bundleText = (extra = {}) => JSON.stringify({
+  janusWidget: 1,
+  id: "clock",
+  version: "1.0.0",
+  files: { "index.html": "<div></div>", "style.css": "", "script.js": "1", "assets/lib.js": "2" },
+  ...extra
+});
+
+test("parseWidgetBundle accepts a valid bundle and rejects bad ones", () => {
+  const bundle = H.parseWidgetBundle(bundleText());
+  assert.equal(bundle.id, "clock");
+  assert.deepEqual(Object.keys(bundle.files).sort(), ["assets/lib.js", "index.html", "script.js", "style.css"]);
+  assert.ok(H.parseWidgetBundle(bundleText({ files: { "index.openui": "root = x" } })).files["index.openui"]);
+  for (const bad of [
+    "not json",
+    "[]",
+    bundleText({ janusWidget: 2 }),
+    bundleText({ id: "Bad Id" }),
+    bundleText({ id: "../x" }),
+    bundleText({ files: { "index.html": "x", "style.css": "", "script.js": "", "../evil.js": "x" } }),
+    bundleText({ files: { "index.html": "x", "style.css": "", "script.js": "", "assets/a/b.js": "x" } }),
+    bundleText({ files: { "index.html": "x" } }),
+    bundleText({ files: { "index.html": "x", "style.css": "", "script.js": 5 } }),
+    bundleText({ files: { "index.html": "x".repeat(500_000), "style.css": "", "script.js": "" } })
+  ]) {
+    assert.throws(() => H.parseWidgetBundle(bad), /BUNDLE_INVALID/, bad.slice(0, 40));
+  }
+});
+
+test("installWidgetBundle writes files, refuses to overwrite, replaces via the trash", async () => {
+  const { app, vault } = makePlugin();
+  const trashed = [];
+  const originalTrash = vault.trash.bind(vault);
+  vault.trash = async (file, ...rest) => { trashed.push(file.path); await originalTrash(file, ...rest); };
+  const bundle = H.parseWidgetBundle(bundleText());
+  const result = await H.installWidgetBundle(app, bundle, "Janus/widgets");
+  assert.deepEqual(result, { path: "Janus/widgets/clock", replaced: false });
+  assert.equal(await vault.cachedRead(vault.getAbstractFileByPath("Janus/widgets/clock/assets/lib.js")), "2");
+  assert.equal(await vault.cachedRead(vault.getAbstractFileByPath("Janus/widgets/clock/index.html")), "<div></div>");
+  await assert.rejects(H.installWidgetBundle(app, bundle, "Janus/widgets"), /WIDGET_EXISTS/);
+  const again = await H.installWidgetBundle(app, bundle, "Janus/widgets", true);
+  assert.equal(again.replaced, true);
+  assert.deepEqual(trashed, ["Janus/widgets/clock"]);
+  assert.equal(H.bundleRunsCode(H.parseWidgetBundle(bundleText({ files: { "index.html": "x", "style.css": "" , "script.js": "" } }))), true);
 });
 
 test("saveInlineWidget refuses invalid or existing ids", async () => {

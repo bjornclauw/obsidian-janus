@@ -588,3 +588,9 @@
 .janus-chrome-instant {
   transition: none !important;
 }
+
+.janus-install-input {
+  width: 100%;
+  font-family: var(--font-monospace);
+  font-size: var(--font-smaller);
+}

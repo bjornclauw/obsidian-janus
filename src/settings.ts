@@ -20,6 +20,7 @@ export interface SettingsHost extends Plugin {
   openOpenUiPacksFolder(): Promise<void>;
   reloadOpenUiPacks(): void;
   copyWidgetPrompt(): Promise<void>;
+  installWidget(): void;
 }
 
 const MIN_WRITE_KB = 1;
@@ -239,6 +240,15 @@ export class JanusSettingTab extends PluginSettingTab {
         .onChange(async value => {
           this.host.settings.enableInline = value;
           await this.host.saveSettings();
+        }));
+
+    new Setting(containerEl)
+      .setName("Install widget")
+      .setDesc("Paste a widget bundle copied from the catalogue. Nothing is downloaded; you see what will be written first.")
+      .addButton(button => button
+        .setButtonText("Install widget")
+        .onClick(() => {
+          this.host.installWidget();
         }));
 
     new Setting(containerEl)

@@ -132,8 +132,19 @@ Config lines come after the widget id, or after a trailing `@config` line in an 
 - **Block header** in Live Preview: type label, id, health dot, asset and error badges, and actions: save as widget, show folder, copy source, copy widget id, edit config.
 - **Save as widget** turns an inline block into the three-file form, or an OpenUI block into `index.openui` and `widget.json`. It can replace the block with the widget name and its config.
 - **Config editor:** edit values and add keys. Existing keys cannot be renamed or removed.
-- **Commands:** reload the current note, save a block as a widget, copy the widget prompt, copy the OpenUI prompt, create the vault folders.
+- **Commands:** reload the current note, save a block as a widget, install a widget, copy the widget prompt, copy the OpenUI prompt, create the vault folders.
 - Janus watches `Janus/widgets` and `Janus/openui/packs` and re-renders open notes when files change.
+
+### Install a widget
+
+**Janus: install widget** (also in Settings) opens a box where you paste a widget bundle: one block of JSON that the [catalogue](https://bjornclauw.github.io/janus-catalog/) gives you with **Copy for Janus**. Janus checks it and shows the id, version, files, size and whether it runs code. **Install** then writes the files to `Janus/widgets/<id>/`.
+
+- Nothing is downloaded. You copy the bundle yourself, from a source you chose.
+- An existing widget is replaced only if you switch on **Replace existing widget**. The old folder goes to the trash.
+- Only `index.html`, `style.css`, `script.js`, `index.openui`, `widget.json` and `assets/*.js|css` are accepted. Bundles over 400 KB are refused.
+- A widget that runs code stays inert until **Enable JavaScript** is on.
+
+Bundle format: `{"janusWidget": 1, "id": "...", "version": "...", "files": {"index.html": "..."}}`.
 
 ### Widget prompt
 
@@ -184,6 +195,7 @@ Scripts cannot see Node or Electron: `require`, `process`, `Buffer`, `electron` 
 
 ## Disclosures
 
+- **Installing widgets:** Janus never fetches widgets or updates them. **Install widget** only writes a bundle you pasted, after showing you what it contains.
 - **Code execution:** Janus runs widget scripts and OpenUI packs from your vault with `new Function`, only after you enable JavaScript. Nothing is downloaded or updated at run time. The code is not sandboxed. Obsidian's automated review reports `Function`; this is the only use.
 - **Network:** Janus makes no requests of its own. Code you run can, through `janus.requestUrl`, `fetch`, the OpenUI `http_request` tool, or remote images in OpenUI. OpenUI links open in your browser only after you confirm.
 - **Files:** Janus reads and writes only inside your vault, and writes only to the folders you allow. It runs no shell commands.

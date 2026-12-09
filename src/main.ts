@@ -50,6 +50,8 @@ import { insertUnderHeading, replaceText, toggleTask } from "./note-edits";
 import { buildWidgetPrompt } from "./widget-prompt";
 import { applyNoteQuery, noteQueryListOptions } from "./note-query";
 import { createVaultToolProvider } from "./openui-tools";
+import { InstallWidgetModal } from "./widget-install-modal";
+import { bundleRunsCode, installWidgetBundle, parseWidgetBundle } from "./widget-install";
 import { createOpenUiRuntime, OPENUI_STATE_PREFIX, openExternalUrl } from "./openui-runtime";
 import { createOpenUiHost, neutralizeCodeFences, OPENUI_MARKDOWN_CSS } from "./openui-host";
 import {
@@ -174,6 +176,12 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
       callback: () => {
         void this.save.saveFromCommand();
       }
+    });
+
+    this.addCommand({
+      id: "install-widget",
+      name: "install widget",
+      callback: () => this.installWidget()
     });
 
     this.addCommand({
@@ -354,6 +362,13 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
     }
   }
 
+  installWidget(): void {
+    new InstallWidgetModal(this.app, {
+      widgetsRoot: vaultPaths(effectiveVaultRoot(this.settings.vaultRoot)).widgets,
+      javaScriptEnabled: () => this.settings.enableJavaScript === true
+    }).open();
+  }
+
   async copyWidgetPrompt(): Promise<void> {
     if (!navigator.clipboard?.writeText) {
       new Notice("Janus: clipboard access is unavailable.");
@@ -436,6 +451,9 @@ export const _internals = {
   renderOpenUiTree,
   createOpenUiRuntime,
   createVaultToolProvider,
+  parseWidgetBundle,
+  bundleRunsCode,
+  installWidgetBundle,
   applyNoteQuery,
   buildWidgetPrompt,
   insertUnderHeading,
