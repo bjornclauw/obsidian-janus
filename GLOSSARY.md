@@ -17,11 +17,15 @@ The visible vault folder that holds Janus user content: `<root>/widgets` and `<r
 
 ## Widget
 
-A self-contained piece of HTML, CSS and JavaScript in `<vault root>/widgets/<id>/` (`index.html`, `style.css`, `script.js`) that Janus loads from the vault and renders inside a note. No build step, no framework.
+A named, reusable piece of UI in `<vault root>/widgets/<id>/` that a `janus` block names. Either three files (`index.html`, `style.css`, `script.js`) or an OpenUI program (`index.openui`, optional `widget.json`). No build step, no framework.
 
 ## Inline block
 
-A `janus` code block whose content is HTML, CSS and JavaScript rendered directly by Janus instead of naming a widget. Detected by an `@inline` first line (case-insensitive). It uses the same Shadow DOM, `janus` API and trust model as a widget, has no `key: value` configuration, and can be saved as a widget.
+A `janus` block that holds HTML, CSS and JavaScript itself instead of naming a widget. Detected from a leading HTML tag, or forced with an `@inline` first line. It has the same Shadow DOM, `janus` API and trust model as a widget, accepts a trailing `@config`, and can be saved as a widget.
+
+## OpenUI block
+
+A `janus` block that holds an OpenUI Lang program. Detected from a leading assignment (`root = ...`, `$x = ...`), or forced with `@openui`. Rendered with vault component packs. Needs Enable JavaScript.
 
 ## Local asset
 
@@ -29,11 +33,11 @@ A `.js` or `.css` file in the vault loaded by an inline block or widget through 
 
 ## janus code block
 
-A fenced ` ```janus ` code block in a note that names a widget and passes optional `key: value` configuration lines to it. An empty block shows the picker.
+A fenced ` ```janus ` code block in a note. It is an inline block, an OpenUI block, or a named widget with optional `key: value` config lines. An empty block shows the picker.
 
 ## Picker
 
-The card grid an empty `janus` code block renders, listing available widgets read from `<vault root>/widgets` (via `<title>` and `<meta name="description">`/`<meta name="icon">`).
+The card grid an empty `janus` code block renders, listing widgets read from `<vault root>/widgets`. Metadata comes from `<title>` and `<meta>` tags in `index.html`, or from `widget.json` for OpenUI widgets.
 
 ## Print-safe controls
 
@@ -45,4 +49,4 @@ The static skeleton Janus mounts in a block while it reads widget files and loca
 
 ## Shadow DOM
 
-The per-widget DOM/CSS isolation Janus renders widgets in. It scopes CSS and DOM, not JavaScript — it is not a security boundary.
+The per-block DOM and CSS isolation Janus renders blocks in. It scopes CSS and DOM, not JavaScript. It is not a security boundary.

@@ -1,7 +1,7 @@
 ---
 type: design
 status: active
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Design language
@@ -52,7 +52,7 @@ Rules: no hex literals in `styles.css` or widget CSS. One accent per view. Statu
 
 | Role | Size and weight | Use |
 | --- | --- | --- |
-| Chrome label | .72rem / 600 | The `widget` or `inline` label column |
+| Chrome label | .72rem / 600 | The `widget`, `inline` or `openui` label column |
 | Chrome identity | .78rem / 500 | Widget id or `block` |
 | Chrome meta | .72rem / 400 | Counts, asset names, hints |
 | Widget title | .95–1rem / 700 | Widget heading |
@@ -82,7 +82,7 @@ Use Obsidian's `--size-4-*` variables where one fits. The pixel values above are
 
 ## Layout patterns
 
-- **Block chrome**: a 30px header above each inline block or widget in Live Preview only. A kind label (`widget` or `inline`) with a divider, then the widget id or `block`, and the status dot and badges on the left; save or folder action, more menu, then Obsidian's `</>` at the far right. The whole row fades in with the block hover, stays visible on keyboard focus and while the menu is open, and is always visible on touch. The right end is reserved for the core button, so no Janus control sits under it. Hidden in reading view and PDF export. `chrome: none` skips it for full-bleed widgets. See `work/block-chrome/plan.md`.
+- **Block chrome**: a 30px header above each inline block or widget in Live Preview only. A kind label (`widget`, `inline` or `openui`) with a divider, then the widget id or `block`, and the status dot and badges on the left; save or folder action, more menu, then Obsidian's `</>` at the far right. The whole row fades in with the block hover, stays visible on keyboard focus and while the menu is open, and is always visible on touch. The right end is reserved for the core button, so no Janus control sits under it. Hidden in reading view and PDF export. `chrome: none` skips it for full-bleed widgets. See `work/block-chrome/plan.md`.
 - **Picker**: card grid with `repeat(auto-fill, minmax(min(220px, 1fr), 1fr))` and an 8px gap. Each card is at least 52px tall with a 28px icon tile and a two-line title/description.
 - **Widget shell**: width 100%, a max-width where the content reads better (for example 640px), 12–16px padding, and a 1px border with 8–12px radius only when the widget is a panel rather than page content.
 - **Loading shell**: a static skeleton (title, wide and medium bars) at the widget's final height. Janus measures the mounted widget and reuses the last height for the next shell; `min-height` in the block config is an optional override. No animation or delay timer; hidden in print. Replaced when the widget mounts. A widget's own `janus.block.setConfig` write keeps the widget mounted, so it shows no shell; when Obsidian removes the old block first, the note can still show the layout gap until the new block renders.
@@ -105,7 +105,7 @@ Use Obsidian's `--size-4-*` variables where one fits. The pixel values above are
 ## Content
 
 - Buttons are verbs that say what happens: "Save as widget", "Show folder", "Reload note".
-- Use the glossary terms: widget, inline block, local asset, picker, `janus` code block.
+- Use the glossary terms: widget, inline block, OpenUI block, local asset, picker, `janus` code block.
 - Errors say what failed and what to do. A code such as `ASSET_NOT_FOUND` may follow that sentence, never replace it.
 - Sentence case for labels; uppercase only for small-caps eyebrow labels.
 - Never show internal status names or state enum values to the user.
@@ -139,7 +139,8 @@ Use Obsidian's `--size-4-*` variables where one fits. The pixel values above are
 - Keep block config author-controlled by default; use `janus.block.setConfig` sparingly for a small durable choice that belongs there. The config editor and other edits follow Obsidian's normal render lifecycle: `docs/decisions/2026-11-30-static-block-config-and-normal-render-lifecycle.md`.
 - Keep a widget mounted across its own `janus.block.setConfig` write, updating config in place without re-running `script.js`: `docs/decisions/2026-12-02-keep-widget-mounted-after-its-own-write.md`.
 - Reuse the measured widget height for the loading shell; `min-height` is only an override: `docs/decisions/2026-11-30-measured-widget-height.md`.
-- Inline blocks may be saved as widgets from the block header: `docs/decisions/2026-11-28-inline-ui-blocks.md`.
+- Inline and OpenUI blocks can be saved as widgets from the block header: `docs/decisions/2026-11-28-inline-ui-blocks.md`, `docs/decisions/2026-12-08-openui-widgets.md`.
+- Detect the block type from its first line; markers are optional: `docs/decisions/2026-12-08-autodetect-block-type.md`.
 - Rename the widget API and block fence to `janus`, with no `ui` alias: `docs/decisions/2026-12-01-rename-ui-to-janus.md`.
 - Float standard roles (`menu`, `dialog`, `alertdialog`) and leave `popover` and native `<dialog>` to the browser: `docs/decisions/2026-12-01-floating-layer-model.md`.
 - Encode multiline or whitespace-sensitive config values as `@json "..."`, decoded on read: `docs/decisions/2026-12-02-config-value-encoding.md`.

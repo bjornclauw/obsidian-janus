@@ -1,6 +1,6 @@
 # obsidian-plugin: Janus
 
-Obsidian plugin (TypeScript) that loads HTML/CSS/JavaScript widgets from the vault via `janus` code blocks and renders them in notes inside a Shadow DOM. Manifest id/name: `janus` / "Janus".
+Obsidian plugin (TypeScript) that renders HTML/CSS/JavaScript and OpenUI widgets from `janus` code blocks and the vault and renders them in notes inside a Shadow DOM. Manifest id/name: `janus` / "Janus".
 
 
 ## Project files
@@ -22,6 +22,7 @@ Working state lives in Markdown files, not in chat. The dashboard reads them, so
 - `npm run dev` — esbuild watch mode, writes `main.js`.
 - `npm run build` — typecheck (`tsc -noEmit -skipLibCheck`) + production build.
 - `npm run typecheck` — typecheck only.
+- `npm run lint` — ESLint, including the Obsidian review rules. CI runs it.
 - `npm test` — build, then Node tests (`node --test test/main.test.js test/api.test.js`). This is the default gate and must run before reporting any change done.
 - `npm run test:browser:smoke` — quick Playwright lifecycle check; use it for renderer-adjacent changes.
 - `npm run test:browser` — full browser matrix; run it only when changing renderer lifecycle, adoption, portal layers, hover handling or focus/selection preservation.

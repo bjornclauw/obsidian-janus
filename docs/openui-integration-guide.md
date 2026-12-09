@@ -1,140 +1,74 @@
 ---
 title: OpenUI integration guide
-summary: Official OpenUI vocabulary, vault packs, native renderers and the implementation decisions for Janus.
+summary: How Janus renders OpenUI Lang with vault packs and a plugin-owned runtime.
 status: active
 review_status: reviewed
 created: 2026-12-04
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-09
 ---
 
 # OpenUI integration guide
 
 ## Goal
 
-Paste OpenUI Lang written for the **official OpenUI vocabulary** into a `janus` code block and render it natively in Obsidian.
+Paste OpenUI Lang written for the official OpenUI vocabulary into a `janus` block and render it natively in Obsidian.
 
-- No React in Janus.
-- Janus core stays small.
-- Component implementations live in vault packs.
-- Local state and interactivity first; queries, streaming and the assistant connection later.
-- No sandbox: packs run with the same trust as Janus widgets.
+- No React.
+- Janus core ships no components. They come from vault packs.
+- Packs run with the same trust as widgets. There is no sandbox.
 
-## Non-goals for now
+Not planned: React or `@openuidev/react-ui`, a reduced "Janus subset" of components, built-in components, `@ToAssistant`, a model connection, streaming.
 
-- React or the upstream `@openuidev/react-ui` runtime.
-- A reduced “Janus subset” of official components.
-- Built-in OpenUI component implementations in core.
-- Query/Mutation, streaming and `@ToAssistant`.
-- A model or agent connection.
-- Parser weight optimisation.
-
-## Compatibility
-
-- Exact official component names and props. No Janus subset.
-- The official pack manifest is generated from `@openuidev/react-ui/genui-lib` at build time, pinned to an upstream version.
-- The official pack is a **native port** of those components. React never ships.
-- The pack is built and released from the separate `janus-openui-pack` repository. This
-  repository owns the format and loader; see
-  [the decision](decisions/2026-12-04-official-openui-pack-repo.md).
-- Janus core ships no built-in OpenUI components. The prototype `JanusRoot`, `Metric`,
-  `Badge`, `DonutChart` and `Sparkline` set was removed; all components come from packs.
-
-## Architecture
+## Pieces
 
 **Janus core**
 
-- Parses `@openui` blocks and block config.
-- Loads packs, builds the parser, dispatches rendering.
-- Reports missing packs and components and points to the packs folder.
-- Contains no component names, schemas, root or renderers.
+- Parses OpenUI blocks and block config.
+- Loads packs, builds the parser schema, renders.
+- Reports missing packs and components.
+- Runs the OpenUI runtime: `$variables`, bindings, actions, forms, validation, `Query`, `Mutation` and `@Run` against the vault tools. See [the runtime contract](openui-runtime-contract.md) and [the decision](decisions/2026-12-04-openui-runtime-in-plugin.md).
 
 **Official pack**
 
-- Owns the official vocabulary: component names, props, signatures, descriptions, root and child unions.
-- Owns the native renderers and CSS.
-- Declares the OpenUI root (`Stack` in the current official library).
-- Is generated, tested and released from `janus-openui-pack`, not from this repository.
-- May declare the full official vocabulary while only some components have native renderers
-  yet; the prompt lists only components with renderers, and the rest show a placeholder.
+- Built in the separate `janus-openui-pack` repository from a pinned `@openuidev/react-ui` version. See [the decision](decisions/2026-12-04-official-openui-pack-repo.md).
+- Provides the official component names, props, signatures, root (`Stack`), native renderers and CSS.
+- Renderer-only: it calls `ctx.openui` and owns no state, queries or trust policy.
 
 **Custom packs**
 
-- Same format as the official pack.
-- Extend the vocabulary with user- or agent-authored components.
+- Same format. They add components.
 
 **Rendering**
 
-- One Shadow DOM per block.
-- Render the tree to one HTML/SVG string, then one `innerHTML`.
-- No React, no per-component shadow roots, no framework runtime.
+One Shadow DOM per block. The tree renders to one HTML string, set with one `innerHTML`. Interactive renderers add behavior in `mount` and return a cleanup function.
 
-Interactive pack renderers may add local behaviour in `mount` and return cleanup. They can
-open tabs, switch accordions, close modals, update a slider and toggle chips without a
-framework. Contract interactions (button actions, form submit, field writes and validation)
-run only through `ctx.openui`. Without it they stay inert and the component root carries
-`data-openui-runtime="missing"`; there are no DOM-event fallbacks. See
-[the decision](decisions/2026-12-04-openui-no-dom-fallback.md).
+Button actions, form submits, field writes and validation run only through `ctx.openui`. Without it a component stays inert and its root carries `data-openui-runtime="missing"`. There are no DOM-event fallbacks. See [the decision](decisions/2026-12-04-openui-no-dom-fallback.md).
 
-## Runtime boundary
+## Runtime
 
-The OpenUI runtime lives in **this plugin**, built on the framework-free parts of
-`@openuidev/lang-core`. The pack stays renderer-only. See
-[the decision](decisions/2026-12-04-openui-runtime-in-plugin.md) and
-[the runtime contract](openui-runtime-contract.md) for the full capability list.
-
-The current milestone is **local interaction**: state and bindings, local `@Set`/`@Reset`/
-`@OpenUrl` actions, forms and validation. `@ToAssistant`, streaming, Query/Mutation and a
-model/tool provider are later host integrations.
-
-**Plugin runtime**
-
-- Evaluates `$variables` and bindings, stores state and rerenders on change.
-- Runs local actions (`@Set`, `@Reset`, `@OpenUrl`, `Action([...])` of those).
+- Evaluates `$variables` and bindings, stores state, re-renders on change.
+- Runs `@Set`, `@Reset`, `@OpenUrl`, `@Run` and `Action([...])` of those.
 - Manages form fields and per-form validation.
-- Persists `$variables` through the block state store under an `openui:` prefix.
-- Reports parse, evaluation and action errors through the block chrome.
-
-**Pack contract**
-
-- Receives evaluated props.
-- Calls a plain `ctx.openui` object instead of implementing runtime state.
-- Uses `ctx.openui.run(action)`, `getFieldValue`, `setFieldValue` and the form validation
-  context.
-- Keeps local UI behaviour in `mount`; it does not own the state store, queries, the assistant
-  connection or trust policy.
-
-The React pack consumes the same capabilities through `@openuidev/react-lang` hooks. Those
-hooks are React-only; the native contract mirrors the capabilities, not the hook code. Pack
-renderers call `ctx.openui` only. Controls that need a capability the runtime does not provide
-(for example a query) render and stay inert.
+- Keeps `$variables` in the block state store (in memory) under an `openui:` prefix.
+- Reports parse, evaluation and action errors in the block header.
+- Gives programs config lines as `$variables`, plus `$widget` and `$sourcePath`. See the README.
 
 ## Pack format
 
 ```text
 Janus/openui/packs/<id>/
-  pack.json      apiVersion, id, version, minJanus, source, root, defs, componentGroups, prompt, components
-  render.js      classic script registering native renderers
-  style.css      scoped by the block's Shadow DOM
+  pack.json    apiVersion, id, version, minJanus, source, root, defs, componentGroups, prompt, components
+  render.js    classic script registering native renderers
+  style.css    scoped by the block's Shadow DOM
 ```
 
-`pack.json` per component:
+Each component in `pack.json` has a name, description, prompt signature, JSON Schema for props and a renderer name. Optional fields:
 
-- name;
-- description;
-- prompt signature;
-- JSON Schema for props;
-- renderer name.
+- `defs`: shared schema definitions, such as `ActionExpression`.
+- `componentGroups`: prompt grouping and notes.
+- `prompt`: preamble, examples and extra rules.
 
-The manifest also supports:
-
-- `defs`: shared JSON Schema definitions referenced by component props, such as
-  `ActionExpression` in the official pack;
-- `componentGroups`: prompt grouping and notes owned by the pack;
-- `prompt`: pack-owned preamble, examples and additional rules.
-
-Manifests are read without executing pack code. Renderers are loaded with the pack runtime and cached.
-
-`render.js` registers plain renderers:
+Manifests are read without running pack code. Renderers load with the pack runtime and are cached.
 
 ```js
 janus.openui.register("TextContent", (props, ctx) => {
@@ -154,134 +88,63 @@ janus.openui.register("Button", {
 });
 ```
 
-Static renderers return markup. Mounted renderers fill their placeholder after the block markup is inserted and return a cleanup function.
+A static renderer returns markup. A mounted renderer fills its placeholder after the markup is inserted.
 
-## Agent prompt
+## Prompts
 
-The **Janus: copy OpenUI component prompt** command builds the prompt from the packs that
-are installed. It lists only components that have a native renderer, so the agent and the
-renderer share one vocabulary. A component that is declared in the schema but has no
-renderer is not advertised; using it shows a "no native renderer yet" placeholder.
+**Janus: copy OpenUI component prompt** builds a prompt from the installed packs. It lists only components that have a native renderer, so the model and the renderer share one vocabulary. A component declared in the schema without a renderer shows a "no native renderer yet" placeholder.
 
-The pack owns the prompt's grouping, notes, examples and extra rules. Janus adds the generic
-layout and styling rules plus the supported local-mode rules: declare `$variables`, use only
-`@Set`/`@Reset`/`@OpenUrl`/local `Action([...])`, and validate input with `Form`/`FormControl`.
-Unsupported annotations are still rewritten to `any`/`T` so positional argument slots stay
-intact, and the prompt tells the agent not to use assistant or custom actions. Query, Mutation and `@Run` work against the vault tools.
+The pack owns the groups, notes, examples and extra rules. Janus adds the layout and styling rules, the allowed actions, the vault tools and the config variables. Unsupported annotations are rewritten to `any`/`T` so argument positions stay intact.
 
 ## Validation and availability
 
-This is two separate layers.
+Two layers.
 
-**Zod / `lang-core`**
+**`lang-core` (zod)**
 
-- Parses the syntax.
-- Validates props against the schemas of the installed packs.
-- Reports unknown components, missing required props, type errors and excess arguments.
-- Does not install packs, choose renderers or show placeholders.
-- Does not escape text; the native renderer does.
+- Parses syntax and validates props against the installed schemas.
+- Reports unknown components, missing props, type errors and extra arguments.
+- Does not install packs or choose renderers. The native renderer escapes text.
 
 **Janus core**
 
-- Detects an `@openui` block.
-- Checks whether the official pack is installed.
-- Builds the parser schema from all installed packs.
-- Reports that no packs are installed, with a pointer to the packs folder.
-- Reports when a block uses a component that is not in the installed schema.
-- Shows an inline placeholder when a component exists in the schema but has no renderer yet.
+- Detects OpenUI blocks and checks that packs are installed.
+- Reports missing packs (with a pointer to the packs folder) and components missing from the schema.
+- Shows a placeholder for a component with no renderer.
 
-So zod handles “is this props object valid?”; Janus core handles “can I render this component at all?”
-
-Validation errors render as a compact card inside the block: the first error's component,
-statement and field path, the parser's own problem text with paths humanised and its wording
-untouched, the signature or available-components hint, the remaining errors behind
-“Show the other N errors”, raw agent-facing diagnostics behind “Raw details”, and Copy details /
-integration guide actions. With more than one error the first is numbered 1 in the body and the
-disclosure continues at 2, so every error looks the same. There is no per-code copy: whatever
-zod/lang-core returns is what the card shows. The card uses Obsidian theme variables and stays a
-block in the note. It is neutral except the outlined red count pill and block-header badge.
+Validation errors render as a compact card in the block: the first error's component, statement and path, the parser's own message (paths humanised, wording unchanged), the signature or available-components hint, further errors behind "Show the other N errors", raw diagnostics behind "Raw details", and Copy details and guide actions. With more than one error, the first is numbered 1 and the disclosure continues at 2. The card is neutral; only the outlined red count pill and the block-header badge are red.
 
 ## Distribution
 
-- The official pack is built and released from the separate `janus-openui-pack` repository.
-  Its manifest is generated from a pinned `@openuidev/react-ui` version and its releases
-  contain `pack.json`, `render.js` and `style.css`.
-- **Settings → OpenUI components** currently opens the packs folder and reloads packs. The
-  install/update action comes after the pack repository publishes releases.
-- Until that action exists, install a release manually: copy the three pack files to
-  `Janus/openui/packs/openui-official/`. Remove `janus-test` first; component names are
-  globally unique, so both packs cannot be installed together.
-- The test pack lives in `examples/openui-test-pack/` and is a loader fixture. It is not the
-  normal installed pack.
-- Pack updates are independent of Janus releases. Janus watches the packs folder, clears the cached runtime and rerenders open notes after a debounced change.
-- Obsidian policy: plugins must not install or update themselves or their dependencies. Confirm the download approach before a community release; bundled or manual install is the safe fallback.
+- Install a release by copying `pack.json`, `render.js` and `style.css` to `Janus/openui/packs/openui-official/`. Remove the test pack first: component names are global.
+- **Settings → OpenUI components** opens the packs folder and reloads packs. There is no install or update button yet.
+- Janus watches the packs folder, clears the cached runtime and re-renders open notes after a debounce.
+- `examples/openui-test-pack/` is a loader fixture, not a normal pack.
+- Obsidian policy forbids plugins installing or updating themselves or their dependencies. Confirm the download approach before a community release. Manual install is the fallback.
 
-## Precedence and collisions
+## Collisions
 
-- Pack IDs are unique.
-- Component names are globally unique.
-- The official pack owns the official names.
-- A custom pack that declares an existing component name is rejected with an error naming both packs.
-- Only the official pack declares the root component.
-- Duplicate names inside one pack make the pack invalid.
-- No overrides in v1. Explicit overrides can be added later with a confirmation step.
+- Pack ids are unique. Component names are global.
+- The official pack owns the official names, and only it declares the root.
+- A custom pack that reuses a name is rejected with an error naming both packs. Duplicate names inside a pack make it invalid.
+- There are no overrides.
 
-## First manual test pack
+## Test pack contents
 
-The test pack is a loader fixture. The official pack in `janus-openui-pack` uses the same
-names and props and implements the full official vocabulary natively. The fixture contains:
+The fixture implements: `Stack` (root), `Card`, `CardHeader`, `TextContent`, `MetricIndicatorInline`, `Button` (local click through `mount`), `BarChart`, `LineChart`, `PieChart`, `Series`, `Table` and `Col`. Other components show a placeholder.
 
-- Layout: `Stack` (root), `Card`, `CardHeader`
-- Content: `TextContent`, `MetricIndicatorInline`
-- Interaction: `Button` with local click handling through `mount`
-- Charts: `BarChart`, `LineChart`, `PieChart` with `Series`
-- Data: `Table` with `Col`
-
-Everything outside this selection shows a placeholder until the pack grows.
-
-Notes:
-
-- `BarChart` and `LineChart` take `labels` plus `series`; each `Series(category, values)` is one series.
-- `PieChart` takes `labels` plus `values`.
-- `Table` takes `columns`; each `Col(label, data, type?)` holds one column.
+- `BarChart` and `LineChart` take `labels` and `series`; each `Series(category, values)` is one series.
+- `PieChart` takes `labels` and `values`.
+- `Table` takes `columns`; each `Col(label, data, type?)` is one column.
 
 ## Theming
 
-Classic widgets and OpenUI packs render in the same Shadow DOM inside the note.
+Widgets and packs share one Shadow DOM setup. Obsidian's theme variables are CSS custom properties, which inherit across the shadow boundary, so theme and light/dark changes apply without a re-render. Pack CSS must use `var(--...)`; hardcoded colors do not follow the theme. Janus also copies `document.body.className` onto the widget body, so CSS can use `theme-dark` and `theme-light`.
 
-- Obsidian theme variables such as `--text-normal`, `--background-primary` and
-  `--interactive-accent` are CSS custom properties. Custom properties inherit, including
-  across the Shadow DOM boundary.
-- When the user switches theme or light/dark mode, Obsidian updates those variables and
-  every widget and pack using them updates without a re-render.
-- Pack CSS must use `var(--...)` values. Hardcoded colours will not follow the theme.
-- The upstream React UI stylesheet is not used; the native pack CSS is authored against
-  Obsidian's variables.
-- Janus copies the current `document.body.className` onto the widget body, so widget CSS
-  can also key off theme classes such as `theme-dark` and `theme-light`.
+## Performance
 
-## Performance target
-
-Match the existing Janus HTML widget model:
-
-- parse once;
-- render to a string once;
-- one Shadow DOM;
-- one `innerHTML`;
-- lazy pack scripts, cached after first use.
+Parse once, render to one string, one Shadow DOM, one `innerHTML`, pack scripts loaded lazily and cached.
 
 ## Security
 
-- No sandbox.
-- The official pack is trusted, like plugin code.
-- Custom packs are user code and get the same warning as widgets.
-- Pack renderers and future action handlers can use the Janus API.
-
-## Later
-
-- Milestone B host integrations: model/agent connection and `@ToAssistant`, streaming,
-  Query/Mutation with a tool provider, persistent state across reloads, and a full external
-  action policy. The technical shape is in
-  [the runtime contract](openui-runtime-contract.md).
-- Pack catalogue and widget pack dependencies.
-- Parser weight: lazy runtime or a smaller parser.
+No sandbox. The official pack is trusted like plugin code. Custom packs are user code. Pack renderers can use the Janus API. All of it needs **Enable JavaScript**.
