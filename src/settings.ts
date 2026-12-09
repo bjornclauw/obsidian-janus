@@ -1,4 +1,4 @@
-import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
+import { App, Plugin, PluginSettingTab, Setting, Notice } from "obsidian";
 import {
   DEFAULT_SETTINGS,
   DEFAULT_VAULT_ROOT,
@@ -104,6 +104,27 @@ export class JanusSettingTab extends PluginSettingTab {
           this.host.settings.enableJavaScript = confirmed;
           await this.host.saveSettings();
           if (!confirmed) this.display();
+        }));
+
+    new Setting(containerEl)
+      .setName("Review widgets before they run")
+      .setDesc("Show what a widget's code does the first time it renders, and again when its code changes. You choose to allow or decline it. This is a read of the source, not a sandbox.")
+      .addToggle(toggle => toggle
+        .setValue(this.host.settings.requireWidgetApproval !== false)
+        .onChange(async value => {
+          this.host.settings.requireWidgetApproval = value;
+          await this.host.saveSettings();
+        }));
+
+    new Setting(containerEl)
+      .setName("Reset widget approvals")
+      .setDesc("Forget every approval. Each widget asks again the next time it renders.")
+      .addButton(button => button
+        .setButtonText("Reset")
+        .onClick(async () => {
+          this.host.settings.widgetApprovals = {};
+          await this.host.saveSettings();
+          new Notice("Janus: widget approvals reset.");
         }));
 
     new Setting(containerEl).setName("Vault files").setHeading();

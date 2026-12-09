@@ -2113,3 +2113,45 @@ test("scoped timers stop intervals, timeouts, frames and observers on cleanup", 
   assert.equal(late, 0, "pending timeout must not fire after cleanup");
   assert.equal(observer.connected, false, "observer must be disconnected");
 });
+
+test("auditWidget lists what a script does", () => {
+  const audit = H.auditWidget([{ name: "script.js", text: `
+    const notes = await janus.vault.listNotes();
+    await janus.vault.write("a.md", "x");
+    await fetch("https://api.example.com/data");
+    for (const n of notes) await janus.vault.delete(n.path);
+  ` }]);
+  assert.deepEqual(audit.capabilities, ["network", "vaultDelete", "vaultRead", "vaultWrite"]);
+  assert.deepEqual(audit.hosts, ["api.example.com"]);
+  assert.equal(audit.risk, "high");
+  assert.ok(audit.findings.some(f => /loop/.test(f.message)));
+});
+
+test("auditWidget flags raw fs, eval and runtime api access", () => {
+  const audit = H.auditWidget([{ name: "script.js", text: `
+    const fs = require("fs");
+    eval("1");
+    const m = "delete"; janus.vault[m]("x");
+  ` }]);
+  assert.ok(audit.capabilities.includes("filesystem"));
+  assert.equal(audit.risk, "high");
+  assert.ok(audit.findings.some(f => /eval/.test(f.message)));
+  assert.ok(audit.findings.some(f => /runtime/.test(f.message)));
+});
+
+test("auditWidget reads OpenUI tool names and stays low for read-only code", () => {
+  const ui = H.auditWidget([{ name: "index.openui", text: 'notes = Query("vault_notes", {})\nrm = Mutation("vault_delete", {path: "a.md"})' }]);
+  assert.deepEqual(ui.capabilities, ["vaultDelete", "vaultRead"]);
+  const calm = H.auditWidget([{ name: "script.js", text: "const x = await janus.vault.listNotes();" }]);
+  assert.equal(calm.risk, "low");
+});
+
+test("widgetFingerprint changes with the code and approvals normalize", async () => {
+  const a = await H.widgetFingerprint([{ name: "script.js", text: "a" }]);
+  const b = await H.widgetFingerprint([{ name: "script.js", text: "b" }]);
+  assert.notEqual(a, b);
+  assert.equal(a, await H.widgetFingerprint([{ name: "script.js", text: "a" }]));
+  const s = H.normalizeSettings({ widgetApprovals: { ok: "x", bad: 3, __proto__: "y" } });
+  assert.deepEqual(s.widgetApprovals, { ok: "x" });
+  assert.equal(H.normalizeSettings(null).requireWidgetApproval, true);
+});

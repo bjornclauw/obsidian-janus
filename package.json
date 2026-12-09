@@ -1,6 +1,6 @@
 {
   "name": "obsidian-janus",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "HTML/CSS/JavaScript widgets inside Obsidian",
   "main": "main.js",
   "scripts": {
@@ -38,6 +38,8 @@
   },
   "dependencies": {
     "@openuidev/lang-core": "^1.2.0",
+    "acorn": "^8.19.0",
+    "acorn-walk": "^8.3.5",
     "zod": "^4.6.7"
   }
 }

@@ -594,3 +594,10 @@
   font-family: var(--font-monospace);
   font-size: var(--font-smaller);
 }
+
+.janus-approval{border:1px solid var(--background-modifier-border);border-radius:var(--radius-m);padding:var(--size-4-3);background:var(--background-secondary)}
+.janus-approval ul{margin:var(--size-4-1) 0;padding-left:var(--size-4-5)}
+.janus-approval-severe{color:var(--text-error);font-weight:var(--font-semibold)}
+.janus-approval-notes{color:var(--text-muted);font-size:var(--font-ui-smaller)}
+.janus-approval-hint{color:var(--text-muted);font-size:var(--font-ui-smaller)}
+.janus-approval-buttons{display:flex;gap:var(--size-4-2);flex-wrap:wrap}

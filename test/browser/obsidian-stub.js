@@ -8,7 +8,7 @@ class Plugin {
   constructor(app, manifest) { this.app = app; this.manifest = manifest; }
   addCommand() {} addSettingTab() {} register() {} registerEvent() {}
   registerMarkdownCodeBlockProcessor(lang, cb) { window.__processor = cb; }
-  async loadData() { return { enableJavaScript: true }; }
+  async loadData() { return { enableJavaScript: true, requireWidgetApproval: false }; }
   async saveData() {}
 }
 class MarkdownRenderChild {

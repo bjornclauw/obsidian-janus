@@ -64,6 +64,8 @@ export const DEFAULT_SETTINGS: JanusSettings = {
   confirmDelete: true,
   enableJavaScript: false,
   enableInline: true,
+  requireWidgetApproval: true,
+  widgetApprovals: {},
   allowLocalAssets: true,
   closeMenusOnScroll: true,
   closeDialogsOnScroll: false
@@ -219,10 +221,22 @@ export function normalizeSettings(value: unknown): JanusSettings {
     confirmDelete: bool("confirmDelete", DEFAULT_SETTINGS.confirmDelete),
     enableJavaScript: data.enableJavaScript === true,
     enableInline: bool("enableInline", DEFAULT_SETTINGS.enableInline),
+    requireWidgetApproval: bool("requireWidgetApproval", DEFAULT_SETTINGS.requireWidgetApproval),
+    widgetApprovals: readApprovals(data.widgetApprovals),
     allowLocalAssets: bool("allowLocalAssets", DEFAULT_SETTINGS.allowLocalAssets),
     closeMenusOnScroll: bool("closeMenusOnScroll", DEFAULT_SETTINGS.closeMenusOnScroll),
     closeDialogsOnScroll: bool("closeDialogsOnScroll", DEFAULT_SETTINGS.closeDialogsOnScroll)
   };
+}
+
+function readApprovals(value: unknown): Record<string, string> {
+  const approvals: Record<string, string> = {};
+  if (!isRecord(value)) return approvals;
+  for (const [id, fingerprint] of Object.entries(value)) {
+    if (id === "__proto__" || typeof fingerprint !== "string") continue;
+    approvals[id] = fingerprint;
+  }
+  return approvals;
 }
 
 export function readExpectedMtime(options: unknown): number | null {

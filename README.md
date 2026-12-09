@@ -180,6 +180,12 @@ Other settings: write folders, writable and readable extensions, maximum write s
 - **Off:** widgets render HTML and CSS only. Scripts, `on*` attributes, `javascript:` URLs, `srcdoc`, `<object>` and `<embed>` are removed, and a notice says so. OpenUI blocks do not render. Packs are never read.
 - **On:** code runs with full access to Obsidian. Enabling asks for confirmation. Open notes re-render immediately.
 
+### Widget approval
+
+With JavaScript on, a named widget that has code does not run at first. Its body shows what a scan of the code found: reading, writing, deleting or moving files, network hosts, raw `app` or `require` access, `eval`. Choose **Allow and run** or **Don't run**. You are asked again when the widget's code changes. Inline blocks are not asked yet.
+
+This is a read of the source, not a sandbox: code that builds calls at runtime is flagged but cannot be fully checked. Turn it off with **Review widgets before they run**, or clear approvals with **Reset widget approvals**.
+
 ### Desktop and mobile
 
 Scripts cannot see Node or Electron: `require`, `process`, `Buffer`, `electron` and `global` are hidden, also on desktop. `window.parent`, `self` and `globalThis` lead back to the same restricted window. Hiding these names keeps widgets portable; it is not a security boundary.

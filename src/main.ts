@@ -2,6 +2,7 @@ import { MarkdownView, Notice, Plugin, type TAbstractFile } from "obsidian";
 import { JanusApi } from "./api";
 import type { StateEntry } from "./api";
 import { assetPath, readLocalAsset } from "./assets";
+import { auditWidget, widgetFingerprint } from "./widget-audit";
 import { collectAssetPaths, inlineSaveFiles } from "./inline";
 import { iconCategoryFallback, iconLookupNames } from "./icons";
 import { highlightCode } from "./highlight";
@@ -91,7 +92,11 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
     this.save = new InlineSaveController(this.app, () =>
       vaultPaths(effectiveVaultRoot(this.settings.vaultRoot)).widgets
     );
-    this.renderer = new WidgetRenderer(this.app, () => this.settings, this.save);
+    this.renderer = new WidgetRenderer(this.app, () => this.settings, this.save, async (id, fingerprint) => {
+      this.settings.widgetApprovals[id] = fingerprint;
+      await this.saveSettings();
+      this.rerenderMarkdownPreviews(new Set([id]));
+    });
     this.addSettingTab(new JanusSettingTab(this.app, this));
 
     this.registerMarkdownCodeBlockProcessor("janus", (source, el, ctx) => {
@@ -399,6 +404,8 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
 
 export const _internals = {
   JANUS_API_VERSION,
+  auditWidget,
+  widgetFingerprint,
   assetPath,
   inlineSaveFiles,
   readLocalAsset,

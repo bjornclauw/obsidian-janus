@@ -40,6 +40,7 @@ import { OpenUiPackRegistry, openUiPacksPath } from "./openui-pack";
 import { blockKind, blockLabel, chromeEnabled, createBlockChrome } from "./block-chrome";
 import type { BlockChrome } from "./block-chrome";
 import { addBlockActions } from "./block-actions";
+import { auditWidget, widgetFingerprint, CAPABILITY_LABELS, type AuditFile, type WidgetAudit } from "./widget-audit";
 import { parseInlineHtml, resolveInlineAssets, resolveWidgetAssets, collectAssetPaths } from "./inline";
 import type { ApiContext, EventRegistration, JanusSettings, WidgetConfig } from "./types";
 
@@ -445,7 +446,8 @@ export class WidgetRenderer {
   constructor(
     private readonly app: App,
     private readonly getSettings: () => JanusSettings,
-    private readonly save: InlineSaveController
+    private readonly save: InlineSaveController,
+    private readonly approve: (id: string, fingerprint: string) => Promise<void> = async () => {}
   ) {
     this.openUi = new OpenUiPackRegistry(
       app,
@@ -545,6 +547,16 @@ export class WidgetRenderer {
       chrome?.setError("JavaScript is disabled in settings.");
       this.renderScriptsDisabled(el, "OpenUI blocks need component packs, which are JavaScript.");
       return;
+    }
+
+    if (block.mode === "widget" && this.getSettings().enableJavaScript === true
+      && this.getSettings().requireWidgetApproval !== false) {
+      const review = await this.reviewWidget(block.widget, `${widgetsRoot}/${block.widget}`, openUiProgram);
+      if (review && !review.approved) {
+        chrome?.setError("Waiting for your approval.");
+        this.renderApprovalCard(el, block.widget, review);
+        return;
+      }
     }
 
     const label = blockRenderLabel(block);
@@ -661,6 +673,96 @@ export class WidgetRenderer {
       js: combinedJs,
       assets
     };
+  }
+
+  /**
+   * Read the widget's runtime files and scan them. Returns null when the widget has no
+   * code (HTML and CSS only), so nothing needs approving.
+   */
+  private async reviewWidget(
+    id: string,
+    base: string,
+    openUiProgram: string | null
+  ): Promise<{ audit: WidgetAudit; fingerprint: string; approved: boolean } | null> {
+    const files: AuditFile[] = [];
+    const read = async (name: string, path: string): Promise<string> => {
+      try {
+        const text = await this.readWidgetFile(path);
+        files.push({ name, text });
+        return text;
+      } catch {
+        return "";
+      }
+    };
+    if (openUiProgram !== null) {
+      files.push({ name: "index.openui", text: openUiProgram });
+    } else {
+      const html = await read("index.html", `${base}/index.html`);
+      await read("style.css", `${base}/style.css`);
+      const script = await read("script.js", `${base}/script.js`);
+      let hasCode = script.trim().length > 0;
+      try {
+        for (const asset of collectAssetPaths(parseInlineHtml(html, base))) {
+          const text = await read(asset.slice(base.length + 1), asset);
+          if (asset.endsWith(".js") && text.trim()) hasCode = true;
+        }
+      } catch {
+        // A broken asset reference is reported when the widget renders.
+      }
+      if (!hasCode) return null;
+    }
+    const fingerprint = await widgetFingerprint(files);
+    return {
+      audit: auditWidget(files),
+      fingerprint,
+      approved: this.getSettings().widgetApprovals[id] === fingerprint
+    };
+  }
+
+  private renderApprovalCard(
+    parent: HTMLElement,
+    id: string,
+    review: { audit: WidgetAudit; fingerprint: string }
+  ): void {
+    const { audit } = review;
+    const card = parent.createDiv({ cls: "janus-approval" });
+    card.createEl("strong", { text: `Review "${id}" before it runs` });
+    card.createEl("p", {
+      text: audit.capabilities.length
+        ? "This widget's code appears to do the following:"
+        : "The scan found no vault, network or system access in this widget's code."
+    });
+    if (audit.capabilities.length) {
+      const list = card.createEl("ul");
+      for (const flag of audit.capabilities) {
+        const item = list.createEl("li", { text: CAPABILITY_LABELS[flag] ?? flag });
+        if (flag === "vaultDelete" || flag === "filesystem" || flag === "shell") item.addClass("janus-approval-severe");
+      }
+    }
+    if (audit.hosts.length) card.createEl("p", { text: `Hosts: ${audit.hosts.join(", ")}` });
+    const notes = audit.findings.filter(finding => finding.level !== "info").slice(0, 8);
+    if (notes.length) {
+      const list = card.createEl("ul", { cls: "janus-approval-notes" });
+      for (const note of notes) {
+        list.createEl("li", { text: `${note.file}${note.line ? `:${note.line}` : ""} ${note.message}` });
+      }
+    }
+    card.createEl("p", {
+      cls: "janus-approval-hint",
+      text: "This is a scan of the source, not a sandbox. Allow only widgets you trust. You are asked again if the code changes."
+    });
+    const buttons = card.createDiv({ cls: "janus-approval-buttons" });
+    const allow = buttons.createEl("button", { text: "Allow and run", cls: "mod-cta" });
+    const decline = buttons.createEl("button", { text: "Don't run" });
+    allow.addEventListener("click", () => {
+      allow.disabled = true;
+      decline.disabled = true;
+      void this.approve(id, review.fingerprint);
+    });
+    decline.addEventListener("click", () => {
+      buttons.remove();
+      card.createEl("p", { text: "Not running. Reload the note to review again." });
+    });
   }
 
   /** Visible "scripts are off" notice with a shortcut to the setting. */

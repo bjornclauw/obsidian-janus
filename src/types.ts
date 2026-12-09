@@ -17,6 +17,10 @@ export interface JanusSettings {
   /** Global permission to run JavaScript from notes, widgets and OpenUI packs. Off by default. */
   enableJavaScript: boolean;
   enableInline: boolean;
+  /** Ask before a named widget with code runs for the first time, and again when its code changes. */
+  requireWidgetApproval: boolean;
+  /** Approved widgets: id to fingerprint of the approved files. */
+  widgetApprovals: Record<string, string>;
   allowLocalAssets: boolean;
   closeMenusOnScroll: boolean;
   closeDialogsOnScroll: boolean;
