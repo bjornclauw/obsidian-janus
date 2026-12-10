@@ -100,3 +100,13 @@ export async function installWidgetBundle(
   }
   return { path, replaced: Boolean(existing) };
 }
+
+/** Serialize installed widget files as a bundle text (the reverse of parseWidgetBundle). */
+export function serializeWidgetBundle(id: string, version: string, files: Record<string, string>): string {
+  const picked: Record<string, string> = {};
+  for (const name of Object.keys(files).sort()) {
+    if (name === "widget.json") continue;
+    if (FIXED_FILES.has(name) || ASSET_FILE.test(name)) picked[name] = files[name] ?? "";
+  }
+  return JSON.stringify({ [BUNDLE_FORMAT_KEY]: 1, id, version, files: picked });
+}

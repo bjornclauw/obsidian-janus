@@ -54,7 +54,7 @@ import { applyNoteQuery, noteQueryListOptions } from "./note-query";
 import { createVaultToolProvider } from "./openui-tools";
 import { InstallWidgetModal } from "./widget-install-modal";
 import { WidgetManagerModal } from "./widget-manager-modal";
-import { bundleRunsCode, installWidgetBundle, parseWidgetBundle } from "./widget-install";
+import { bundleRunsCode, installWidgetBundle, parseWidgetBundle, serializeWidgetBundle } from "./widget-install";
 import { createOpenUiRuntime, OPENUI_STATE_PREFIX, openExternalUrl } from "./openui-runtime";
 import { createOpenUiHost, neutralizeCodeFences, OPENUI_MARKDOWN_CSS } from "./openui-host";
 import {
@@ -497,6 +497,7 @@ export const _internals = {
   createOpenUiRuntime,
   createVaultToolProvider,
   parseWidgetBundle,
+  serializeWidgetBundle,
   bundleRunsCode,
   installWidgetBundle,
   applyNoteQuery,

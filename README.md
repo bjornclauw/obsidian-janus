@@ -193,6 +193,7 @@ Command **Manage widgets** (or **Settings → Janus → Manage widgets**) lists 
 - **Approve** or **Revoke** the approval without rendering the widget.
 - **Edit** opens the main file (`index.html` or `index.openui`).
 - **Update** takes a pasted newer bundle and shows the file diff and the change in access before writing. Changed files are modified, new files created, files the bundle dropped go to the trash, and files Janus does not manage are left alone. Changed code asks for approval again.
+- **Copy bundle** puts the widget on the clipboard as one text, ready to paste into the catalogue's submission form or into **Install widget** on another vault.
 - **Delete** moves the widget folder to the trash.
 
 Pasting a bundle for a widget you already have in **Install widget** is shown as the same update.

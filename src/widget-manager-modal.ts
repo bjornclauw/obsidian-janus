@@ -5,6 +5,7 @@ import type { JanusSettings } from "./types";
 import { JanusConfirmModal } from "./confirm";
 import { CAPABILITY_LABELS } from "./widget-audit";
 import type { WidgetAudit } from "./widget-audit";
+import { serializeWidgetBundle } from "./widget-install";
 import { deleteWidget, inspectWidget, listWidgetIds } from "./widget-store";
 import type { ApprovalStatus, InstalledWidget } from "./widget-store";
 
@@ -144,6 +145,14 @@ export class WidgetManagerModal extends Modal {
       this.close();
     });
     add("Update", () => this.options.openInstall(widget.id, () => void this.render()));
+    add("Copy bundle", async () => {
+      if (!navigator.clipboard?.writeText) {
+        new Notice("Janus: clipboard access is unavailable.");
+        return;
+      }
+      await navigator.clipboard.writeText(serializeWidgetBundle(widget.id, widget.version || "1.0.0", widget.files));
+      new Notice(`Janus: bundle of ${widget.id} copied. Paste it into the catalogue submission form or Install widget.`);
+    });
     add("Delete", async () => {
       const confirmed = await new Promise<boolean>(resolve => {
         new JanusConfirmModal(

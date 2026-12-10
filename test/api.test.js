@@ -826,3 +826,13 @@ test("widget store lists, inspects, diffs, updates and deletes widgets", async (
   assert.deepEqual(H.listWidgetIds(app, root), ["plain"]);
   await assert.rejects(H.deleteWidget(app, root, "../x"), /WIDGET_ID_INVALID/);
 });
+
+test("serializeWidgetBundle round-trips through parseWidgetBundle", () => {
+  const text = H.serializeWidgetBundle("clock", "1.2.0", {
+    "index.html": "<div></div>", "style.css": "", "script.js": "x", "widget.json": "{}", "assets/a.js": "1"
+  });
+  const bundle = H.parseWidgetBundle(text);
+  assert.equal(bundle.id, "clock");
+  assert.equal(bundle.version, "1.2.0");
+  assert.deepEqual(Object.keys(bundle.files).sort(), ["assets/a.js", "index.html", "script.js", "style.css"]);
+});
