@@ -20,3 +20,9 @@ The first time a named widget with code renders, and again whenever its code cha
 ## Limits
 
 This is informed consent from a heuristic read of the source, not a sandbox. Code that builds calls at runtime is flagged but cannot be checked. Approved code still has the access described in the README.
+
+## Addendum: manager and updates (2026-12-10)
+
+- **Manage widgets** lists installed widgets with status (approved, changed since approval, not approved, no code), the scan result, and Approve, Revoke, Edit, Update and Delete.
+- The scanned set is shared by the renderer and the manager (`src/widget-store.ts`): `index.openui`, or `index.html`, `style.css`, `script.js` and `assets/*.js|css`. `widget.json` is not fingerprinted.
+- Updates stay paste-only. The dialog shows the file diff and the change in capabilities, then writes in place; it never replaces the folder wholesale.

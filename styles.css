@@ -601,3 +601,13 @@
 .janus-approval-notes{color:var(--text-muted);font-size:var(--font-ui-smaller)}
 .janus-approval-hint{color:var(--text-muted);font-size:var(--font-ui-smaller)}
 .janus-approval-buttons{display:flex;gap:var(--size-4-2);flex-wrap:wrap}
+
+.janus-manager .modal-content{max-height:70vh;overflow-y:auto}
+.janus-manager-top{display:flex;justify-content:space-between;align-items:center;gap:var(--size-4-2);margin-bottom:var(--size-4-2)}
+.janus-manager-item{border:1px solid var(--background-modifier-border);border-radius:var(--radius-m);padding:var(--size-4-3);margin-bottom:var(--size-4-2)}
+.janus-manager-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--size-4-2)}
+.janus-manager-version,.janus-manager-summary{color:var(--text-muted);font-size:var(--font-ui-smaller)}
+.janus-manager-status{border-radius:var(--radius-s);padding:0 var(--size-4-2);font-size:var(--font-ui-smaller);background:var(--background-modifier-hover)}
+.janus-status-approved{color:var(--text-success)}
+.janus-status-changed,.janus-risk-high{color:var(--text-error)}
+.janus-status-pending,.janus-risk-review{color:var(--text-warning)}

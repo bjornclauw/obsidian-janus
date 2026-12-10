@@ -40,7 +40,8 @@ import { OpenUiPackRegistry, openUiPacksPath } from "./openui-pack";
 import { blockKind, blockLabel, chromeEnabled, createBlockChrome } from "./block-chrome";
 import type { BlockChrome } from "./block-chrome";
 import { addBlockActions } from "./block-actions";
-import { auditWidget, widgetFingerprint, CAPABILITY_LABELS, type AuditFile, type WidgetAudit } from "./widget-audit";
+import { auditWidget, widgetFingerprint, CAPABILITY_LABELS, type WidgetAudit } from "./widget-audit";
+import { readWidgetFiles, reviewSetFromMap } from "./widget-store";
 import { parseInlineHtml, resolveInlineAssets, resolveWidgetAssets, collectAssetPaths } from "./inline";
 import type { ApiContext, EventRegistration, JanusSettings, WidgetConfig } from "./types";
 
@@ -551,7 +552,7 @@ export class WidgetRenderer {
 
     if (block.mode === "widget" && this.getSettings().enableJavaScript === true
       && this.getSettings().requireWidgetApproval !== false) {
-      const review = await this.reviewWidget(block.widget, `${widgetsRoot}/${block.widget}`, openUiProgram);
+      const review = await this.reviewWidget(block.widget, `${widgetsRoot}/${block.widget}`);
       if (review && !review.approved) {
         chrome?.setError("Waiting for your approval.");
         this.renderApprovalCard(el, block.widget, review);
@@ -681,39 +682,13 @@ export class WidgetRenderer {
    */
   private async reviewWidget(
     id: string,
-    base: string,
-    openUiProgram: string | null
+    base: string
   ): Promise<{ audit: WidgetAudit; fingerprint: string; approved: boolean } | null> {
-    const files: AuditFile[] = [];
-    const read = async (name: string, path: string): Promise<string> => {
-      try {
-        const text = await this.readWidgetFile(path);
-        files.push({ name, text });
-        return text;
-      } catch {
-        return "";
-      }
-    };
-    if (openUiProgram !== null) {
-      files.push({ name: "index.openui", text: openUiProgram });
-    } else {
-      const html = await read("index.html", `${base}/index.html`);
-      await read("style.css", `${base}/style.css`);
-      const script = await read("script.js", `${base}/script.js`);
-      let hasCode = script.trim().length > 0;
-      try {
-        for (const asset of collectAssetPaths(parseInlineHtml(html, base))) {
-          const text = await read(asset.slice(base.length + 1), asset);
-          if (asset.endsWith(".js") && text.trim()) hasCode = true;
-        }
-      } catch {
-        // A broken asset reference is reported when the widget renders.
-      }
-      if (!hasCode) return null;
-    }
-    const fingerprint = await widgetFingerprint(files);
+    const review = reviewSetFromMap(await readWidgetFiles(this.app, base));
+    if (!review.hasCode) return null;
+    const fingerprint = await widgetFingerprint(review.files);
     return {
-      audit: auditWidget(files),
+      audit: auditWidget(review.files),
       fingerprint,
       approved: this.getSettings().widgetApprovals[id] === fingerprint
     };

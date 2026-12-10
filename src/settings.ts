@@ -21,6 +21,7 @@ export interface SettingsHost extends Plugin {
   reloadOpenUiPacks(): void;
   copyWidgetPrompt(): Promise<void>;
   installWidget(): void;
+  openWidgetManager(): void;
 }
 
 const MIN_WRITE_KB = 1;
@@ -261,6 +262,15 @@ export class JanusSettingTab extends PluginSettingTab {
         .onChange(async value => {
           this.host.settings.enableInline = value;
           await this.host.saveSettings();
+        }));
+
+    new Setting(containerEl)
+      .setName("Widgets")
+      .setDesc("See installed widgets with their approval status and what their code does. Approve, revoke, edit, update or delete them.")
+      .addButton(button => button
+        .setButtonText("Manage widgets")
+        .onClick(() => {
+          this.host.openWidgetManager();
         }));
 
     new Setting(containerEl)

@@ -186,6 +186,17 @@ With JavaScript on, a named widget that has code does not run at first. Its body
 
 This is a read of the source, not a sandbox: code that builds calls at runtime is flagged but cannot be fully checked. Turn it off with **Review widgets before they run**, or clear approvals with **Reset widget approvals**.
 
+### Manage and update widgets
+
+Command **Manage widgets** (or **Settings → Janus → Manage widgets**) lists every installed widget with its approval status and what its code does. Per widget:
+
+- **Approve** or **Revoke** the approval without rendering the widget.
+- **Edit** opens the main file (`index.html` or `index.openui`).
+- **Update** takes a pasted newer bundle and shows the file diff and the change in access before writing. Changed files are modified, new files created, files the bundle dropped go to the trash, and files Janus does not manage are left alone. Changed code asks for approval again.
+- **Delete** moves the widget folder to the trash.
+
+Pasting a bundle for a widget you already have in **Install widget** is shown as the same update.
+
 ### Desktop and mobile
 
 Scripts cannot see Node or Electron: `require`, `process`, `Buffer`, `electron` and `global` are hidden, also on desktop. `window.parent`, `self` and `globalThis` lead back to the same restricted window. Hiding these names keeps widgets portable; it is not a security boundary.

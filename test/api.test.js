@@ -87,6 +87,12 @@ class FakeVault extends Events {
     return file.content;
   }
 
+  async modify(file, content) {
+    file.content = content;
+    file.stat.mtime = ++clock;
+    file.stat.size = Buffer.byteLength(content);
+  }
+
   async trash(file) {
     this.files = this.files.filter(item => item !== file && !item.path.startsWith(`${file.path}/`));
   }
@@ -770,4 +776,53 @@ test("janus.platform reports the device and requestUrl validates what it sends",
   } finally {
     delete globalThis.__requestUrl;
   }
+});
+
+test("widget store lists, inspects, diffs, updates and deletes widgets", async () => {
+  const { app, vault } = makePlugin();
+  const root = "Janus/widgets";
+  const v1 = H.parseWidgetBundle(JSON.stringify({
+    janusWidget: 1, id: "tasks", version: "1.0",
+    files: { "index.html": "<div></div>", "style.css": "", "script.js": "await janus.vault.listNotes();", "assets/old.js": "1" }
+  }));
+  await H.installWidgetBundle(app, v1, root);
+  await H.installWidgetBundle(app, H.parseWidgetBundle(JSON.stringify({
+    janusWidget: 1, id: "plain", files: { "index.html": "<p></p>", "style.css": "p{}", "script.js": "" }
+  })), root);
+  assert.deepEqual(H.listWidgetIds(app, root), ["plain", "tasks"]);
+
+  const pending = await H.inspectWidget(app, root, "tasks", {});
+  assert.equal(pending.status, "pending");
+  assert.deepEqual(pending.audit.capabilities, ["vaultRead"]);
+  assert.equal((await H.inspectWidget(app, root, "plain", {})).status, "no-code");
+  const approved = await H.inspectWidget(app, root, "tasks", { tasks: pending.fingerprint });
+  assert.equal(approved.status, "approved");
+  assert.equal((await H.inspectWidget(app, root, "tasks", { tasks: "stale" })).status, "changed");
+
+  const v2 = H.parseWidgetBundle(JSON.stringify({
+    janusWidget: 1, id: "tasks", version: "1.1",
+    files: { "index.html": "<div>2</div>", "style.css": "", "script.js": "await janus.vault.delete('a.md'); fetch('https://x.example/a');", "assets/new.js": "2" }
+  }));
+  const diff = H.diffWidgetFiles(approved.files, v2.files);
+  assert.deepEqual(diff, { added: ["assets/new.js"], removed: ["assets/old.js"], changed: ["index.html", "script.js"], unchanged: ["style.css"] });
+  const next = await H.inspectFiles("tasks", root, v2.files, {});
+  const audit = H.diffAudits(approved.audit, next.audit);
+  assert.deepEqual(audit.addedCapabilities, ["network", "vaultDelete"]);
+  assert.deepEqual(audit.removedCapabilities, ["vaultRead"]);
+  assert.deepEqual(audit.addedHosts, ["x.example"]);
+  assert.equal(audit.riskAfter, "high");
+
+  await vault.create("Janus/widgets/tasks/notes.txt", "mine");
+  const result = await H.updateWidgetFiles(app, root, v2);
+  assert.deepEqual(result.written.sort(), ["assets/new.js", "index.html", "script.js"]);
+  assert.deepEqual(result.removed, ["assets/old.js"]);
+  assert.equal(await vault.cachedRead(vault.getAbstractFileByPath("Janus/widgets/tasks/index.html")), "<div>2</div>");
+  assert.equal(vault.getAbstractFileByPath("Janus/widgets/tasks/assets/old.js"), null);
+  assert.ok(vault.getAbstractFileByPath("Janus/widgets/tasks/notes.txt"));
+  assert.equal((await H.inspectWidget(app, root, "tasks", { tasks: approved.fingerprint })).status, "changed");
+
+  await assert.rejects(H.updateWidgetFiles(app, root, { ...v2, id: "missing" }), /WIDGET_MISSING/);
+  await H.deleteWidget(app, root, "tasks");
+  assert.deepEqual(H.listWidgetIds(app, root), ["plain"]);
+  await assert.rejects(H.deleteWidget(app, root, "../x"), /WIDGET_ID_INVALID/);
 });

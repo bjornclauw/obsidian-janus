@@ -3,6 +3,7 @@ import { JanusApi } from "./api";
 import type { StateEntry } from "./api";
 import { assetPath, readLocalAsset } from "./assets";
 import { auditWidget, widgetFingerprint } from "./widget-audit";
+import { diffWidgetFiles, diffAudits, inspectFiles, inspectWidget, listWidgetIds, updateWidgetFiles, deleteWidget } from "./widget-store";
 import { collectAssetPaths, inlineSaveFiles } from "./inline";
 import { iconCategoryFallback, iconLookupNames } from "./icons";
 import { highlightCode } from "./highlight";
@@ -52,6 +53,7 @@ import { buildWidgetPrompt } from "./widget-prompt";
 import { applyNoteQuery, noteQueryListOptions } from "./note-query";
 import { createVaultToolProvider } from "./openui-tools";
 import { InstallWidgetModal } from "./widget-install-modal";
+import { WidgetManagerModal } from "./widget-manager-modal";
 import { bundleRunsCode, installWidgetBundle, parseWidgetBundle } from "./widget-install";
 import { createOpenUiRuntime, OPENUI_STATE_PREFIX, openExternalUrl } from "./openui-runtime";
 import { createOpenUiHost, neutralizeCodeFences, OPENUI_MARKDOWN_CSS } from "./openui-host";
@@ -181,6 +183,12 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
       callback: () => {
         void this.save.saveFromCommand();
       }
+    });
+
+    this.addCommand({
+      id: "manage-widgets",
+      name: "manage widgets",
+      callback: () => this.openWidgetManager()
     });
 
     this.addCommand({
@@ -367,10 +375,33 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
     }
   }
 
-  installWidget(): void {
+  installWidget(expectId?: string, onDone?: () => void): void {
     new InstallWidgetModal(this.app, {
       widgetsRoot: vaultPaths(effectiveVaultRoot(this.settings.vaultRoot)).widgets,
-      javaScriptEnabled: () => this.settings.enableJavaScript === true
+      javaScriptEnabled: () => this.settings.enableJavaScript === true,
+      approvals: () => this.settings.widgetApprovals,
+      expectId,
+      onDone: id => {
+        this.rerenderMarkdownPreviews(new Set([id]));
+        onDone?.();
+      }
+    }).open();
+  }
+
+  openWidgetManager(): void {
+    new WidgetManagerModal(this.app, {
+      widgetsRoot: vaultPaths(effectiveVaultRoot(this.settings.vaultRoot)).widgets,
+      getSettings: () => this.settings,
+      setApproval: async (id, fingerprint) => {
+        if (fingerprint === null) delete this.settings.widgetApprovals[id];
+        else this.settings.widgetApprovals[id] = fingerprint;
+        await this.saveSettings();
+      },
+      onChanged: id => this.rerenderMarkdownPreviews(new Set([id])),
+      openInstall: (expectId, onDone) => this.installWidget(expectId, onDone),
+      openFile: path => {
+        void this.app.workspace.openLinkText(path, "", false);
+      }
     }).open();
   }
 
@@ -406,6 +437,13 @@ export const _internals = {
   JANUS_API_VERSION,
   auditWidget,
   widgetFingerprint,
+  diffWidgetFiles,
+  diffAudits,
+  inspectFiles,
+  inspectWidget,
+  listWidgetIds,
+  updateWidgetFiles,
+  deleteWidget,
   assetPath,
   inlineSaveFiles,
   readLocalAsset,
