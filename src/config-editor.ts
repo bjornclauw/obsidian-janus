@@ -92,10 +92,10 @@ export class ConfigEditorModal extends Modal {
   }
 
   private createRow(key: string, value: string, lockKey: boolean): ConfigRow {
-    const el = document.createElement("div");
+    const el = createDiv();
     el.className = "janus-config-row";
 
-    const keyInput = document.createElement("input");
+    const keyInput = createEl("input");
     keyInput.type = "text";
     keyInput.className = "janus-config-key";
     keyInput.placeholder = "key";
@@ -107,12 +107,12 @@ export class ConfigEditorModal extends Modal {
     const multiline = value.includes("\n") || value.includes("\r");
     let valueInput: HTMLInputElement | HTMLTextAreaElement;
     if (multiline) {
-      const area = document.createElement("textarea");
+      const area = createEl("textarea");
       area.rows = 3;
       el.classList.add("is-multiline");
       valueInput = area;
     } else {
-      const input = document.createElement("input");
+      const input = createEl("input");
       input.type = "text";
       valueInput = input;
     }
@@ -121,7 +121,7 @@ export class ConfigEditorModal extends Modal {
     valueInput.value = value;
     valueInput.setAttribute("aria-label", "Config value");
 
-    const remove = document.createElement("button");
+    const remove = createEl("button");
     remove.type = "button";
     remove.className = "janus-config-remove";
     remove.setAttribute("aria-label", "Remove field");

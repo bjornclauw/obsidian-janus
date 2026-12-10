@@ -153,7 +153,7 @@ export class HoverManager {
 
   private owns(element: HTMLElement): boolean {
     const root = element.getRootNode();
-    return root instanceof ShadowRoot && this.roots.has(root);
+    return root.instanceOf(ShadowRoot) && this.roots.has(root);
   }
 
   private clear(): void {
@@ -172,7 +172,7 @@ export class HoverManager {
         element = element.parentElement;
       } else {
         const root = element.getRootNode();
-        element = root instanceof ShadowRoot ? root.host : null;
+        element = root.instanceOf(ShadowRoot) ? root.host : null;
       }
     }
     return chain;

@@ -466,6 +466,7 @@ test("OpenUI runtime stores state and runs local actions", async () => {
   const handle = H.createOpenUiRuntime({
     defaults: { "$count": 0 },
     openUrl: url => opened.push(url),
+    confirmExternal: () => true,
     onDiagnostic: diagnostic => diagnostics.push(diagnostic)
   });
   const { openui } = handle;
@@ -522,6 +523,10 @@ test("OpenUI runtime stores state and runs local actions", async () => {
   );
   assert.equal(
     await H.openExternalUrl("relative/page.md", { openUrl: url => blocked.push(url) }),
+    false
+  );
+  assert.equal(
+    await H.openExternalUrl("https://example.com/no-confirm", { openUrl: url => blocked.push(url) }),
     false
   );
   assert.equal(
@@ -1840,7 +1845,18 @@ function fakeMountRoot(markup) {
     removeEventListener(type) { delete listeners[type]; }
   };
   const container = { dataset: {}, querySelector: () => button };
-  const body = { innerHTML: markup };
+  const body = {
+    innerHTML: markup,
+    ownerDocument: {
+      createRange: () => ({
+        selectNodeContents() {},
+        createContextualFragment: value => ({ markup: value })
+      })
+    },
+    replaceChildren(fragment) {
+      if (typeof fragment?.markup === "string") this.innerHTML = fragment.markup;
+    }
+  };
   const root = {
     querySelector: selector => selector === "body" ? body : container,
     getRootNode: () => ({ activeElement: null }),

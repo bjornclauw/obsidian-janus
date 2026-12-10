@@ -1,4 +1,5 @@
 import { stripActiveContent } from "./sanitize";
+import { replaceWithMarkup } from "./markup";
 import { MarkdownRenderChild, Notice } from "obsidian";
 import type { App, MarkdownPostProcessorContext } from "obsidian";
 import type { JanusApi } from "./api";
@@ -70,7 +71,7 @@ interface PendingWrite {
   state: InteractionState | null;
   stopWatching: (() => void) | null;
   at: number;
-  timer: ReturnType<typeof setTimeout>;
+  timer: number;
 }
 
 /** How long a widget waits for Obsidian to re-render after its own write. */
@@ -115,7 +116,7 @@ interface MountedWidget {
   binding: BlockBinding;
   liveConfig: WidgetConfig;
   pending: PendingWrite[];
-  parkTimer: ReturnType<typeof setTimeout> | null;
+  parkTimer: number | null;
   releasedAt: number;
   assets: string[];
   chrome: ChromeHandle | null;
@@ -227,7 +228,7 @@ function createScopedDocument(
     for (const el of portal.queryAll(selector)) found.add(el);
     return Array.from(found);
   };
-  return new Proxy(document, {
+  return new Proxy(shadow.ownerDocument, {
     get: (target, property) => {
       switch (property) {
         case "body":
@@ -537,7 +538,7 @@ export class WidgetRenderer {
 
     if ((renderBlock.mode === "inline" || renderBlock.mode === "openui") && this.getSettings().enableInline === false) {
       chrome?.setError("Inline and OpenUI blocks are disabled in settings.");
-      el.createEl("div", {
+      el.createDiv({
         text: "Janus: inline and OpenUI blocks are disabled in settings.",
         cls: "janus-error"
       });
@@ -742,10 +743,10 @@ export class WidgetRenderer {
 
   /** Visible "scripts are off" notice with a shortcut to the setting. */
   private renderScriptsDisabled(parent: ParentNode, reason: string): void {
-    const notice = document.createElement("div");
+    const notice = createDiv();
     notice.className = "janus-error janus-js-disabled";
     notice.append(`Janus: JavaScript is disabled. ${reason} `);
-    const button = document.createElement("button");
+    const button = createEl("button");
     button.textContent = "Open settings";
     button.addEventListener("click", () => this.openSettings());
     notice.append(button);
@@ -821,26 +822,24 @@ export class WidgetRenderer {
     host.removeAttribute("aria-busy");
     const shadow = host.attachShadow({ mode: "open" });
 
-    const styleEl = document.createElement("style");
+    const styleEl = createEl("style");
     styleEl.textContent = SHADOW_BASE_CSS + rewriteHoverSelectors(content.css);
     shadow.append(styleEl);
 
-    const htmlEl = document.createElement("html");
-    const headEl = document.createElement("head");
-    const bodyEl = document.createElement("body");
-    bodyEl.className = document.body.className;
+    const htmlEl = createEl("html");
+    const headEl = createEl("head");
+    const bodyEl = createEl("body");
+    bodyEl.className = host.ownerDocument.body.className;
     htmlEl.append(headEl, bodyEl);
     const scriptsAllowed = this.getSettings().enableJavaScript === true;
     let scriptsSkipped = !scriptsAllowed && content.js.trim().length > 0;
     // The markup is the user's own widget file from their vault. With JavaScript off it first
     // passes stripActiveContent (scripts, event handlers, javascript: URLs).
     if (scriptsAllowed) {
-      // eslint-disable-next-line no-unsanitized/property -- the user's own widget markup, rendered inside a Shadow DOM
-      bodyEl.innerHTML = content.markup;
+      replaceWithMarkup(bodyEl, content.markup);
     } else {
       const safe = stripActiveContent(content.markup);
-      // eslint-disable-next-line no-unsanitized/property -- sanitized by stripActiveContent just above
-      bodyEl.innerHTML = safe.markup;
+      replaceWithMarkup(bodyEl, safe.markup);
       if (safe.stripped) scriptsSkipped = true;
     }
     shadow.append(htmlEl);
@@ -902,11 +901,11 @@ export class WidgetRenderer {
       portal,
       cleanup: () => {
         for (const item of entry.pending) {
-          clearTimeout(item.timer);
+          window.clearTimeout(item.timer);
           item.stopWatching?.();
         }
         entry.pending = [];
-        if (entry.parkTimer) clearTimeout(entry.parkTimer);
+        if (entry.parkTimer) window.clearTimeout(entry.parkTimer);
         entry.parkTimer = null;
         observer?.disconnect();
         observer = null;
@@ -938,7 +937,10 @@ export class WidgetRenderer {
         if (entry.done) return;
         const contentHeight = Math.ceil(htmlEl.getBoundingClientRect().height);
         if (contentHeight <= 0) return;
-        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        const ownerDocument = htmlEl.ownerDocument;
+        const rem = parseFloat(
+          ownerDocument.defaultView?.getComputedStyle(ownerDocument.documentElement).fontSize ?? ""
+        ) || 16;
         this.heights.set(heightKey, Math.max(contentHeight, Math.ceil(rem * 4)));
         // The shell hint only holds the block until the widget has content.
         if (!explicitMinHeight && host.style.minHeight) host.style.minHeight = "";
@@ -987,7 +989,7 @@ export class WidgetRenderer {
     } catch (error) {
       // The host's light DOM is never rendered (the shadow tree has no slot), so the
       // error must live inside the shadow root to be visible.
-      const failure = document.createElement("div");
+      const failure = createDiv();
       failure.className = "janus-error";
       const detail = errorMessage(error);
       const nodeUse = /\b(require|process|Buffer|electron|global)\b/.test(detail);
@@ -1054,8 +1056,8 @@ export class WidgetRenderer {
       // running its script again.
       entry.parked = true;
       trace("widget parked", { key: entry.key, waitMs: PARK_WAIT_MS });
-      if (entry.parkTimer) clearTimeout(entry.parkTimer);
-      entry.parkTimer = setTimeout(() => {
+      if (entry.parkTimer) window.clearTimeout(entry.parkTimer);
+      entry.parkTimer = window.setTimeout(() => {
         entry.parkTimer = null;
         this.cleanEntry(entry);
       }, PARK_WAIT_MS);
@@ -1064,8 +1066,8 @@ export class WidgetRenderer {
     entry.releasedAt = performance.now();
     trace("old container unloaded", { hostStillInDocument: entry.host.isConnected });
     this.holdChrome(entry);
-    if (entry.parkTimer) clearTimeout(entry.parkTimer);
-    entry.parkTimer = setTimeout(() => {
+    if (entry.parkTimer) window.clearTimeout(entry.parkTimer);
+    entry.parkTimer = window.setTimeout(() => {
       entry.parkTimer = null;
       this.cleanEntry(entry);
     }, PARK_WAIT_MS);
@@ -1109,7 +1111,7 @@ export class WidgetRenderer {
         order: entry.host.isConnected ? "old block still present" : "host already detached at render"
       });
       for (const item of entry.pending.splice(0, at + 1)) {
-        clearTimeout(item.timer);
+        window.clearTimeout(item.timer);
         item.stopWatching?.();
       }
       entry.signature = signature;
@@ -1177,7 +1179,7 @@ export class WidgetRenderer {
     }
     Object.assign(entry.liveConfig, config);
 
-    if (entry.parkTimer) clearTimeout(entry.parkTimer);
+    if (entry.parkTimer) window.clearTimeout(entry.parkTimer);
     entry.parkTimer = null;
     entry.binding = binding;
 
@@ -1208,9 +1210,9 @@ export class WidgetRenderer {
     const observer = new MutationObserver(() => {
       if (!place()) return;
       observer.disconnect();
-      clearTimeout(giveUp);
+      window.clearTimeout(giveUp);
     });
-    const giveUp = setTimeout(() => {
+    const giveUp = window.setTimeout(() => {
       observer.disconnect();
       if (!entry.done && entry.binding.el === el) this.moveEntry(entry, el, state);
     }, 1000);
@@ -1522,7 +1524,7 @@ export class WidgetRenderer {
               state: state ?? null,
               stopWatching: stopWatching ?? null,
               at: performance.now(),
-              timer: setTimeout(() => {
+              timer: window.setTimeout(() => {
                 author.pending = author.pending.filter(other => other !== item);
                 item.stopWatching?.();
                 item.stopWatching = null;
@@ -1540,7 +1542,7 @@ export class WidgetRenderer {
     } catch (error) {
       const failed = expected as PendingWrite | null;
       if (author && failed) {
-        clearTimeout(failed.timer);
+        window.clearTimeout(failed.timer);
         author.pending = author.pending.filter(other => other !== failed);
         failed.stopWatching?.();
       } else {
@@ -1613,7 +1615,7 @@ export class WidgetRenderer {
     const head = picker.createDiv({ cls: "janus-picker-head" });
     head.createDiv({ cls: "janus-picker-title", text: "Choose a widget" });
     const sub = head.createDiv({ cls: "janus-picker-sub", text: "Select a template for this code block." });
-    const count = sub.createEl("span", { cls: "janus-picker-count" });
+    const count = sub.createSpan({ cls: "janus-picker-count" });
     const grid = picker.createDiv({ cls: "janus-picker-grid" });
     const message = picker.createDiv({
       cls: "janus-picker-msg",
@@ -1633,7 +1635,7 @@ export class WidgetRenderer {
         const button = grid.createEl("button", { cls: "janus-picker-card" });
         button.type = "button";
         const iconText = widget.icon || widget.title.charAt(0).toUpperCase();
-        button.createEl("span", {
+        button.createSpan({
           cls: `janus-picker-icon${widget.icon ? "" : " is-fallback"}`,
           text: iconText
         });

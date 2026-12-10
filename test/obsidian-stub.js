@@ -1,5 +1,15 @@
 "use strict";
 
+// Obsidian provides a window object and a cross-window `instanceOf` helper.
+// Node has neither, so the stub supplies just enough of both.
+globalThis.window = globalThis;
+if (!Object.prototype.instanceOf) {
+  Object.defineProperty(Object.prototype, "instanceOf", {
+    value(type) { return this instanceof type; },
+    configurable: true
+  });
+}
+
 class Events {
   constructor() {
     this.refs = [];

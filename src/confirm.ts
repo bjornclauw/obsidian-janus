@@ -1,4 +1,18 @@
 import { App, Modal, Setting } from "obsidian";
+import type { ButtonComponent } from "obsidian";
+
+/**
+ * `setDestructive` arrived in Obsidian 1.13, while the manifest still supports
+ * 1.5. Use the current style when available and the old warning style otherwise.
+ */
+export function destructiveButton(button: ButtonComponent): ButtonComponent {
+  if (typeof button.setDestructive === "function") {
+    button.setDestructive();
+  } else {
+    button.setWarning();
+  }
+  return button;
+}
 
 export class JanusConfirmModal extends Modal {
   private readonly message: string;
@@ -19,9 +33,9 @@ export class JanusConfirmModal extends Modal {
       .addButton(button => button
         .setButtonText("Cancel")
         .onClick(() => this.finish(false)))
-      .addButton(button => button
+      .addButton(button => destructiveButton(button)
+        .setCta()
         .setButtonText("Confirm")
-        .setWarning()
         .onClick(() => this.finish(true)));
   }
 

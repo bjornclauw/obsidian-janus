@@ -198,7 +198,7 @@ export class WidgetPortal {
    */
   handleResize(): void {
     const active = this.activeElement();
-    const typing = active instanceof HTMLElement &&
+    const typing = active !== null && active.instanceOf(HTMLElement) &&
       (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
     if (typing) return;
     this.closeAll();

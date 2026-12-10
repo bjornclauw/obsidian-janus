@@ -36,14 +36,14 @@ export interface BlockChrome {
 }
 
 function createBadge(icon: string, text: string, title: string, isError = false): HTMLElement {
-  const badge = document.createElement("span");
+  const badge = createSpan();
   badge.className = isError ? "janus-block-badge is-error" : "janus-block-badge";
 
-  const iconEl = document.createElement("span");
+  const iconEl = createSpan();
   iconEl.className = "janus-block-badge-icon";
   setIcon(iconEl, icon);
 
-  const label = document.createElement("span");
+  const label = createSpan();
   label.textContent = text;
 
   badge.append(iconEl, label);
@@ -56,33 +56,33 @@ function createBadge(icon: string, text: string, title: string, isError = false)
  * CSS shows it only inside the Live Preview view and hides it in print.
  */
 export function createBlockChrome(el: HTMLElement, label: string, kindLabel = "widget"): BlockChrome {
-  const root = document.createElement("div");
+  const root = createDiv();
   root.className = "janus-block-chrome";
   root.dataset.state = "idle";
 
-  const dot = document.createElement("span");
+  const dot = createSpan();
   dot.className = "janus-block-dot";
   dot.setAttribute("aria-hidden", "true");
 
-  const kind = document.createElement("span");
+  const kind = createSpan();
   kind.className = "janus-block-kind";
   kind.textContent = kindLabel;
 
-  const divider = document.createElement("span");
+  const divider = createSpan();
   divider.className = "janus-block-divider";
   divider.setAttribute("aria-hidden", "true");
 
-  const name = document.createElement("span");
+  const name = createSpan();
   name.className = "janus-block-name";
   name.textContent = label;
 
-  const badges = document.createElement("span");
+  const badges = createSpan();
   badges.className = "janus-block-badges";
 
-  const spacer = document.createElement("span");
+  const spacer = createSpan();
   spacer.className = "janus-block-spacer";
 
-  const actions = document.createElement("span");
+  const actions = createSpan();
   actions.className = "janus-block-actions";
 
   root.append(dot, kind, divider, name, badges, spacer, actions);

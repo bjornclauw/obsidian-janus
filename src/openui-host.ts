@@ -4,6 +4,7 @@ import { safePath } from "./core";
 import { iconLookupNames } from "./icons";
 import type { OpenUiHostBridges } from "./openui-runtime";
 import { text } from "./text";
+import { replaceWithMarkup } from "./markup";
 
 export interface OpenUiHostOptions {
   app: App;
@@ -249,7 +250,7 @@ export function createOpenUiHost(options: OpenUiHostOptions): OpenUiHostBridges 
         pending.delete(id);
         if (!entry) continue;
         const documentRef = element.ownerDocument
-          ?? (typeof document !== "undefined" ? document : null);
+          ?? (typeof activeDocument !== "undefined" ? activeDocument : null);
         const target = documentRef ? documentRef.createElement("div") : element;
         if (target === element) element.replaceChildren();
         try {
@@ -269,8 +270,7 @@ export function createOpenUiHost(options: OpenUiHostOptions): OpenUiHostBridges 
             element.removeAttribute(attribute);
           }
         } catch (error) {
-          // eslint-disable-next-line no-unsanitized/property -- fallback markup is built from escaped text only
-          element.innerHTML = entry.inline ? fallbackInlineHtml(entry.text) : fallbackHtml(entry.text);
+          replaceWithMarkup(element, entry.inline ? fallbackInlineHtml(entry.text) : fallbackHtml(entry.text));
           element.removeAttribute(attribute);
           console.error("Janus OpenUI markdown bridge:", error);
         }

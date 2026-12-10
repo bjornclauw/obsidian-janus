@@ -156,11 +156,9 @@ export async function openExternalUrl(
     options.report?.("unsupported-url", `OpenURL only allows http and https, not ${url.protocol}`);
     return false;
   }
-  const confirmed = options.confirmExternal
-    ? await options.confirmExternal(url.href)
-    : typeof window !== "undefined" && typeof window.confirm === "function"
-      ? window.confirm(`Open ${url.href}?`)
-      : true;
+  // A host must supply its own confirmation; without one, opening is refused rather
+  // than falling back to a browser alert.
+  const confirmed = options.confirmExternal ? await options.confirmExternal(url.href) : false;
   if (!confirmed) return false;
   if (options.openUrl) {
     options.openUrl(url.href);
@@ -475,7 +473,7 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
   const mutationIds = new Set(mutationStatements.map(statement => statement.statementId));
   let boundTools: ToolProvider | null = null;
   let boundDisposers: Array<() => void> = [];
-  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  let refreshTimer: number | null = null;
   const reportedErrors = new Set<string>();
 
   // The manager exists from the start so the first render shows each query's defaults.
@@ -550,8 +548,8 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
       }
     });
     const scheduleRefresh = (): void => {
-      if (refreshTimer) clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(() => {
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
         refreshTimer = null;
         queryManager.invalidate();
       }, QUERY_REFRESH_DEBOUNCE_MS);
@@ -711,7 +709,7 @@ export function createOpenUiRuntime(options: OpenUiRuntimeOptions = {}): OpenUiR
     dispose: () => {
       persist();
       unsubscribeStore();
-      if (refreshTimer) clearTimeout(refreshTimer);
+      if (refreshTimer) window.clearTimeout(refreshTimer);
       refreshTimer = null;
       for (const dispose of boundDisposers) dispose();
       boundDisposers = [];

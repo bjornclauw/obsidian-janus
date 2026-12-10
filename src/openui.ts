@@ -17,6 +17,7 @@ import {
   type OpenUiStateAccessor
 } from "./openui-runtime";
 import { text } from "./text";
+import { replaceWithMarkup } from "./markup";
 
 export interface OpenUiDiagnostic {
   source: "parser" | "runtime" | "query" | "mutation";
@@ -268,7 +269,7 @@ function focusSelector(active: HTMLElement): string {
 function captureFocus(root: HTMLElement): FocusSnapshot | null {
   const scope = root.getRootNode() as Document | ShadowRoot;
   const active = scope.activeElement;
-  if (typeof HTMLElement === "undefined" || !(active instanceof HTMLElement) || !root.contains(active)) return null;
+  if (typeof HTMLElement === "undefined" || !active || !active.instanceOf(HTMLElement) || !root.contains(active)) return null;
   const body = root.querySelector<HTMLElement>("body");
   const snapshot: FocusSnapshot = {
     selector: focusSelector(active),
@@ -276,8 +277,8 @@ function captureFocus(root: HTMLElement): FocusSnapshot | null {
     scrollLeft: body?.scrollLeft ?? root.scrollLeft
   };
   if (
-    (typeof HTMLInputElement !== "undefined" && active instanceof HTMLInputElement)
-    || (typeof HTMLTextAreaElement !== "undefined" && active instanceof HTMLTextAreaElement)
+    (typeof HTMLInputElement !== "undefined" && active.instanceOf(HTMLInputElement))
+    || (typeof HTMLTextAreaElement !== "undefined" && active.instanceOf(HTMLTextAreaElement))
   ) {
     const input = active;
     snapshot.start = input.selectionStart ?? undefined;
@@ -301,8 +302,8 @@ function restoreFocus(root: HTMLElement, snapshot: FocusSnapshot | null): void {
     next.focus();
   }
   if (
-    (typeof HTMLInputElement !== "undefined" && next instanceof HTMLInputElement)
-    || (typeof HTMLTextAreaElement !== "undefined" && next instanceof HTMLTextAreaElement)
+    (typeof HTMLInputElement !== "undefined" && next.instanceOf(HTMLInputElement))
+    || (typeof HTMLTextAreaElement !== "undefined" && next.instanceOf(HTMLTextAreaElement))
   ) {
     const input = next;
     if (snapshot.start !== undefined && snapshot.end !== undefined) {
@@ -458,8 +459,7 @@ class OpenUiBlock {
       }
     }
     this.cleanup = null;
-    // eslint-disable-next-line no-unsanitized/property -- markup built by the OpenUI pack from validated props, inside a Shadow DOM
-    this.body.innerHTML = markup;
+    replaceWithMarkup(this.body, markup);
     this.shownSignature = signature;
     const cleanup = this.mountFn?.(this.root, this.config);
     this.cleanup = typeof cleanup === "function" ? cleanup : null;
@@ -519,8 +519,7 @@ async function hydrateOpenUiMarkup(
 ): Promise<string> {
   if (!markdown?.hydrate || typeof document === "undefined") return markup;
   const container = document.createElement("div");
-  // eslint-disable-next-line no-unsanitized/property -- pack-built markup parsed into a detached element for comparison only
-  container.innerHTML = markup;
+  replaceWithMarkup(container, markup);
   try {
     await markdown.hydrate(container);
   } catch (error) {

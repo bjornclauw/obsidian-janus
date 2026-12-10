@@ -1,4 +1,29 @@
 // Minimal browser stand-in for the `obsidian` module, enough to run Janus's renderer.
+
+// Obsidian augments the DOM with cross-window `instanceOf` checks and global
+// create helpers. The browser tests run plain Chromium, so provide them.
+globalThis.activeDocument = document;
+if (!Object.prototype.instanceOf) {
+  Object.defineProperty(Object.prototype, "instanceOf", {
+    value(type) { return this instanceof type; },
+    configurable: true
+  });
+}
+function obsidianCreateEl(tag, options) {
+  const element = document.createElement(tag);
+  if (typeof options === "string") {
+    element.className = options;
+  } else if (options) {
+    if (options.cls) element.className = Array.isArray(options.cls) ? options.cls.join(" ") : options.cls;
+    if (options.text != null) element.textContent = options.text;
+    if (options.attr) for (const [key, value] of Object.entries(options.attr)) element.setAttribute(key, value);
+  }
+  return element;
+}
+globalThis.createEl = obsidianCreateEl;
+globalThis.createDiv = options => obsidianCreateEl("div", options);
+globalThis.createSpan = options => obsidianCreateEl("span", options);
+
 class Events {
   constructor() { this.refs = []; }
   on(name, handler) { const ref = { name, handler, emitter: this }; this.refs.push(ref); return ref; }

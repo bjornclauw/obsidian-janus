@@ -29,7 +29,7 @@ function iconButton(
   label: string,
   onClick: (event: MouseEvent) => void
 ): HTMLButtonElement {
-  const button = document.createElement("button");
+  const button = createEl("button");
   button.type = "button";
   button.className = "clickable-icon";
   button.setAttribute("aria-label", label);

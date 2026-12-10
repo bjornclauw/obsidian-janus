@@ -9,7 +9,7 @@ import {
   safePath,
   vaultPaths
 } from "./core";
-import { JanusConfirmModal } from "./confirm";
+import { destructiveButton, JanusConfirmModal } from "./confirm";
 import type { JanusSettings } from "./types";
 import { openUiPacksPath } from "./openui-pack";
 
@@ -69,9 +69,11 @@ function extensionHint(value: unknown, defaults: string): Hint {
   }
 }
 
+// The declarative settings API arrived in Obsidian 1.13; the manifest still supports
+// 1.5.0, so the imperative tab stays until the minimum app version moves.
 export class JanusSettingTab extends PluginSettingTab {
   private readonly host: SettingsHost;
-  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  private saveTimer: number | undefined;
 
   constructor(app: App, host: SettingsHost) {
     super(app, host);
@@ -359,9 +361,8 @@ export class JanusSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Reset to defaults")
       .setDesc("Restore all Janus settings above.")
-      .addButton(button => button
+      .addButton(button => destructiveButton(button)
         .setButtonText("Reset")
-        .setWarning()
         .onClick(async () => {
           this.host.settings = { ...DEFAULT_SETTINGS };
           await this.host.saveSettings();
@@ -374,8 +375,8 @@ export class JanusSettingTab extends PluginSettingTab {
   }
 
   private scheduleSave(): void {
-    if (this.saveTimer !== undefined) clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => {
+    if (this.saveTimer !== undefined) window.clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => {
       void this.host.saveSettings();
     }, 400);
   }

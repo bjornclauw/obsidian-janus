@@ -61,7 +61,7 @@ export function captureLayers(host: HTMLElement): OpenLayer[] {
   const root = host.shadowRoot;
   if (!root) return out;
   for (const element of allElements(root)) {
-    if (!(element instanceof HTMLElement)) continue;
+    if (!element.instanceOf(HTMLElement)) continue;
     if (element.tagName === "DIALOG") {
       if (element.hasAttribute("open")) {
         out.push({ el: element, kind: element.matches(":modal") ? "modal" : "dialog" });
@@ -293,11 +293,11 @@ export function watchForFocusLeave(host: HTMLElement, state: InteractionState): 
   const shadow = host.shadowRoot;
   if (!shadow || !state.active) return () => {};
   const doc = hostDocument(host);
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  let timer: number | null = null;
 
   const later = (fn: () => void): void => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
+    if (timer) window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
       timer = null;
       fn();
     }, 0);
@@ -350,7 +350,7 @@ export function watchForFocusLeave(host: HTMLElement, state: InteractionState): 
   return () => {
     hub.delete(watch);
     shadow.removeEventListener("focusout", onFocusOut, true);
-    if (timer) clearTimeout(timer);
+    if (timer) window.clearTimeout(timer);
     timer = null;
   };
 }

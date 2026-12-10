@@ -273,7 +273,7 @@ export class JanusApi {
       const wait = typeof opts.debounce === "number" && Number.isFinite(opts.debounce)
         ? Math.min(5000, Math.max(0, opts.debounce))
         : LIVE_DEBOUNCE_MS;
-      let timer: ReturnType<typeof setTimeout> | null = null;
+      let timer: number | null = null;
       let running = false;
       let again = false;
       let stopped = false;
@@ -299,8 +299,8 @@ export class JanusApi {
       };
       const schedule = (): void => {
         if (stopped) return;
-        if (timer) clearTimeout(timer);
-        timer = setTimeout(() => {
+        if (timer) window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
           timer = null;
           void run();
         }, wait);
@@ -309,7 +309,7 @@ export class JanusApi {
       const stop = (): void => {
         if (stopped) return;
         stopped = true;
-        if (timer) clearTimeout(timer);
+        if (timer) window.clearTimeout(timer);
         timer = null;
         for (const unsubscribe of unsubscribers) unsubscribe();
         unloadCallbacks.delete(stop);

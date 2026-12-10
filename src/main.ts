@@ -83,11 +83,11 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
   private api!: JanusApi;
   private renderer!: WidgetRenderer;
   private save!: InlineSaveController;
-  private packReloadTimer: ReturnType<typeof setTimeout> | null = null;
+  private packReloadTimer: number | null = null;
   private lastScriptPermission: boolean | null = null;
   /** Widget ids changed since the last reload; null means "any note may be affected". */
   private pendingWidgetIds: Set<string> | null = new Set();
-  private widgetReloadTimer: ReturnType<typeof setTimeout> | null = null;
+  private widgetReloadTimer: number | null = null;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -106,8 +106,8 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
     });
 
     const reloadPacksOnChange = (): void => {
-      if (this.packReloadTimer) clearTimeout(this.packReloadTimer);
-      this.packReloadTimer = setTimeout(() => {
+      if (this.packReloadTimer) window.clearTimeout(this.packReloadTimer);
+      this.packReloadTimer = window.setTimeout(() => {
         this.packReloadTimer = null;
         this.renderer.reloadOpenUiPacks();
         this.rerenderMarkdownPreviews();
@@ -138,8 +138,8 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
         if (!id || !path.slice(root.length + 1).includes("/")) this.pendingWidgetIds = null;
         else if (this.pendingWidgetIds) this.pendingWidgetIds.add(id);
       }
-      if (this.widgetReloadTimer) clearTimeout(this.widgetReloadTimer);
-      this.widgetReloadTimer = setTimeout(() => {
+      if (this.widgetReloadTimer) window.clearTimeout(this.widgetReloadTimer);
+      this.widgetReloadTimer = window.setTimeout(() => {
         this.widgetReloadTimer = null;
         const ids = this.pendingWidgetIds;
         this.pendingWidgetIds = new Set();
@@ -164,8 +164,8 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
     }));
 
     this.register(() => {
-      if (this.packReloadTimer) clearTimeout(this.packReloadTimer);
-      if (this.widgetReloadTimer) clearTimeout(this.widgetReloadTimer);
+      if (this.packReloadTimer) window.clearTimeout(this.packReloadTimer);
+      if (this.widgetReloadTimer) window.clearTimeout(this.widgetReloadTimer);
     });
 
     this.addCommand({
@@ -253,20 +253,20 @@ export default class JanusPlugin extends Plugin implements SettingsHost {
     const sheet = this.vaultFolderSheet;
     if (!sheet) return;
     this.vaultFolderSheet = null;
-    document.adoptedStyleSheets = document.adoptedStyleSheets.filter(item => item !== sheet);
+    activeDocument.adoptedStyleSheets = activeDocument.adoptedStyleSheets.filter(item => item !== sheet);
   }
 
   private applyVaultFolderVisibility(): void {
     this.removeVaultFolderSheet();
     if (!this.settings.hideVaultFolder) return;
-    if (typeof CSSStyleSheet === "undefined" || !("adoptedStyleSheets" in document)) return;
+    if (typeof CSSStyleSheet === "undefined" || !("adoptedStyleSheets" in activeDocument)) return;
 
     const root = effectiveVaultRoot(this.settings.vaultRoot);
     const escaped = `"${root.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
     // A constructed stylesheet: the rule depends on the vault path, so it cannot live in styles.css.
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`.nav-folder:has(> .nav-folder-title[data-path=${escaped}]) { display: none !important; }`);
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    activeDocument.adoptedStyleSheets = [...activeDocument.adoptedStyleSheets, sheet];
     this.vaultFolderSheet = sheet;
   }
 

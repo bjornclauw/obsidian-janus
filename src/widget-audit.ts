@@ -427,8 +427,8 @@ export function auditWidget(files: AuditFile[]): WidgetAudit {
 export async function widgetFingerprint(files: AuditFile[]): Promise<string> {
   const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name));
   const data = new TextEncoder().encode(sorted.map(file => `${file.name}\n${file.text}`).join("\u0000"));
-  if (globalThis.crypto?.subtle) {
-    const digest = await globalThis.crypto.subtle.digest("SHA-256", data);
+  if (crypto?.subtle) {
+    const digest = await crypto.subtle.digest("SHA-256", data);
     return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
   }
   // Insecure contexts have no SubtleCrypto; a 53-bit hash still detects edits.

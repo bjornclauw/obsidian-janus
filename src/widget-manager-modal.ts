@@ -75,7 +75,7 @@ export class WidgetManagerModal extends Modal {
 
     contentEl.empty();
     const top = contentEl.createDiv({ cls: "janus-manager-top" });
-    top.createEl("span", { text: `${widgets.length} installed in ${this.options.widgetsRoot}/` });
+    top.createSpan({ text: `${widgets.length} installed in ${this.options.widgetsRoot}/` });
     const install = top.createEl("button", { text: "Install widget", cls: "mod-cta" });
     install.addEventListener("click", () => this.options.openInstall(undefined, () => void this.render()));
     if (settings.requireWidgetApproval === false) {
@@ -92,10 +92,10 @@ export class WidgetManagerModal extends Modal {
     const card = parent.createDiv({ cls: "janus-manager-item" });
     const head = card.createDiv({ cls: "janus-manager-head" });
     head.createEl("strong", { text: widget.id });
-    if (widget.version) head.createEl("span", { cls: "janus-manager-version", text: widget.version });
-    head.createEl("span", { cls: `janus-manager-status janus-status-${widget.status}`, text: STATUS_TEXT[widget.status] });
+    if (widget.version) head.createSpan({ cls: "janus-manager-version", text: widget.version });
+    head.createSpan({ cls: `janus-manager-status janus-status-${widget.status}`, text: STATUS_TEXT[widget.status] });
     if (widget.hasCode && widget.audit.risk !== "low") {
-      head.createEl("span", {
+      head.createSpan({
         cls: `janus-manager-status janus-risk-${widget.audit.risk}`,
         text: widget.audit.risk === "high" ? "High risk" : "Review"
       });
