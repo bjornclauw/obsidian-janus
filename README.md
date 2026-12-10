@@ -249,5 +249,5 @@ You can clone or symlink the repo to `YourVault/.obsidian/plugins/janus/`. `@ope
 ## Releasing
 
 1. Update `manifest.json`, `package.json`, `api.json` and `versions.json` to the same version. Run `npm run check:release`.
-2. Push a tag equal to the version, without `v`. The workflow checks the tag, builds, tests, and creates a draft release with `main.js`, `manifest.json` and `styles.css`.
-3. Publish the draft. For the community directory, open a PR to `obsidianmd/obsidian-releases`.
+2. Push a tag equal to the version, without `v`. The workflow checks the tag, builds, tests, and publishes a release with `main.js`, `manifest.json` and `styles.css`.
+3. For the community directory, open a PR to `obsidianmd/obsidian-releases`.
